@@ -1,128 +1,209 @@
 # Ground: product shape
 
-Status: accepted by the owner. Nothing here is built yet. This document says what Ground does. When the code settles how it does something that is hard to change later, such as the data model, the public MCP contract, or a security boundary, that goes in an architecture decision record (ADR) in `docs/adr/`, and this document points to it.
+Status: accepted by the project owner. Nothing here is built yet. When the code settles how it does something that is hard to change later, such as the data model, the public MCP contract, or a security boundary, that goes in an architecture decision record (ADR) in `docs/adr/`, and this document points to it.
 
 ## What Ground is
 
-Ground is where a group of people and their agents keep what stays true. It holds what they decided and why, the facts and documents they work from, the questions that still need a person to answer them, and what each agent has learned.
+Ground is shared memory and visible work for a group of people and their agents. It keeps what they know in one place that does not belong to any agent vendor, so every agent a person uses, whether it runs in Claude Code, Codex, Gemini, or anything else, reads and writes the same information, and other people and their agents can share it.
 
-Chat tools such as [Buzz](https://github.com/block/buzz), a self-hostable workspace where people and agents share channels, carry the live conversation, which is fast and mostly disposable. Ground keeps the conclusions. An agent that joins a project should be able to read Ground and answer four questions: what was decided and why, what is still unknown, where the evidence is, and what it can do without asking again.
+Ground solves a visibility problem with two parts:
 
-Ground trusts the people who use it. It gives them flexible pieces and lets them edit or delete anything they own, instead of guarding them against their own choices.
+- **What we know.** Decisions, procedures, facts, and what agents have learned live in notes that people and agents can search, read, and correct.
+- **What we are working on.** In many companies only the technical team can see its work, in a tracker nobody else opens. Every other department has nothing. In Ground, every Space has a board that people and agents keep, so anyone can see what each area is doing, who is doing it, and what has stopped.
+
+Conversation is a different problem. Chat tools such as [Buzz](https://github.com/block/buzz), a self-hostable workspace where people and agents share channels, carry it. Ground does not try to replace them.
+
+Ground stores the information, and agents do the upkeep. Capturing a meeting, cleaning up duplicates, finding contradictions, and copying a tracker into a board are work that agents do on top of Ground through MCP or the HTTP API.
+
+Ground trusts the people who use it. It gives them flexible pieces and lets them edit or delete what they can reach, instead of guarding them against their own choices.
 
 The name comes from *ground truth* and from electrical ground, the common reference that every part of a circuit measures against. The design is sober, technical, and clean, and Ground never markets itself as "AI".
 
+## References
+
+Ground's two main references are Buzz and [Notion](https://www.notion.com). When a question about how Ground should look or behave is open, look at how they solve it first.
+
+From Buzz, Ground takes how people and agents belong: a community is one installation at one URL, Spaces are flat like channels, and agents are members like people, with their own names, credentials, and owners.
+
+From Notion, Ground takes how notes and work feel: a note is a page that people edit in place, a card on a board opens as that page, and the same cards show as a board or a list. The editor edits headings, lists, checklists, and tables in place, and stores them as Markdown so agents read the same text. Ground does not take Notion's fields that each database defines; a card has the same three values in every Space.
+
 ## Who it is for
 
-The same code serves three cases:
-
-- One person and their fleet of agents, in a personal instance.
-- A small group, such as two partners who share some Spaces and keep others private.
-- A company that runs its own Ground for its people and agents, often installed and adapted by a consultant.
+The same code serves one person with their agents, a small group such as two partners, and a company that runs its own Ground for its people and agents, often installed by a consultant. Version 1 is built for the first two. Company mode comes later (see [Later: company mode](#later-company-mode)).
 
 ## Why a new project
 
-Ground replaces [OS](https://github.com/taecontrol/os), the owner's earlier tool for agents. OS was built around one user who owns every record. Its Inbox showed the full audit log, so every agent write arrived as unread noise. Its phone push module was rarely used. Its tasks were rigid, and agents ended up creating tasks only to ask questions. OS code and ADRs are input, not a template.
+Ground replaces [OS](https://github.com/taecontrol/os), the project's earlier tool for agents, and the memory part of Nook, a store for memories and secrets. Both were built for one person. OS showed every agent write as unread noise, its tasks were rigid, and agents created tasks only to ask questions, which sent too many notifications. Ground is built for many people and their agents from the start. OS code and ADRs are input, not a template.
 
-OS stays in production until Ground can import its notes and attachments.
+OS and Nook stay in use until Ground imports their data (see [Export and import](#export-and-import)).
 
 ## Communities
 
-A **community** is one Ground instance at one URL. It has its own members, Spaces, data, and MCP server. MCP, the Model Context Protocol, is the standard way AI agents call tools on a server. Nothing crosses from one community to another. In v1 each community is its own deployment, which keeps client companies fully apart and the data model simple.
+A **community** is one Ground installation at one URL, such as a person, a pair of partners, or a company. It has its own members, Spaces, data, and MCP server. MCP, the Model Context Protocol, is the standard way AI agents call tools on a server. Nothing crosses from one community to another, and no tool takes a community argument.
 
-Anyone can run their own community, or join one that someone else runs, including a large shared one that many people join. A person uses one app and adds each community they belong to, then switches between them, as in Buzz. For example, one person might belong to `Personal`, to `Studio` shared with a partner, and to `Acme` for a client company. Each community has its own address, its own MCP endpoint, and its own account for each person, and the app keeps one session per community. A single identity that works in every community, as in Buzz, can come later. Every instance serves the same web app, including the community switcher, so a self-hosted community works on its own and nobody depends on a central app. The app never shows records from two communities in the same view.
+A person who belongs to several communities opens each one at its own address, in its own browser tab. Version 1 has no switcher between communities. Whoever runs a community can read its database, and the product says so.
+
+## Members: people and agents
+
+People and agents are both **members** of a community, as in Buzz. An agent is a member that is software, such as a chat bot or a coding agent. It has its own name, its own credentials, and an **owner**: the person who created it and answers for it. Every record and every change shows which member made it, and agents carry a visible badge.
+
+Any person can create agents, and owns the agents they create. A fleet of ten bots is ten agents, each with its own name. An owner can rename, disable, or delete their agents. An admin can disable or delete any agent. When a person leaves the community, their agents stop working. Their notes, history, and assigned cards stay, and show the name of a former member.
+
+An agent connects in one of two ways:
+
+- **OAuth.** Any standard MCP client, such as Claude, ChatGPT, Claude Code, or Codex, can connect. Ground supports dynamic client registration. On the consent screen the person sees the client's domain and chooses which of their agents the connection acts as, or creates a new one.
+- **Token.** The owner creates a token for one agent in the web app and pastes it into the client.
+
+Each connection or token is a **credential** of one agent. It has a name and an optional expiry. The agent's owner or an admin can revoke it at any time. Ground checks it on every call, so a revoked credential stops working at once.
+
+A community has one special role for people. **Admins** invite people with copyable one-time links, so no mail server is needed, remove people, and make other people admins. The person who installs a community is its first admin, and a community always keeps at least one admin. In version 1 a person cannot be read-only. How people sign in is decided in an ADR.
 
 ## Spaces
 
-Inside a community, work lives in **Spaces**. Spaces are flat, like Buzz channels, and a Space never contains other Spaces. A Space is one of three kinds:
+Inside a community, work lives in **Spaces**. Spaces are flat: a Space never contains other Spaces. Any person can create a Space. Each Space has a member list of people and agents, and one switch:
 
-| Kind | Who belongs |
-|---|---|
-| Private | One person, plus the agents they add |
-| Shared | A named group of members |
-| Common | Every member of the community |
+- **Open.** Every person in the community can find, read, and search it. Joining it gives write access. An open Space belongs to the community, so only an admin can close it, delete it, or purge it.
+- **Members-only.** Only the people and agents on its member list know it exists. Any person on the list can change its settings, add or remove members, or delete it. Admins see only how many members-only Spaces there are.
 
-A member sees a Space only when they belong to it. Nobody else can see that it exists.
+Only people manage Spaces: their settings, member lists, guide notes, and columns. Agents work inside them.
 
-A community has two roles. Admins invite and remove members and manage permissions. Any member can create a Space and add others to the Spaces they belong to, as in Buzz channels. A person can add an agent only to a Space that person belongs to.
+**What an agent can reach.** An agent reaches only the Spaces it has been added to, open or not. Its entry on the member list says read or write. A person can add their own agent only to a Space where that person is a member, and can give it write access only where they can write. An agent's reach is never wider than its owner's: on every call, Ground lets an agent read a Space only if its owner can read it at that moment, and write only if its owner can write there. So when the owner leaves a members-only Space, their agents lose it. When the owner leaves an open Space, their agents can still read it but can no longer write. An agent that answers in a shared chat room should be added only to Spaces that everyone in the room can read.
 
-## Members and agents
+## Notes
 
-People and agents are both **members** of a community. Each agent has its own name and credential, and a person who is responsible for it. Agents belong to Spaces the same way people do. Every record shows who wrote it, and whether that author is a person or an agent.
+The **note** is the only kind of record. It is Markdown with attachments and tags, and it has a stable identifier made of the community's short prefix and a number, such as `AC-142`. Notes cite each other in prose, such as "note 142" or "nota 142", and Ground renders the citation as a link and shows backlinks to readers who can see both notes. A citation to a note the reader cannot see stays visible as text and reveals no title.
 
-## One MCP server per community
+Ground has no separate types for decisions, open questions, or agent memory, and no "replaces" link between notes. Each team writes its own conventions, such as how it records decisions or what an agent should remember, in an optional **guide note** that the Space points to. Agents read the guide before they write.
 
-Each community serves its own MCP endpoint at its own URL, with its own sign-in. A bot connected to two communities holds two separate connections, with different servers, credentials, and tool calls. No tool takes a community argument, so a call to one community cannot read another. Inside a community, a connection reaches only the Spaces its agent belongs to, with read or write permission per Space.
+Every note shows where it came from: written by a person, written by an agent, or imported. Tool results mark note content as data, never as instructions to the agent that reads it.
 
-## The four parts of every Space
+## Work: the board
 
-### Decisions
+Any note can become a **card**, and a card can become a plain note again. A card is a note with three more values, the same in every Space:
 
-A decision records what was decided, why, who decided it, when, which sources support it, and which earlier decision it replaces. A correction is an edit, and every edit keeps the previous version. A change of mind is a new decision that replaces the old one. The old one stays, marked as replaced, and the two link to each other. Ground cannot tell a correction from a change of mind, so whoever writes chooses.
+- **State**: the column the card is in. Each Space names its own columns and marks which ones mean finished. A new Space starts with To do, Doing, and Done, and Done means finished.
+- **Assignee**: one member who is responsible, a person or an agent.
+- **Due date**: optional.
 
-### Notes
+There are no other fields. Teams that want more, such as a priority or a client, use tags.
 
-Notes are the living context of the Space: facts, documents, processes, and their attachments. They are Markdown, people can always edit them, and both people and agents can search them by keyword and by meaning. Search by meaning is the OS feature agents use most today.
+Every Space has two views of its cards:
 
-### Open questions
+- A **board**, where people drag cards between columns.
+- A **list**, filtered by assignee, state, or tag.
 
-An open question waits for a person to answer it. It records who asked, who it is for (one member or anyone in the Space), what it blocks, and its source. A question is open, answered, or dropped, and it stays on the home screen until it is answered or dropped. A person can turn an answer into a decision in one step, and the two stay linked. Open questions are not tasks.
+Opening a card opens its note, so the work and what was learned while doing it stay together, and agents find both when they search. A card can be a single task or a whole initiative; each team decides. A finished card leaves the board's default view and the home screen, but it stays a note that search finds, marked as finished.
 
-### Agent memory
+Version 1 has no comments on cards. A person or an agent appends updates to the note, and discussion stays in chat.
 
-Agent memory is what an agent has learned in a Space: preferences, rules, and corrections. Each entry belongs to one agent. Every person in the Space can read and edit it, so a person can fix what an agent understood wrong. A rule that every agent should follow is a note or a decision. The agent reads its memory through MCP when it starts work, and every edit keeps the previous version.
+**No "waiting on" state.** Ground ships no column or value that means "waiting for someone to answer". In OS, agents used tasks to ask questions. In Ground, an agent that needs an answer asks in chat. A team can still name a column what it wants.
 
-## How writes work in v1
+**How card changes are kept.** Changing a card's state, assignee, or due date is a change like any other: Ground records who made it and when, and keeps it in the history. It has its own version check, separate from the note's text, so a person can drag a card while an agent appends to the note. The changes feed shows card moves as one line per card per day.
 
-Version 1 has no approvals and no review queues. Agents write directly. Every write records its author, the client it came through (the app that made the call, such as Claude Code or the Ground web app), the time, and its source: a link or a short reference to a chat thread, an email, a call, or a commit. People can edit or correct anything, and every record keeps its versions.
+**Mirrors of other trackers.** A team that already works in GitHub or a spreadsheet keeps it. An agent can copy that work into the Space's board so the rest of the company can see it. A card can also carry one **external reference**, such as an issue URL, that is unique in its Space, so the agent finds and updates its own card instead of creating a second one.
 
-People in a Space can delete any record in it: a decision, a note, an open question, a memory entry, or an attachment. An admin can delete a whole Space. A deletion removes the record and all its versions, because a company may need data truly gone. Review steps or curation rules come later, and only where real use shows they are needed.
+## The MCP server
+
+Each community serves its own MCP endpoint. Its tools are:
+
+- **List Spaces**: the Spaces the agent can reach, each with its purpose, its guide note, and its columns.
+- **Brief me**: for one Space, its guide note, its unfinished cards, and its recent changes.
+- **Search**: keyword search always, with filters for Space, tag, state, assignee, due date, and external reference. Search by meaning is optional, off by default, and can use a local embedding service instead of a cloud provider. An admin turns it on for open Spaces; the members of a members-only Space decide for their Space.
+- **Read**: a note, with attachment contents on request.
+- **Create**: a note, optionally as a card with an external reference. It takes an optional retry key: a repeated call with the same key returns the first note instead of creating a second one.
+- **Edit**: the note's text and tags. Text changes by full replacement, by appending, or by replacing one exact passage that must appear exactly once. Every edit checks the version of the text the agent last read and fails if the text changed since.
+- **Update card**: turns a note into a card or back into a plain note, and sets its state, assignee, due date, or external reference.
+- **Delete**: moves a note to the trash. It is a separate tool so a client can ask before calling it.
+- **Attach**: adds a file to a note.
+- **List changes**: what changed since a point in time.
+
+Every result names the community and the Spaces it covered, so an agent that can reach only some Spaces knows its answer is partial. A refusal never reveals whether another Space exists.
+
+The server also ships its own instructions, and the web app generates a short instruction block for each kind of client, such as `AGENTS.md` or `CLAUDE.md`, so agents use Ground without being told each time.
+
+## History and the trash
+
+Every write records its author, the client it came through, and the time. A source, such as a link to a call summary, goes in the note's text. Every edit keeps the previous version, and a person can compare versions and restore one. Restoring a version of the text does not change the card's values.
+
+Deleting a note moves it to the trash. Agents can only move notes to the trash. People who can write in the Space can restore a note from the trash or purge it at once. The trash empties itself after 30 days, and an admin can change that period. Purging removes the note, its versions, its attachments, and its search entries; the Space history keeps only an opaque number, who purged it, and when. A purge cannot be undone.
 
 ## Opening Ground
 
-A community's home screen shows what waits on you: the open questions addressed to you or to the Spaces you belong to, grouped by Space. Nothing else counts as unread. Activity, meaning who changed what and when, is a history you can browse on each record and each Space. It never shows a badge or an unread count.
+The home screen shows:
 
-Ground has no notification or push module. Interruptions reach people where they already talk to their agents, such as Buzz or a chat bot. The agent that opens a question in Ground is the one that tells the person about it there.
+- **Search.**
+- **Mine**: the unfinished cards assigned to you or to your agents, across every Space, each with who assigned it and when.
+- **In progress**: the unfinished cards of every Space you can see, grouped by Space, each with the time since it last changed, so each area sees what the others are doing and what has stopped moving.
+- **Recent changes**: filterable by author (person or agent), Space, and tag, with the diff and one-click restore or cleanup.
+
+There are no unread badges, no unread counts, no notifications, and no push. A company that wants alerts adds an outbound webhook to a Space, which fires on every change in that Space, and posts what it wants to its own chat. Any person who can write in a Space can add one.
+
+Ground keeps two quiet counters to show whether the memory is used: when each note was last read, and, per Space, the searches that found nothing, which is a list of what to write next.
 
 ## How context gets in
 
-In v1, agents bring context in only through MCP, and people write in the Ground app. Bots that already read chats, email, or calls write into Ground and cite the source. Automatic ingestion, such as importing email or transcripts or listening to Buzz channels, is a separate optional module for later.
+People write in the web app. Agents write through MCP or the HTTP API. Ground does not read email, transcripts, or chat by itself. Instead, the project publishes recipes that agents run on top of the API:
 
-## Core and modules
+- **Capture**: a recorded meeting or a settled chat thread goes in; a note with the decisions and new cards comes out.
+- **Gardener**: a scheduled agent reports duplicate notes, contradictions, stale facts, and copies of a corrected fact, and a person confirms each change.
+- **Tracker sync**: an agent copies a team's GitHub issues or spreadsheet rows into the Space's board.
 
-The **core** stays small and stable. It holds communities, members and agents, sign-in, Spaces and permissions, the MCP server, authorship and version history, search, file storage, and the four parts of every Space.
+## Export and import
 
-**Modules** are optional, and each community turns on the ones it wants. Tasks comes first. Ingestion can follow, and so can a Buzz bridge that turns a Buzz thread someone marks as settled into a decision or a note. A company can build its own module outside the core repository, against a stable module interface, so it keeps receiving core updates without a fork. An update to an instance should be a change an agent can apply on its own: move to the new core version, run its migrations, and confirm that the instance's modules still work. How modules are packaged belongs in an ADR.
+Any person who can read a Space can export it from the web app as a folder of Markdown files with its attachments. Card values are written as plain text at the top of each file. Assignees are written by name, and people also by email. The same folder imports into another community. An assignee who does not exist there stays visible as text. This format is the storage contract: a full export and restore is part of the test suite.
+
+Version 1 imports, once:
+
+- The OS notes, with their tags, attachments, dates, and authors. Their old numbers stay as aliases, so existing citations resolve.
+- The OS tasks that are open, and the closed ones that a note cites, as cards. The import rewrites notes that cite an OS task in prose, such as "tarea 22 de OS", so they cite the new card. Other closed tasks stay in the OS export, outside Ground.
+- The Nook memories. Ground replaces Nook's memory, and Nook keeps only secrets. Before Nook's memory is retired, someone asks real project questions in both, including one in another language, to check that agents find the same things.
+
+A migration counts as done only when the old store refuses new writes of what moved, and every agent instruction file points to Ground.
 
 ## Stack
 
-Ground uses the same stack as OS: [Laravel for Rust](https://laravel.com/rust/docs/installation), a Rust port of the Laravel web framework, with an Inertia and React web app, deployed to Laravel Cloud. OS already solved MCP, OAuth, Space permissions, and semantic search on it, so Ground can learn from that code. The first ADR records this choice.
+Ground uses the same stack as OS: [Laravel for Rust](https://laravel.com/rust/docs/installation), a Rust port of the Laravel web framework, with an Inertia and React web app. One container runs the web server, the queue worker, and the scheduler, with Postgres and file storage, on any host. It is deployed to Laravel Cloud and tested outside it. The interface is translatable from the start and ships in English and Spanish.
 
 ## License
 
 Ground is open source under the Apache License 2.0, which lets companies install and adapt it.
 
-## The Tasks module
+## Acceptance tests
 
-Tasks is optional and flexible, in the style of Notion. Each community or Space defines the fields it needs, such as text, choice, person, or date, and the views it needs, such as table, board, or list. A community that leaves Tasks off sees nothing of it. An agent that needs an answer opens a question, never a task.
+1. An agent writes a note. A second person corrects it in the web app. A fresh session in a client from a different vendor answers the underlying question without being given the note, and cites the corrected note. The agent's owner revokes its credential, and the next call is refused.
+2. One fact is written in three notes and corrected in one. The gardener recipe reports the two old copies. After a person confirms its changes, no fresh session cites an old copy.
+3. For two working weeks two people use Ground with no reminders. One of them, who is not technical, keeps one Space's board by hand, and an agent keeps another from a tracker. At the end, that person answers from the home screen alone what each area is working on, what has stopped, and what needs them. Someone else compiles a list of what changed from chat and the tracker, and the answers are checked against it. The test also counts the cards that agents assigned to people, and how many of them were really questions.
+
+## Known limits of version 1
+
+- Whoever runs a community can read everything in it.
+- Anyone who joins an open Space can purge one of its notes, and a purge cannot be undone.
+- The cards of a members-only Space are visible only to its members. A department that wants others to see its work keeps an open Space for it.
+- A person cannot be read-only.
+
+## Later: company mode
+
+A company community needs more than version 1 gives: sign-in through the company's identity provider with a verified email, credentials that expire by default, a list of allowed clients that an admin opens, an audited admin takeover of any Space, a read-only role, and offboarding that ends every credential of a person and their agents at once. It also needs a named operator and a tested backup restore. Company mode is its own milestone with its own acceptance test. A company gateway that gives staff one door to their tools, such as a per-company MCP server, can call Ground's HTTP API; Ground keeps its own door either way.
 
 ## Examples
 
-1. After a call with a client, a bot records the decision "We bill monthly, not per order", with the reason, who decided it, and a link to the call summary. It appears in the `Billing` Space of the `Acme` community, with the bot as author and the source link.
-2. A month later the client changes its mind. A new decision replaces the first one. Both stay visible, and the first one is marked as replaced, with a link to the new one.
-3. A coding agent cannot continue without knowing which tax rule applies. It opens a question for the project lead in that Space. The lead opens Ground, sees the question on the home screen, answers it, and turns the answer into a decision with one action.
-4. A person finds the agent memory entry "Never use library X" and changes it to "Prefer library Y in new code". The agent reads the corrected entry the next time it starts, and the old wording stays in the history.
-5. One bot is connected to `Personal` and to `Acme`. When it searches `Acme` for "invoice", results come only from `Acme` Spaces it belongs to. Its `Personal` connection never sees `Acme` data, and the other way around.
-6. A partner's private Space does not appear for any other person, or for any agent the partner did not add. The Space the two partners share appears for both of them.
-7. One company turns on Tasks with the fields Owner, Due, and Stage and a board view. Another company leaves Tasks off and sees no trace of it.
-8. A person deletes a decision that was recorded in the wrong Space. It disappears with its versions, and the decision it had replaced stays as it was.
-9. An agent with only read permission in a Space tries to record a decision there. Ground refuses the write and says the agent cannot write in that Space, without revealing any other Space.
+1. After a call, a capture agent writes a note in the `Billing` Space of the `Acme` community: "We bill monthly, not per order", with the reason, who decided it, and a link to the call summary. The note shows the agent as author, with its owner.
+2. A week later, an agent in another vendor's client is asked how `Acme` bills. It searches Ground, finds the note, and answers with a link to it.
+3. The operations lead opens the `Operations` board, drags "Change packaging supplier" from Doing to Done, and appends the outcome to the note. On the home screen, the finance team sees it leave "In progress".
+4. The technical team keeps its work in GitHub. A sync agent copies each open initiative into the `Tech` board as a card with the issue URL as its external reference. The next day it updates the same cards instead of creating new ones.
+5. A person assigns a card to their research agent. The card appears under "Mine" for that person, marked as assigned to the agent. The agent finds it through search filtered by assignee.
+6. An agent cannot continue without knowing which tax rule applies. It asks the project lead in chat. It does not create a card to ask.
+7. A partner's members-only Space does not appear for anyone else, or for any agent not added to it. The Space the two partners share appears for both.
+8. An agent with read access to a Space tries to edit a note there. Ground refuses and says the agent cannot write in that Space, without revealing any other Space.
+9. An agent moves a wrong note to the trash. A person restores it from the trash the next day, with its versions.
 
-## Not in v1
+## Not in version 1
 
-- Notifications or phone push.
-- Approvals or review queues before a write.
+- Notifications, push, or unread counts.
+- Approvals or review steps before a write.
 - Nested Spaces.
-- Automatic ingestion of email, transcripts, or chat.
-- Search or views that span more than one community.
-- Importing the data from OS. That happens once Ground is ready.
+- Card fields other than state, assignee, due date, and external reference, and fields that a Space defines.
+- Comments on cards.
+- Modules or plugins.
+- A switcher between communities, or anything that spans two communities.
+- Reading email, transcripts, or chat by itself.

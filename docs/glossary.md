@@ -1,31 +1,39 @@
 # Glossary
 
-**Community**: one Ground instance at one URL, with its own members, Spaces, data, and MCP server. Nothing crosses from one community to another. A person can belong to several communities and switch between them in the app.
+**Community**: one Ground installation at one URL, with its own members, Spaces, data, and MCP server. Nothing crosses from one community to another.
 
-**Member**: a person or an agent that belongs to a community. Every record shows which member wrote it.
+**Member**: a person or an agent that belongs to a community. Every record and every change shows which member made it.
 
-**Agent**: a member that is software, such as a chat bot or a coding agent. It has its own name and credential, and a person who is responsible for it.
+**Agent**: a member that is software, such as a chat bot or a coding agent. It has its own name, its own credentials, and an owner. It reaches only the Spaces it was added to, and never more than its owner can reach.
 
-**Space**: a flat area of work inside one community. A Space never contains other Spaces. It is private (one person and the agents they add), shared (a named group of members), or common (every member). A member sees a Space only when they belong to it.
+**Owner**: the person who created an agent and answers for it. When the owner leaves the community, their agents stop working.
 
-**Decision**: a record of what was decided, why, who decided it, when, which sources support it, and which earlier decision it replaces. A replaced decision stays, marked as replaced, until someone deletes it.
+**Credential**: an OAuth connection or a token that lets one agent call Ground. It has a name and an optional expiry, and can be revoked at any time.
 
-**Note**: a Markdown text with attachments that holds the living context of a Space: facts, documents, and processes. People can always edit it.
+**Admin**: a person who invites and removes people, makes other people admins, and alone can close, delete, or purge an open Space.
 
-**Open question**: a question that waits for a person to answer it. It is open, answered, or dropped, and an answer can become a decision. It is not a task.
+**Space**: a flat area of work inside one community, with a member list. An open Space can be found and read by every person in the community; a members-only Space is known only to its members.
 
-**Agent memory**: what one agent has learned in one Space, such as preferences, rules, and corrections. Every person in the Space can read and edit it.
+**Note**: the only kind of record: Markdown with attachments and tags, identified by the community's prefix and a number, such as `AC-142`.
+
+**Guide note**: an optional note where a Space writes its own conventions, such as how it records decisions. Agents read it before they write.
+
+**Card**: a note with a state, an assignee, an optional due date, and an optional external reference, shown on its Space's board.
+
+**State**: the column a card is in. Each Space names its columns and marks which ones mean finished.
+
+**Assignee**: the one member, a person or an agent, responsible for a card.
+
+**Board**: the view of a Space's cards in columns, one per state. The same cards also show as a list.
+
+**External reference**: an optional value on a card, such as an issue URL, unique in its Space, that lets an agent keep a copy of work from another tracker up to date.
 
 **Client**: the app that makes a call to Ground, such as Claude Code, Codex, or the Ground web app. Every write records it.
 
-**Source**: where a record came from: a link or a short reference to a chat thread, an email, a call, a commit, or a document. Every write records one.
+**Version**: a saved earlier state of a note. Every edit keeps the previous version.
 
-**Admin**: a member who invites and removes members and manages permissions in a community. Any member can create Spaces and add others to the Spaces they belong to.
+**Trash**: where deleted notes wait for 30 days, or the period an admin sets, before they are purged. People can restore them from it.
 
-**Version**: a saved earlier state of a record. Every edit to a decision, note, open question, or agent memory entry keeps the previous version. Deleting a record deletes its versions too.
+**Purge**: removing a note for good, with its versions, attachments, and search entries. It cannot be undone.
 
-**Core**: the small, stable part of Ground that every community runs: communities, members, sign-in, Spaces and permissions, the MCP server, authorship and versions, search, file storage, and the four parts of every Space.
-
-**Module**: an optional capability that a community turns on, such as Tasks. A module can live outside the core repository and still receive core updates.
-
-**Task**: a record in the optional Tasks module, with the fields and views its community or Space defines.
+**Recipe**: a published way for an agent to do work on top of Ground's API, such as capturing a meeting, gardening notes, or syncing a tracker. Recipes are not part of the core.
