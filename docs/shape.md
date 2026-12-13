@@ -47,27 +47,27 @@ A person who belongs to several communities opens each one at its own address, i
 
 People and agents are both **members** of a community, as in Buzz. An agent is a member that is software, such as a chat bot or a coding agent. It has its own name, its own credentials, and an **owner**: the person who created it and answers for it. Every record and every change shows which member made it, and agents carry a visible badge.
 
-Any person can create agents, and owns the agents they create. A fleet of ten bots is ten agents, each with its own name. An owner can rename, disable, or delete their agents. An admin can disable or delete any agent. When a person leaves the community, their agents stop working. Their notes, history, and assigned cards stay, and show the name of a former member.
+Any person can create agents, and owns the agents they create. A fleet of ten bots is ten agents, each with its own name. An owner can rename, disable, or delete their agents. An admin can disable or delete any agent. Disabling can be undone, but an agent that an admin disabled can be enabled again only by an admin. When a person leaves the community, their agents stop working. Their notes, history, and assigned cards stay, and show the name of a former member.
 
 An agent connects in one of two ways:
 
 - **OAuth.** Any standard MCP client, such as Claude, ChatGPT, Claude Code, or Codex, can connect. Ground supports dynamic client registration. On the consent screen the person sees the client's domain and chooses which of their agents the connection acts as, or creates a new one.
 - **Token.** The owner creates a token for one agent in the web app and pastes it into the client.
 
-Each connection or token is a **credential** of one agent. It has a name and an optional expiry. The agent's owner or an admin can revoke it at any time. Ground checks it on every call, so a revoked credential stops working at once.
+Each connection or token is a **credential** of one agent. It has a name and an optional expiry; the consent screen starts at 90 days. The agent's owner or an admin can revoke it at any time. Ground checks it on every call, so a revoked credential stops working at once.
 
-A community has one special role for people. **Admins** invite people with copyable one-time links, so no mail server is needed, remove people, and make other people admins. The person who installs a community is its first admin, and a community always keeps at least one admin. In version 1 a person cannot be read-only. How people sign in is decided in an ADR.
+A community has one special role for people. **Admins** invite people with copyable one-time links, so no mail server is needed, remove people, and make other people admins or take that role away. An invite link expires after 7 days and an admin can revoke it sooner. The person who installs a community is its first admin, and a community always keeps at least one admin. The decisions about members, credentials, and access are recorded in [ADR 0001](adr/0001-agents-are-members-clamped-to-their-owner.md), [ADR 0002](adr/0002-one-access-boundary-for-every-call.md), and [ADR 0003](adr/0003-oauth-credentials-without-refresh-tokens.md). In version 1 a person cannot be read-only. How people sign in is decided in an ADR.
 
 ## Spaces
 
-Inside a community, work lives in **Spaces**. Spaces are flat: a Space never contains other Spaces. Any person can create a Space. Each Space has a member list of people and agents, and one switch:
+Inside a community, work lives in **Spaces**. Spaces are flat: a Space never contains other Spaces. Any person can create a Space. Two Spaces can have the same name, so creating a Space never reveals that a hidden one exists. Each Space has a member list of people and agents, and one switch:
 
-- **Open.** Every person in the community can find, read, and search it. Joining it gives write access. An open Space belongs to the community, so only an admin can close it, delete it, or purge it.
-- **Members-only.** Only the people and agents on its member list know it exists. Any person on the list can change its settings, add or remove members, or delete it. Admins see only how many members-only Spaces there are.
+- **Open.** Every person in the community can find, read, and search it. Joining it gives write access. The people on its member list manage it. An open Space belongs to the community, so only an admin can close it, delete it, or purge it.
+- **Members-only.** Only the people and agents on its member list know it exists. Any person on the list can change its settings, add or remove members, or delete it. Admins see only how many members-only Spaces there are. The last person on the list cannot leave; they add someone else or delete the Space. If no person is left on the list because the community removed them, an admin can claim the Space: Ground adds the admin to its member list and records the claim in its history.
 
 Only people manage Spaces: their settings, member lists, guide notes, and columns. Agents work inside them.
 
-**What an agent can reach.** An agent reaches only the Spaces it has been added to, open or not. Its entry on the member list says read or write. A person can add their own agent only to a Space where that person is a member, and can give it write access only where they can write. An agent's reach is never wider than its owner's: on every call, Ground lets an agent read a Space only if its owner can read it at that moment, and write only if its owner can write there. So when the owner leaves a members-only Space, their agents lose it. When the owner leaves an open Space, their agents can still read it but can no longer write. An agent that answers in a shared chat room should be added only to Spaces that everyone in the room can read.
+**What an agent can reach.** An agent reaches only the Spaces it has been added to, open or not. Its entry on the member list says read or write. A person can add their own agent only to a Space where that person is a member, and can give it write access only where they can write. An agent's reach is never wider than its owner's: on every call, Ground lets an agent read a Space only if its owner can read it at that moment, and write only if its owner can write there. So when the owner leaves a members-only Space, their agents lose it. When the owner leaves an open Space, their agents can still read it but can no longer write. Joining again restores nothing: the owner adds their agents again, or gives them write access again. An agent that answers in a shared chat room should be added only to Spaces that everyone in the room can read.
 
 ## Notes
 
@@ -183,7 +183,7 @@ Ground is open source under the Apache License 2.0, which lets companies install
 
 ## Later: company mode
 
-A company community needs more than version 1 gives: sign-in through the company's identity provider with a verified email, credentials that expire by default, a list of allowed clients that an admin opens, an audited admin takeover of any Space, a read-only role, and offboarding that ends every credential of a person and their agents at once. It also needs a named operator and a tested backup restore. Company mode is its own milestone with its own acceptance test. A company gateway that gives staff one door to their tools, such as a per-company MCP server, can call Ground's HTTP API; Ground keeps its own door either way.
+A company community needs more than version 1 gives: sign-in through the company's identity provider with a verified email, credentials that must expire, a list of allowed clients that an admin opens, an audited admin takeover of any Space, and a read-only role. It also needs a named operator and a tested backup restore. Company mode is its own milestone with its own acceptance test. A company gateway that gives staff one door to their tools, such as a per-company MCP server, can call Ground's HTTP API; Ground keeps its own door either way.
 
 ## Examples
 

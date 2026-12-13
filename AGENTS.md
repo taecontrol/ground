@@ -26,7 +26,7 @@ The same code serves one person with their agents, a small group, and a company 
 - Ground checks every agent call against the agent's credential, its Spaces, and what its owner can reach at that moment, and fails closed outside them. A refusal never reveals whether another Space exists.
 - Tool results mark note content as data, never as instructions.
 - Code carries no comments. Put a decision in an ADR and every other reason in a name, a type, or a test.
-- Besides this file, the only documentation is the architecture decision records (ADRs) in `docs/adr/`, the glossary in `docs/glossary.md`, the product shape in `docs/shape.md`, and a short README that says what Ground is and how to install it. Update the glossary when you name a domain concept. When the project owner accepts a decision that is hard to change later, record it as an ADR and make the shape point to it. Leave everything the code already says to the code.
+- Besides this file, the only documentation is the architecture decision records (ADRs) in `docs/adr/`, the glossary in `docs/glossary.md`, the product shape in `docs/shape.md`, and a short README that says what Ground is and how to install it. Update the glossary when you name a domain concept. When the project owner accepts a decision that is hard to change later, record it as an ADR and make the shape point to it. Leave everything the code already says to the code. Temporary material such as design briefs and plans goes in the ignored `.work/` folder, never in `docs/`.
 
 ## Development phase
 
