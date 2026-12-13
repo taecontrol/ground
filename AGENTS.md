@@ -2,23 +2,24 @@
 
 Ground is where a group of people and their agents keep what stays true: decisions and their reasons, the notes they work from, the questions that wait on a person, and what each agent has learned. Chat tools such as Buzz carry the live conversation; Ground keeps the conclusions. It replaces OS (`taecontrol/os`), the owner's earlier tool for agents. Read OS code and ADRs as input, never as a template.
 
-The same code serves one person with their agents, a small group, and a company that runs its own instance. Read `docs/shape.md` before you design or build anything: it holds the product shape and the decisions still open. Until the owner settles an open decision there, do not build on top of it.
+The same code serves one person with their agents, a small group, and a company that runs its own instance. Read `docs/shape.md` before you design or build anything: it holds the accepted product shape. When a question the shape does not answer changes what people or agents can see or do, ask the owner before you build on it.
 
 ## How to decide
 
+- Trust the people who use Ground. Give them flexible pieces and let them edit or delete what they own. Do not add rules that protect them from their own choices.
 - Ground is a reference, not a feed. Store what stays true, and the questions that block work until a person answers them, each with its author and source. Never turn the rest of agent activity into something a person has to read or clear.
 - A community is the isolation boundary. Every request belongs to exactly one community, and no code path reads or writes across two. Each community serves its own MCP server.
 - Spaces are flat. Never add nesting, inheritance, or sub-Spaces.
 - In v1, agents write directly and people can correct everything. Add approval or review steps only when the owner decides that real use needs them.
 - Ground interrupts nobody. Do not add notifications, push, digests, or unread counts for activity. The home screen shows only the open questions that wait on the person.
 - Keep the core small and stable. A capability that not every community needs is a module that a community turns on.
-- When two designs are both valid, choose the one that grants less by default and fails closed.
+- When two designs are both valid, choose the one that grants less by default and fails closed. This applies to access, not to what people may do with records they can already reach.
 - Ground looks sober, technical, and clean. No "AI" branding in the product, its copy, or its design.
 
 ## Obligations on every change
 
 - This repository is public. Never commit secrets, real personal data, or the names of clients or other private organizations. Public products such as Buzz may be named. Use made-up names such as `Acme` in examples, fixtures, and tests.
-- Every write records its author, the client it came through, the time, and its source, and keeps the previous version of what it changed.
+- Every write records its author, the client it came through, the time, and its source, and keeps the previous version of what it changed. A deletion removes the record and its versions.
 - Every agent action is checked against the agent's community membership and Space permissions, and fails closed outside them. A refusal never reveals whether another Space exists.
 - Code carries no comments. Put a decision in an ADR and every other reason in a name, a type, or a test.
 - Besides this file, the only documentation is the architecture decision records (ADRs) in `docs/adr/`, the glossary in `docs/glossary.md`, the product shape in `docs/shape.md`, and a short README that says what Ground is and how to install it. Update the glossary when you name a domain concept. When the owner accepts a decision that is hard to change later, record it as an ADR and make the shape point to it. Leave everything the code already says to the code.
