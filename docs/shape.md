@@ -56,7 +56,9 @@ An agent connects in one of two ways:
 
 Each connection or token is a **credential** of one agent. It has a name and an optional expiry; the consent screen starts at 90 days. The agent's owner or an admin can revoke it at any time. Ground checks it on every call, so a revoked credential stops working at once.
 
-A community has one special role for people. **Admins** invite people with copyable one-time links, so no mail server is needed, remove people, and make other people admins or take that role away. An invite link expires after 7 days and an admin can revoke it sooner. The person who installs a community is its first admin, and a community always keeps at least one admin. The decisions about members, credentials, and access are recorded in [ADR 0001](adr/0001-agents-are-members-clamped-to-their-owner.md), [ADR 0002](adr/0002-one-access-boundary-for-every-call.md), and [ADR 0003](adr/0003-oauth-credentials-without-refresh-tokens.md). In version 1 a person cannot be read-only. How people sign in is decided in an ADR.
+A community has one special role for people. **Admins** invite people with copyable one-time links, so no mail server is needed, remove people, and make other people admins or take that role away. An invite link expires after 7 days and an admin can revoke it sooner. The person who installs a community is its first admin, and a community always keeps at least one admin. The decisions about members, credentials, and access are recorded in [ADR 0001](adr/0001-agents-are-members-clamped-to-their-owner.md), [ADR 0002](adr/0002-one-access-boundary-for-every-call.md), and [ADR 0003](adr/0003-oauth-credentials-without-refresh-tokens.md). In version 1 a person cannot be read-only.
+
+People sign in with a passkey, never a password. A passkey is a key that their device or password manager keeps and unlocks with Face ID, a fingerprint, or the device PIN. On another device, a person uses a passkey that their password manager syncs, or signs in through the browser's QR code. They can also confirm with an existing passkey to create a short-lived, single-use link that adds a passkey on the new device. A person who has lost every passkey asks the operator, who approves the recovery from the deployment console; no admin can recover or enter another person's account. The operator approves the creation of the first admin account from the console the same way. A session ends after 30 days unused, or after 90 days at most. Passkeys belong to the community's domain, so a community picks its domain before it invites anyone. A person who was removed can be invited again with the same email, and comes back as a new person. The decision is recorded in [ADR 0004](adr/0004-passkeys-only-and-console-recovery.md).
 
 ## Spaces
 
@@ -176,7 +178,7 @@ Ground is open source under the Apache License 2.0, which lets companies install
 
 ## Known limits of version 1
 
-- Whoever runs a community can read everything in it.
+- Whoever runs a community can read everything in it and can recover any person's account.
 - Anyone who joins an open Space can purge one of its notes, and a purge cannot be undone.
 - The cards of a members-only Space are visible only to its members. A department that wants others to see its work keeps an open Space for it.
 - A person cannot be read-only.

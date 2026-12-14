@@ -12,6 +12,10 @@
 
 **Admin**: a person who invites and removes people, makes other people admins, and alone can close, delete, or purge an open Space.
 
+**Passkey**: the only way a person signs in. It is a key that their device or password manager keeps for one community and unlocks with Face ID, a fingerprint, or the device PIN. A person can have several.
+
+**Operator**: whoever runs a community's installation and its deployment console. The operator approves the creation of the first admin account and account recoveries, and can read everything in the community.
+
 **Space**: a flat area of work inside one community, with a member list. An open Space can be found and read by every person in the community; a members-only Space is known only to its members.
 
 **Note**: the only kind of record: Markdown with attachments and tags, identified by the community's prefix and a number, such as `AC-142`.
