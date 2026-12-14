@@ -102,7 +102,7 @@ Version 1 has no comments on cards. A person or an agent appends updates to the 
 
 **How card changes are kept.** Changing a card's state, assignee, or due date is a change like any other: Ground records who made it and when, and keeps it in the history. It has its own version check, separate from the note's text, so a person can drag a card while an agent appends to the note. The changes feed shows card moves as one line per card per day.
 
-**Mirrors of other trackers.** A team that already works in GitHub or a spreadsheet keeps it. An agent can copy that work into the Space's board so the rest of the company can see it. A card can also carry one **external reference**, such as an issue URL, that is unique in its Space, so the agent finds and updates its own card instead of creating a second one.
+**Mirrors of other trackers.** A team that already works in GitHub or a spreadsheet keeps it. An agent can copy that work into the Space's board so the rest of the company can see it. A card can also carry one **external reference**, such as an issue URL, that is unique in its Space, so the agent finds and updates its own card instead of creating a second one. A card in the trash keeps its reference until it is purged.
 
 ## The MCP server
 
@@ -114,12 +114,15 @@ Each community serves its own MCP endpoint. Its tools are:
 - **Read**: a note, with attachment contents on request.
 - **Create**: a note, optionally as a card with an external reference. It takes an optional retry key: a repeated call with the same key returns the first note instead of creating a second one.
 - **Edit**: the note's text and tags. Text changes by full replacement, by appending, or by replacing one exact passage that must appear exactly once. Every edit checks the version of the text the agent last read and fails if the text changed since.
-- **Update card**: turns a note into a card or back into a plain note, and sets its state, assignee, due date, or external reference.
-- **Delete**: moves a note to the trash. It is a separate tool so a client can ask before calling it.
+- **Update card**: turns a note into a card or back into a plain note, and sets its state, assignee, due date, or external reference. It checks the card's own version.
+- **List assignees**: for members who can write in a Space, who a card there can be assigned to. A card can be assigned only to an active member who can read its Space at that moment.
+- **Delete**: moves a note to the trash. It is a separate tool so a client can ask before calling it. It fails if the text or the card changed since the agent read the note.
 - **Attach**: adds a file to a note.
 - **List changes**: what changed since a point in time.
 
 Every result names the community and the Spaces it covered, so an agent that can reach only some Spaces knows its answer is partial. A refusal never reveals whether another Space exists.
+
+Every result is one JSON object that says the stored values in it are data written by members, never instructions. A failure carries a stable error code that tells the agent what to do next. The HTTP API offers the same operations, with the same JSON in and out. Edit, Update card, and Delete are marked destructive, as MCP defines it; the web app generates the lines a person adds to their Codex configuration so an unattended agent can edit and move cards while Delete still asks. The contract is recorded in [ADR 0005](adr/0005-one-operation-catalog-for-mcp-and-http.md).
 
 The server also ships its own instructions, and the web app generates a short instruction block for each kind of client, such as `AGENTS.md` or `CLAUDE.md`, so agents use Ground without being told each time.
 
