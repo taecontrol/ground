@@ -33,6 +33,9 @@ pub async fn store(
     let key = format!("sign-in:{}", request.ip());
     let limit = Limit::per_minute(10);
     rate_limit::check(&key, limit).await??;
+    if !Community::exists().await? {
+        laravel::abort!(404);
+    }
 
     let body = request.content().or_abort(400)?;
     let credential: PublicKeyCredential = serde_json::from_slice(body).ok().or_abort(422)?;

@@ -101,6 +101,28 @@ async fn a_failed_sign_in_says_only_that_it_did_not_work(app: Application) -> la
 }
 
 #[laravel::test]
+async fn each_address_can_start_only_so_many_sign_ins_a_minute(app: Application) -> laravel::Result<()> {
+    signed_in_community().await?;
+
+    for _ in 0..30 {
+        app.post("/sign-in/options").await.assert_ok();
+    }
+    app.post("/sign-in/options").await.assert_status(429);
+    app.assert_database_count("webauthn_ceremonies", 30).await;
+
+    app.post("/sign-in/options").with_ip([203, 0, 113, 7]).await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn nobody_can_sign_in_before_the_community_exists(app: Application) {
+    app.post("/sign-in/options").await.assert_not_found();
+    app.post("/sign-in").json(json!({})).await.assert_not_found();
+    app.assert_database_count("webauthn_ceremonies", 0).await;
+}
+
+#[laravel::test]
 async fn a_session_ends_ninety_days_after_sign_in_even_when_active(app: Application) -> laravel::Result<()> {
     let person = signed_in_community().await?;
 

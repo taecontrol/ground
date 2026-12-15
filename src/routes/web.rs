@@ -1,4 +1,5 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
+use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{communities, home, sessions, setup_passkey_options, setup_requests, sign_in_options};
@@ -19,7 +20,9 @@ pub fn routes(route: &mut Router) {
 
         route.get("/sign-in", sessions::create);
         route.post("/sign-in", sessions::store);
-        route.post("/sign-in/options", sign_in_options::store);
+        route
+            .post("/sign-in/options", sign_in_options::store)
+            .middleware(Throttle::per_minute(30).bucket("sign-in-options"));
     });
 
     route.fallback(async || laravel::abort(404));
