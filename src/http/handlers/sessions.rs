@@ -47,10 +47,11 @@ pub async fn store(
 
 pub async fn destroy(
     auth: Auth<Person>,
+    session: Session,
     Authenticated(person): Authenticated<Person>,
     inertia: Inertia,
 ) -> laravel::Result<Response> {
-    sessions::end(&auth, &person).await?;
+    sessions::end(&auth, &session, &person).await?;
     inertia.clear_history();
 
     Ok(redirect!(create).without_cookie(SIGNED_IN_COOKIE).into_response())
