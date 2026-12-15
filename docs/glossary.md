@@ -12,6 +12,10 @@
 
 **Admin**: a person who invites and removes people, makes other people admins, and alone can close, delete, or purge an open Space.
 
+**Invite link**: a link that an admin creates and copies to bring one person into the community. Ground shows it once. It expires after 7 days, and an admin can revoke it sooner.
+
+**Former member**: a person who left the community or was removed from it. Admins see who ended the membership and when. A former member who is invited again comes back as a new person.
+
 **Passkey**: the only way a person signs in. It is a key that their device or password manager keeps for one community and unlocks with Face ID, a fingerprint, or the device PIN. A person can have several.
 
 **Operator**: whoever runs a community's installation and its deployment console. The operator approves the creation of the first admin account and account recoveries, and can read everything in the community.
