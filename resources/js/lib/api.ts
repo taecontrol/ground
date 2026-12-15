@@ -18,8 +18,8 @@ export async function send<T>(method: Method, url: string, data?: unknown): Prom
         });
         return { ok: true, status: response.status, body: parse<T>(response.data) };
     } catch (error) {
-        const response = (error as { response?: { status: number; data: unknown } }).response;
-        return { ok: false, status: response?.status ?? 0, body: null };
+        const response = (error as { response?: { status: number; data: string } }).response;
+        return { ok: false, status: response?.status ?? 0, body: response ? parse<T>(response.data) : null };
     }
 }
 

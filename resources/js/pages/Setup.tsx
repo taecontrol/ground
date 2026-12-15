@@ -10,7 +10,7 @@ import { fill, useLocale } from '@/i18n/locale';
 import { Outside } from '@/layouts/Outside';
 import { hostOf } from '@/lib/address';
 import { send } from '@/lib/api';
-import { announceArrival, leave, prefersMotion } from '@/lib/motion';
+import { enterHome, prefersMotion, reopen } from '@/lib/motion';
 import { createPasskey } from '@/lib/passkeys';
 import type { SetupStatus, SharedProps } from '@/types';
 
@@ -20,6 +20,10 @@ type Direction = 'forward' | 'back';
 interface Props extends SharedProps {
     status: SetupStatus | null;
 }
+
+type PasskeyOptions =
+    | Parameters<typeof createPasskey>[0]
+    | { errors: Partial<Record<'community' | 'name' | 'email', string[]>> };
 
 interface Details {
     community: string;
@@ -45,7 +49,9 @@ export default function Setup() {
     const [approved, setApproved] = useState(status?.state === 'approved');
     const [details, setDetails] = useState<Details>({ community: '', person: '', email: '' });
     const [checked, setChecked] = useState<Set<keyof Details>>(new Set());
+    const [rejected, setRejected] = useState<Partial<Details>>({});
     const [leaving, setLeaving] = useState(false);
+    const [unstarted, setUnstarted] = useState(false);
     const outside = useRef<HTMLDivElement>(null);
     const brand = useRef<HTMLDivElement>(null);
     const flight = useRef<Flight | null>(null);
@@ -78,23 +84,35 @@ export default function Setup() {
     useKeepFocusedFieldVisible();
 
     async function start() {
-        void send<SetupStatus>('post', '/setup/requests').then((reply) => {
-            if (reply.body) {
-                setReference(reply.body.reference);
-                setApproved(reply.body.state === 'approved');
-            }
-        });
-
+        setUnstarted(false);
         const opening = outside.current?.querySelector<HTMLElement>('.opening');
-        if (!opening || !prefersMotion()) {
+        const moving = opening !== null && opening !== undefined && prefersMotion();
+        setLeaving(moving);
+        const exits = moving
+            ? [...opening.querySelectorAll<HTMLElement>('p, button')].map((element) =>
+                  element.animate([{ opacity: 1 }, { opacity: 0 }], {
+                      duration: 140,
+                      fill: 'both',
+                      easing: 'ease-out',
+                  }),
+              )
+            : [];
+        const [reply] = await Promise.all([
+            send<SetupStatus>('post', '/setup/requests'),
+            exits[0]?.finished.catch(() => undefined),
+        ]);
+        if (!reply.ok || !reply.body) {
+            exits.forEach((exit) => exit.cancel());
+            setLeaving(false);
+            setUnstarted(true);
+            return;
+        }
+        setReference(reply.body.reference);
+        setApproved(reply.body.state === 'approved');
+        if (!moving) {
             setStep('waiting');
             return;
         }
-        setLeaving(true);
-        const exits = [...opening.querySelectorAll<HTMLElement>('p, button')].map((element) =>
-            element.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 140, fill: 'both', easing: 'ease-out' }),
-        );
-        await exits[0]?.finished.catch(() => undefined);
         const title = opening.querySelector('h1');
         if (title) {
             const [sheet, word] = [...title.children].map((element) => element.getBoundingClientRect());
@@ -155,9 +173,10 @@ export default function Setup() {
         return () => window.clearTimeout(timer);
     }, [step, approved, go]);
 
-    const problems = problemsOf(details);
+    const problems = problemsOf(details, rejected);
     const errorOf = (field: keyof Details): string | null => {
-        if (!checked.has(field) || !problems.has(field)) {
+        const refused = rejected[field] !== undefined && rejected[field] === details[field];
+        if (!refused && (!checked.has(field) || !problems.has(field))) {
             return null;
         }
         return { community: copy.communityError, person: copy.personError, email: copy.emailError }[field];
@@ -174,8 +193,16 @@ export default function Setup() {
         go(next, 'forward');
     };
 
+    function refuse(errors: Partial<Record<'community' | 'name' | 'email', string[]>>) {
+        const fields = (['community', 'person', 'email'] as const).filter(
+            (field) => errors[field === 'person' ? 'name' : field],
+        );
+        setRejected(Object.fromEntries(fields.map((field) => [field, details[field]])));
+        go(fields.includes('community') ? 'community' : 'person', 'back');
+    }
+
     async function register(): Promise<boolean> {
-        const options = await send<Parameters<typeof createPasskey>[0]>('post', '/setup/passkey-options', {
+        const options = await send<PasskeyOptions>('post', '/setup/passkey-options', {
             community: details.community.trim(),
             name: details.person.trim(),
             email: details.email.trim(),
@@ -184,14 +211,26 @@ export default function Setup() {
             startOver();
             return true;
         }
-        const credential = options.body ? await createPasskey(options.body).catch(() => null) : null;
-        const reply = credential ? await send('post', '/setup', credential) : null;
-        if (!reply?.ok) {
+        if (options.status === 422 && options.body && 'errors' in options.body) {
+            refuse(options.body.errors);
+            return true;
+        }
+        if (!options.body || !('publicKey' in options.body)) {
             return false;
         }
-        await leave(outside.current);
-        announceArrival();
-        router.visit('/', { replace: true });
+        const credential = await createPasskey(options.body).catch(() => null);
+        if (!credential) {
+            return false;
+        }
+        const reply = await send('post', '/setup', credential);
+        if (reply.status === 422) {
+            return false;
+        }
+        if (!reply.ok) {
+            reopen();
+            return true;
+        }
+        await enterHome(outside.current);
         return true;
     }
 
@@ -207,7 +246,18 @@ export default function Setup() {
                         <Logo />
                     </h1>
                     <p>{copy.description}</p>
-                    <PrimaryButton label={copy.start} icon="back" trailing onPress={() => void start()} />
+                    <PrimaryButton
+                        label={copy.start}
+                        icon="back"
+                        trailing
+                        describedBy={unstarted ? 'start-error' : undefined}
+                        onPress={() => void start()}
+                    />
+                    {unstarted && (
+                        <Message problem id="start-error">
+                            {copy.startFailed}
+                        </Message>
+                    )}
                 </section>
             )}
             {step === 'waiting' && <Waiting domain={hostOf(app_url)} reference={reference} approved={approved} />}
@@ -223,6 +273,7 @@ export default function Setup() {
                     <TextField
                         name="community"
                         autoComplete="organization"
+                        maxLength={80}
                         labelledBy="community-heading"
                         value={details.community}
                         error={errorOf('community')}
@@ -246,6 +297,7 @@ export default function Setup() {
                         name="person"
                         label={copy.person}
                         autoComplete="name"
+                        maxLength={120}
                         value={details.person}
                         error={errorOf('person')}
                         onChange={change('person')}
@@ -256,6 +308,7 @@ export default function Setup() {
                         type="email"
                         label={copy.email}
                         autoComplete="email"
+                        maxLength={254}
                         value={details.email}
                         error={errorOf('email')}
                         help={copy.help}
@@ -453,7 +506,7 @@ function firstStep(status: SetupStatus | null): Step {
     return status.state === 'approved' ? 'community' : 'waiting';
 }
 
-function problemsOf(details: Details): Set<keyof Details> {
+function problemsOf(details: Details, rejected: Partial<Details>): Set<keyof Details> {
     const problems = new Set<keyof Details>();
     if (!details.community.trim()) {
         problems.add('community');
@@ -464,6 +517,9 @@ function problemsOf(details: Details): Set<keyof Details> {
     if (!EMAIL.test(details.email.trim())) {
         problems.add('email');
     }
+    (Object.keys(rejected) as (keyof Details)[])
+        .filter((field) => rejected[field] === details[field])
+        .forEach((field) => problems.add(field));
     return problems;
 }
 

@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 import { Stack } from '@/components/Drawings';
 import { Message } from '@/components/Message';
@@ -7,7 +7,7 @@ import { useLocale } from '@/i18n/locale';
 import { Outside } from '@/layouts/Outside';
 import { hostOf } from '@/lib/address';
 import { send } from '@/lib/api';
-import { announceArrival, leave } from '@/lib/motion';
+import { enterHome } from '@/lib/motion';
 import { getPasskey } from '@/lib/passkeys';
 import type { SharedProps } from '@/types';
 
@@ -32,9 +32,7 @@ export default function SignIn() {
             setFailed(true);
             return;
         }
-        await leave(outside.current);
-        announceArrival();
-        router.visit('/', { replace: true });
+        await enterHome(outside.current);
     }
 
     return (

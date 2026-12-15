@@ -31,6 +31,7 @@ export const es: Copy = {
         'Quien opera esta instalación puede leer todo lo guardado en esta comunidad y recuperar cualquier cuenta.',
     register: 'Crear cuenta y entrar',
     confirming: 'Confirma en tu dispositivo',
+    startFailed: 'Ground no pudo empezar la instalación. Inténtalo de nuevo.',
     cancelled: 'No se creó la llave de acceso y no se guardó nada. Inténtalo de nuevo.',
     enter: 'Entrar con mi llave de acceso',
     failed: 'No se pudo iniciar sesión. Inténtalo de nuevo con una llave de acceso de esta comunidad.',

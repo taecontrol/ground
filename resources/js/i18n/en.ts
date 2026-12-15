@@ -29,6 +29,7 @@ export const en = {
         "Whoever runs this installation can read everything stored in this community and recover anyone's account.",
     register: 'Create account and sign in',
     confirming: 'Confirm on your device',
+    startFailed: 'Ground could not start the setup. Try again.',
     cancelled: 'The passkey was not created, and nothing was saved. Try again.',
     enter: 'Sign in with a passkey',
     failed: 'Sign-in did not work. Try again with a passkey of this community.',

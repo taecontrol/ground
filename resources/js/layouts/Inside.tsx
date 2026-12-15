@@ -84,7 +84,7 @@ function Account({ name, isAdmin }: { name: string; isAdmin: boolean }) {
                     {copy.about}
                 </Link>
                 <LanguageSwitch />
-                <Link href="/sign-out" method="post" as="button">
+                <Link href="/sign-out" method="post" as="button" onNetworkError={() => window.location.assign('/')}>
                     <Icon name="exit" />
                     {copy.signOut}
                 </Link>

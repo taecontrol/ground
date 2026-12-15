@@ -27,6 +27,18 @@ async fn a_guest_is_asked_to_sign_in(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
+async fn the_sign_in_page_drops_earlier_pages_from_the_browser_history(app: Application) -> laravel::Result<()> {
+    create!(Community { name: "Acme" }).await?;
+
+    app.get("/sign-in")
+        .await
+        .assert_ok()
+        .assert_see("\"clearHistory\":true");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_signed_in_person_lands_on_home(app: Application) -> laravel::Result<()> {
     let person = signed_in_community().await?;
 

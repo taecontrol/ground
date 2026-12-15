@@ -1,6 +1,6 @@
 use laravel::auth::{Auth, Authenticated};
 use laravel::cookie::Cookie;
-use laravel::inertia::{self, Inertia, props};
+use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::session::Session;
@@ -19,7 +19,9 @@ pub async fn create(request: Request) -> laravel::Result<Response> {
     }
     let ended = request.cookie(SIGNED_IN_COOKIE).is_some();
 
-    Ok(inertia::render("SignIn", props! { ended => ended }).into_response())
+    Ok(inertia::render("SignIn", props! { ended => ended })
+        .clear_history()
+        .into_response())
 }
 
 pub async fn store(
@@ -49,10 +51,8 @@ pub async fn destroy(
     auth: Auth<Person>,
     session: Session,
     Authenticated(person): Authenticated<Person>,
-    inertia: Inertia,
 ) -> laravel::Result<Response> {
     sessions::end(&auth, &session, &person).await?;
-    inertia.clear_history();
 
     Ok(redirect!(create).without_cookie(SIGNED_IN_COOKIE).into_response())
 }

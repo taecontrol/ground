@@ -7,6 +7,7 @@ interface Props {
     labelledBy?: string;
     type?: 'text' | 'email';
     autoComplete: string;
+    maxLength: number;
     value: string;
     error: string | null;
     help?: string;
@@ -20,6 +21,7 @@ export function TextField({
     labelledBy,
     type = 'text',
     autoComplete,
+    maxLength,
     value,
     error,
     help,
@@ -34,6 +36,7 @@ export function TextField({
                 type={type}
                 required
                 autoComplete={autoComplete}
+                maxLength={maxLength}
                 aria-labelledby={labelledBy}
                 value={value}
                 onChange={(event) => onChange(event.currentTarget.value)}

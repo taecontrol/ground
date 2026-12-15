@@ -1,9 +1,11 @@
+use laravel::cookie::EncryptCookies;
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia};
 
 use crate::http::middleware::{HandleInertiaRequests, end_outlived_sessions};
 use crate::models::People;
 use crate::routes;
+use crate::support::locale;
 
 laravel::db::migrations!(fn migrations = "database/migrations");
 
@@ -18,6 +20,7 @@ pub fn configure() -> ApplicationBuilder {
             routing.web(routes::web::routes).health("/up");
         })
         .with_middleware(|middleware, _| {
+            middleware.replace(EncryptCookies::except([locale::COOKIE]));
             middleware.web(|web| {
                 web.append(end_outlived_sessions)
                     .append(inertia::middleware(HandleInertiaRequests));

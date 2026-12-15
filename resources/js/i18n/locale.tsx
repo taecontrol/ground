@@ -1,8 +1,9 @@
-import { http } from '@inertiajs/react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Locale } from '@/types';
 import { en, type Copy } from './en';
 import { es } from './es';
+
+const LONGEST_COOKIE_SECONDS = 400 * 24 * 60 * 60;
 
 const catalogs: Record<Locale, Copy> = { en, es };
 
@@ -23,10 +24,8 @@ export function LocaleProvider({ initial, children }: { initial: Locale; childre
 
     const choose = useCallback((next: Locale) => {
         setLocale(next);
-        void http
-            .getClient()
-            .request({ method: 'put', url: '/locale', data: { locale: next } })
-            .catch(() => undefined);
+        const secure = window.location.protocol === 'https:' ? '; secure' : '';
+        document.cookie = `ground_locale=${next}; path=/; max-age=${LONGEST_COOKIE_SECONDS}; samesite=lax${secure}`;
     }, []);
 
     const value = useMemo(() => ({ locale, copy: catalogs[locale], choose }), [locale, choose]);

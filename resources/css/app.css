@@ -1122,6 +1122,11 @@
         max-width: 456px;
     }
 
+    .opening .primary + .message {
+        max-width: 306px;
+        text-align: left;
+    }
+
     .issue {
         display: flex;
         align-items: center;
@@ -1292,6 +1297,10 @@
             gap: 3px;
         }
 
+        .outside .language button {
+            min-height: 44px;
+        }
+
         .outside > main {
             padding: 16px 22px 44px;
         }
@@ -1319,6 +1328,10 @@
             min-height: 64px;
             width: min(100%, 270px);
             font-size: 21px;
+        }
+
+        .opening .primary + .message {
+            max-width: 270px;
         }
 
         .nw {

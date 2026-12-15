@@ -1,9 +1,7 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
 
-use crate::http::handlers::{
-    communities, home, locale, sessions, setup_passkey_options, setup_requests, sign_in_options,
-};
+use crate::http::handlers::{communities, home, sessions, setup_passkey_options, setup_requests, sign_in_options};
 
 pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
@@ -23,8 +21,6 @@ pub fn routes(route: &mut Router) {
         route.post("/sign-in", sessions::store);
         route.post("/sign-in/options", sign_in_options::store);
     });
-
-    route.put("/locale", locale::update);
 
     route.fallback(async || laravel::abort(404));
 }
