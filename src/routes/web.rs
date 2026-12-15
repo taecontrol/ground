@@ -1,6 +1,5 @@
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::prelude::*;
-use laravel::session::StartSession;
 
 use crate::http::handlers::{
     communities, home, locale, sessions, setup_passkey_options, setup_requests, sign_in_options,
@@ -17,9 +16,7 @@ pub fn routes(route: &mut Router) {
         route.get("/setup", communities::create);
         route.post("/setup", communities::store);
         route.post("/setup/requests", setup_requests::store);
-        route
-            .get("/setup/request", setup_requests::show)
-            .without_middleware::<StartSession>();
+        route.get("/setup/request", setup_requests::show);
         route.post("/setup/passkey-options", setup_passkey_options::store);
 
         route.get("/sign-in", sessions::create);
