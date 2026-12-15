@@ -44,9 +44,11 @@ pub async fn store(
         rate_limit::hit(&key, limit).await?;
         invalid!(passkey => "Sign-in did not work.");
     };
+    if !sessions::start(&auth, &session, &person).await? {
+        rate_limit::hit(&key, limit).await?;
+        invalid!(passkey => "Sign-in did not work.");
+    }
     rate_limit::clear(&key).await?;
-
-    sessions::start(&auth, &session, &person).await?;
 
     Ok(Response::new(StatusCode::NO_CONTENT).with_cookie(Cookie::new(SIGNED_IN_COOKIE, "1").forever()))
 }

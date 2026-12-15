@@ -1,19 +1,16 @@
-use base64::Engine;
-use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::db::{self, Json};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use rand::Rng;
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use webauthn_rs::prelude::Passkey as Credential;
 
 use crate::models::{
-    Community, EnrolmentGrant, GrantKind, Member, MemberKind, Passkey, Person, SecurityActor, SecurityEvent,
-    SecurityEventKind,
+    Community, EnrolmentGrant, GrantKind, Member, MemberKind, Passkey, Person, SecurityEvent, SecurityEventKind,
 };
 use crate::services::SetupAccount;
+use crate::support::secrets;
 
 pub const COOKIE: &str = "ground_setup";
 pub const GRANT_MINUTES: i64 = 60;
@@ -40,12 +37,12 @@ pub enum Approval {
 
 pub async fn request() -> laravel::Result<NewRequest> {
     loop {
-        let secret = random_secret();
+        let secret = secrets::random();
         let reference = random_reference();
 
         let created = create!(EnrolmentGrant {
             kind: GrantKind::Setup,
-            secret_digest: digest(&secret),
+            secret_digest: secrets::digest(&secret),
             reference: &reference,
             webauthn_user_handle: Uuid::new_v4(),
             expires_at: laravel::now() + GRANT_MINUTES.minutes(),
@@ -113,7 +110,7 @@ pub async fn complete(
             .filter(
                 EnrolmentGrant::id.eq(account.grant_id)
                     & EnrolmentGrant::kind.eq(GrantKind::Setup)
-                    & EnrolmentGrant::secret_digest.eq(digest(secret))
+                    & EnrolmentGrant::secret_digest.eq(secrets::digest(secret))
                     & EnrolmentGrant::approved_at.is_not_null()
                     & EnrolmentGrant::used_at.is_null()
                     & EnrolmentGrant::expires_at.gt(laravel::now()),
@@ -161,12 +158,7 @@ pub async fn complete(
         })
         .await?;
 
-        SecurityEvent::record(
-            person.member_id,
-            SecurityEventKind::AccountCreated,
-            SecurityActor::Console,
-        )
-        .await?;
+        SecurityEvent::by_console(person.member_id, SecurityEventKind::AccountCreated).await?;
 
         Ok(Some(person))
     })
@@ -184,21 +176,12 @@ async fn live_grant(secret: Option<&str>) -> laravel::Result<Option<EnrolmentGra
     EnrolmentGrant::query()
         .filter(
             EnrolmentGrant::kind.eq(GrantKind::Setup)
-                & EnrolmentGrant::secret_digest.eq(digest(secret))
+                & EnrolmentGrant::secret_digest.eq(secrets::digest(secret))
                 & EnrolmentGrant::used_at.is_null()
                 & EnrolmentGrant::expires_at.gt(laravel::now()),
         )
         .first()
         .await
-}
-
-fn digest(secret: &str) -> Vec<u8> {
-    Sha256::digest(secret.as_bytes()).to_vec()
-}
-
-fn random_secret() -> String {
-    let bytes: [u8; 32] = rand::rng().random();
-    URL_SAFE_NO_PAD.encode(bytes)
 }
 
 fn random_reference() -> String {

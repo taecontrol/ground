@@ -1,3 +1,3 @@
 mod passkeys;
 
-pub use passkeys::{Passkeys, SetupAccount};
+pub use passkeys::{JoinAccount, Passkeys, SetupAccount};

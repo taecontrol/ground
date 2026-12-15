@@ -5,7 +5,7 @@ use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
-use crate::models::{Member, MemberKind};
+use crate::models::{Client, Member, MemberKind};
 
 #[model(table = "people")]
 pub struct Person {
@@ -17,6 +17,8 @@ pub struct Person {
     #[default]
     pub is_admin: bool,
     pub removed_at: Option<Timestamp>,
+    pub removed_by: Option<i64>,
+    pub removed_through: Option<Client>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 

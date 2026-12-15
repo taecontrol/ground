@@ -1,3 +1,5 @@
+mod support;
+
 use app::actions::sessions;
 use app::models::{Community, Person};
 use laravel::model::create;
@@ -54,8 +56,7 @@ async fn a_signed_in_person_lands_on_home(app: Application) -> laravel::Result<(
     let person = signed_in_community().await?;
 
     app.get("/")
-        .acting_as(&person)
-        .with_session(started(0))
+        .with_cookies_from(&support::sign_in(&app, &person).await)
         .await
         .assert_ok()
         .assert_inertia()
@@ -138,13 +139,11 @@ async fn a_session_ends_ninety_days_after_sign_in_even_when_active(app: Applicat
     let person = signed_in_community().await?;
 
     app.get("/")
-        .acting_as(&person)
-        .with_session(started(89 * 24 * 60 * 60))
+        .with_cookies_from(&support::sign_in_started(&app, &person, 89 * 24 * 60 * 60).await)
         .await
         .assert_ok();
     app.get("/")
-        .acting_as(&person)
-        .with_session(started(90 * 24 * 60 * 60))
+        .with_cookies_from(&support::sign_in_started(&app, &person, 90 * 24 * 60 * 60).await)
         .await
         .assert_redirect_to("/sign-in");
 

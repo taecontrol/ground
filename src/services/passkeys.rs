@@ -4,6 +4,7 @@ use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::session::Session;
 use laravel::str::Uuid;
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use webauthn_rs::prelude::{
     CreationChallengeResponse, DiscoverableAuthentication, Passkey as Credential, PasskeyRegistration,
@@ -44,15 +45,77 @@ async fn passkeys() -> laravel::Result<Passkeys> {
     Ok(Passkeys { relying_party })
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct JoinAccount {
+    pub invite_id: i64,
+    pub name: String,
+    pub email: String,
+    pub user_handle: Uuid,
+}
+
 impl Passkeys {
     pub async fn begin_setup(
         &self,
         session: &Session,
         account: &SetupAccount,
     ) -> laravel::Result<CreationChallengeResponse> {
+        self.begin_registration(
+            session,
+            CeremonyPurpose::Setup,
+            account.user_handle,
+            &account.email,
+            &account.name,
+            account,
+        )
+        .await
+    }
+
+    pub async fn finish_setup(
+        &self,
+        session: &Session,
+        response: &RegisterPublicKeyCredential,
+    ) -> laravel::Result<Option<(Credential, SetupAccount)>> {
+        self.finish_registration(session, CeremonyPurpose::Setup, response)
+            .await
+    }
+
+    pub async fn begin_join(
+        &self,
+        session: &Session,
+        account: &JoinAccount,
+    ) -> laravel::Result<CreationChallengeResponse> {
+        self.begin_registration(
+            session,
+            CeremonyPurpose::Invite,
+            account.user_handle,
+            &account.email,
+            &account.name,
+            account,
+        )
+        .await
+    }
+
+    pub async fn finish_join(
+        &self,
+        session: &Session,
+        response: &RegisterPublicKeyCredential,
+    ) -> laravel::Result<Option<(Credential, JoinAccount)>> {
+        self.finish_registration(session, CeremonyPurpose::Invite, response)
+            .await
+    }
+
+    async fn begin_registration(
+        &self,
+        session: &Session,
+        purpose: CeremonyPurpose,
+        user_handle: Uuid,
+        email: &str,
+        name: &str,
+        account: &impl Serialize,
+    ) -> laravel::Result<CreationChallengeResponse> {
         let (mut options, state) = self
             .relying_party
-            .start_passkey_registration(account.user_handle, &account.email, &account.name, None)
+            .start_passkey_registration(user_handle, email, name, None)
             .map_err(|error| laravel::Error::msg(format!("starting a passkey registration failed: {error}")))?;
 
         options.public_key.authenticator_selection = Some(AuthenticatorSelectionCriteria {
@@ -62,17 +125,18 @@ impl Passkeys {
             user_verification: UserVerificationPolicy::Required,
         });
 
-        begin(session, CeremonyPurpose::Setup, &state, Some(account)).await?;
+        begin(session, purpose, &state, Some(account)).await?;
 
         Ok(options)
     }
 
-    pub async fn finish_setup(
+    async fn finish_registration<A: DeserializeOwned>(
         &self,
         session: &Session,
+        purpose: CeremonyPurpose,
         response: &RegisterPublicKeyCredential,
-    ) -> laravel::Result<Option<(Credential, SetupAccount)>> {
-        let Some(ceremony) = take(session, CeremonyPurpose::Setup).await? else {
+    ) -> laravel::Result<Option<(Credential, A)>> {
+        let Some(ceremony) = take(session, purpose).await? else {
             return Ok(None);
         };
         let state: PasskeyRegistration = serde_json::from_value(ceremony.state)?;
@@ -197,5 +261,6 @@ fn session_key(purpose: CeremonyPurpose) -> &'static str {
     match purpose {
         CeremonyPurpose::Setup => "webauthn.setup",
         CeremonyPurpose::SignIn => "webauthn.sign_in",
+        CeremonyPurpose::Invite => "webauthn.invite",
     }
 }
