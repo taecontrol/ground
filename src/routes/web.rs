@@ -3,6 +3,7 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{communities, home, sessions, setup_passkey_options, setup_requests, sign_in_options};
+use crate::http::middleware::close_finished_setup;
 
 pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
@@ -12,11 +13,13 @@ pub fn routes(route: &mut Router) {
     });
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
-        route.get("/setup", communities::create);
-        route.post("/setup", communities::store);
-        route.post("/setup/requests", setup_requests::store);
-        route.get("/setup/request", setup_requests::show);
-        route.post("/setup/passkey-options", setup_passkey_options::store);
+        route.middleware(close_finished_setup).group(|route| {
+            route.get("/setup", communities::create);
+            route.post("/setup", communities::store);
+            route.post("/setup/requests", setup_requests::store);
+            route.get("/setup/request", setup_requests::show);
+            route.post("/setup/passkey-options", setup_passkey_options::store);
+        });
 
         route.get("/sign-in", sessions::create);
         route.post("/sign-in", sessions::store);

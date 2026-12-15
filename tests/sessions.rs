@@ -27,6 +27,17 @@ async fn a_guest_is_asked_to_sign_in(app: Application) -> laravel::Result<()> {
 }
 
 #[laravel::test]
+async fn a_person_whose_session_ended_is_told_once(app: Application) -> laravel::Result<()> {
+    create!(Community { name: "Acme" }).await?;
+
+    let first = app.get("/sign-in").cookie(sessions::SIGNED_IN_COOKIE, "1").await;
+    first.assert_inertia().equals("ended", true);
+    first.assert_cookie_expired(sessions::SIGNED_IN_COOKIE);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_sign_in_page_drops_earlier_pages_from_the_browser_history(app: Application) -> laravel::Result<()> {
     create!(Community { name: "Acme" }).await?;
 

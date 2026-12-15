@@ -7,13 +7,10 @@ use laravel::validation::invalid;
 use webauthn_rs::prelude::RegisterPublicKeyCredential;
 
 use crate::actions::{self, sessions};
-use crate::models::{Community, Person};
+use crate::models::Person;
 use crate::services::Passkeys;
 
 pub async fn create(request: Request) -> laravel::Result<Page> {
-    if Community::exists().await? {
-        laravel::abort!(404);
-    }
     let status = actions::setup::status(request.cookie(actions::setup::COOKIE).as_deref()).await?;
 
     Ok(inertia::render("Setup", props! { status => status }))

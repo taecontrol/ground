@@ -3,12 +3,8 @@ use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 
 use crate::actions::setup::{self, COOKIE, GRANT_MINUTES, Status};
-use crate::models::Community;
 
 pub async fn store(request: Request) -> laravel::Result<Response> {
-    if Community::exists().await? {
-        laravel::abort!(404);
-    }
     if let Some(status) = setup::status(request.cookie(COOKIE).as_deref()).await? {
         return Ok(Json(status).into_response());
     }
