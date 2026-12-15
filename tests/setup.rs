@@ -154,6 +154,11 @@ async fn the_setup_pages_are_gone_once_the_community_exists(app: Application) ->
 
     app.get("/setup").await.assert_not_found();
     app.post("/setup/requests").json(json!({})).await.assert_not_found();
+    app.post("/setup/passkey-options")
+        .json(json!({}))
+        .await
+        .assert_not_found();
+    app.post("/setup").json(json!({})).await.assert_not_found();
     app.command("setup:approve ABC-DEF")
         .await
         .assert_exit_code(1)

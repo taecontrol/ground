@@ -21,7 +21,8 @@ pub async fn create(request: Request) -> laravel::Result<Response> {
 
     Ok(inertia::render("SignIn", props! { ended => ended })
         .clear_history()
-        .into_response())
+        .into_response()
+        .without_cookie(SIGNED_IN_COOKIE))
 }
 
 pub async fn store(
