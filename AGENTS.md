@@ -16,8 +16,20 @@ The same code serves one person with their agents, a small group, and a company 
 - Ground interrupts nobody. Do not add notifications, push, digests, or unread counts. Machines that want to react to changes use the outbound webhooks.
 - Keep the core small. Version 1 has no modules or plugins.
 - When two designs are both valid, choose the one that grants less by default and fails closed. This applies to access, not to what people may do with records they can already reach.
-- Buzz and Notion are the main references. Before you design how something looks or behaves, look at how they solve it.
-- Ground looks sober, technical, and clean. No "AI" branding in the product, its copy, or its design.
+
+## Design
+
+Ground should make a person want to use it. Every screen aims at that: the person feels like starting, and stays at ease once inside. A design that is correct but leaves you indifferent is not finished.
+
+- **A bold way in, a calm inside.** Before a person is inside a community (the opening, setup, sign-in), a screen takes the whole window in Ground's ultramarine, with no side rail, one thing to do, and one clear button. Inside, Ground is light and sober, with a side rail and a rounded content pane. The contrast is intended.
+- **One identity.** The first screens define it: the mark of three upright sheets, the ultramarine, Outfit for text with Spline Sans Mono for codes and commands, and the layered-plates drawings. Reuse them. Do not add a second palette, typeface, corner scale, or style of illustration. No mascots, no confetti, and no "AI" branding in the product, its copy, or its design.
+- **Soft shapes.** Corners are rounded on one scale, and there are no pill buttons. A main button differs from a secondary one by colour, not by shape.
+- **One thing at a time, in few words.** Ask one question per screen and show how many steps there are. A screen that reads as a lot of text is not done.
+- **Quiet feedback.** A field that fails validation says so in one line under the field. Keep alert boxes for an action that failed. Tell people plainly what they must know, such as that the operator can read their data, without making it an alarm and without hiding it in small print.
+- **Motion connects moments.** It carries the person from one screen to the next, as when the mark travels from the opening to the header. It is short, it does not replay when a screen redraws, and it stops under reduced motion.
+- **Finish is part of the work.** Hold every screen to the level of the best one: clear alignment, matching widths, no flicker. Check each screen in English and Spanish, on a phone and on a desktop, with the keyboard, and with WCAG AA contrast on its real background.
+- **Look before you design.** Buzz and Notion are the main references. Study how they solve the same moment in the product itself, in videos, or in screenshots, not from memory. Then make Ground's own.
+- **Choose by looking.** When a visual or interaction choice is open, however small (a typeface, a button shape, how an error shows), build several clearly different options on the real screens and let the project owner pick. Do not settle a look in prose.
 
 ## Obligations on every change
 

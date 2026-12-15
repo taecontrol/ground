@@ -17,7 +17,7 @@ Ground stores the information, and agents do the upkeep. Capturing a meeting, cl
 
 Ground trusts the people who use it. It gives them flexible pieces and lets them edit or delete what they can reach, instead of guarding them against their own choices.
 
-The name comes from *ground truth* and from electrical ground, the common reference that every part of a circuit measures against. The design is sober, technical, and clean, and Ground never markets itself as "AI".
+The name comes from *ground truth* and from electrical ground, the common reference that every part of a circuit measures against. The design should make a person want to use Ground: a bold way in and a sober, technical, clean inside. `AGENTS.md` holds the design line. Ground never markets itself as "AI".
 
 ## References
 
