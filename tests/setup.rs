@@ -1,0 +1,185 @@
+use app::actions::setup::{self, Approval};
+use app::models::{Community, EnrolmentGrant, Person};
+use app::services::SetupAccount;
+use laravel::model::create;
+use laravel::str::Uuid;
+use laravel::testing::prelude::*;
+use webauthn_rs::prelude::Passkey as Credential;
+
+#[laravel::test]
+async fn the_first_visit_shows_the_opening(app: Application) {
+    app.get("/setup")
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Setup")
+        .equals("status", json!(null));
+}
+
+#[laravel::test]
+async fn a_setup_request_waits_with_a_reference_and_reuses_it(app: Application) -> laravel::Result<()> {
+    let first = app.post("/setup/requests").json(json!({})).await;
+    first
+        .assert_ok()
+        .assert_json_path("state", "waiting")
+        .assert_cookie_present(setup::COOKIE);
+    let reference = first.json()["reference"].as_str().unwrap().to_owned();
+
+    app.post("/setup/requests")
+        .json(json!({}))
+        .with_cookies_from(&first)
+        .await
+        .assert_ok()
+        .assert_json_path("reference", reference.as_str());
+    app.get("/setup/request")
+        .header("accept", "application/json")
+        .with_cookies_from(&first)
+        .await
+        .assert_ok()
+        .assert_json(json!({ "state": "waiting", "reference": reference }));
+    app.assert_database_count("enrolment_grants", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_browser_without_the_request_learns_nothing(app: Application) {
+    app.get("/setup/request")
+        .header("accept", "application/json")
+        .await
+        .assert_not_found();
+}
+
+#[laravel::test]
+async fn the_reference_alone_grants_nothing_until_the_operator_approves(app: Application) {
+    let request = app.post("/setup/requests").json(json!({})).await;
+    let reference = request.json()["reference"].as_str().unwrap().to_owned();
+    let account = json!({ "community": "Acme", "name": "Ana Morales", "email": "ana@acme.example" });
+
+    app.post("/setup/passkey-options")
+        .json(account.clone())
+        .with_cookies_from(&request)
+        .await
+        .assert_not_found();
+
+    app.command(&format!("setup:approve {}", reference.to_lowercase()))
+        .await
+        .assert_successful()
+        .assert_output_missing(&request.cookie(setup::COOKIE).unwrap_or_default())
+        .assert_error_output_contains("Approved");
+
+    app.post("/setup/passkey-options")
+        .json(account.clone())
+        .await
+        .assert_not_found();
+    app.post("/setup/passkey-options")
+        .json(account)
+        .with_cookies_from(&request)
+        .await
+        .assert_ok()
+        .assert_json_path("publicKey.rp.name", "Ground")
+        .assert_json_path("publicKey.user.name", "ana@acme.example");
+    app.get("/setup/request")
+        .header("accept", "application/json")
+        .with_cookies_from(&request)
+        .await
+        .assert_json_path("state", "approved");
+}
+
+#[laravel::test]
+async fn the_operator_cannot_approve_an_unknown_or_expired_reference(app: Application) -> laravel::Result<()> {
+    app.command("setup:approve ABC-DEF").await.assert_exit_code(1);
+
+    let created = setup::request().await?;
+    app.travel((setup::GRANT_MINUTES + 1).minutes());
+
+    assert!(matches!(setup::approve(&created.reference).await?, Approval::NotFound));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn invalid_account_details_are_refused(app: Application) -> laravel::Result<()> {
+    let request = app.post("/setup/requests").json(json!({})).await;
+    setup::approve(request.json()["reference"].as_str().unwrap()).await?;
+
+    app.post("/setup/passkey-options")
+        .json(json!({ "community": "", "name": "Ana Morales", "email": "not an address" }))
+        .with_cookies_from(&request)
+        .await
+        .assert_status(422)
+        .assert_json_structure(json!({ "errors": ["community", "email"] }));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn only_one_browser_creates_the_first_admin(_app: Application) -> laravel::Result<()> {
+    let credential: Credential = serde_json::from_str(include_str!("fixtures/passkey.json"))?;
+    let first = approved_request().await?;
+    let second = approved_request().await?;
+
+    let winner = setup::complete(Some(&first.0), &account(first.1, "Acme"), &credential).await?;
+    let loser = setup::complete(Some(&second.0), &account(second.1, "Other"), &credential).await?;
+    let replay = setup::complete(Some(&first.0), &account(first.1, "Acme"), &credential).await?;
+
+    assert!(winner.is_some_and(|person| person.is_admin));
+    assert!(loser.is_none());
+    assert!(replay.is_none());
+    assert_eq!(Person::query().count().await?, 1);
+    assert_eq!(
+        Community::current().await?.map(|community| community.name),
+        Some("Acme".into())
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_wrong_secret_cannot_finish_the_setup(_app: Application) -> laravel::Result<()> {
+    let credential: Credential = serde_json::from_str(include_str!("fixtures/passkey.json"))?;
+    let (_, grant_id) = approved_request().await?;
+
+    let person = setup::complete(Some("guessed"), &account(grant_id, "Acme"), &credential).await?;
+
+    assert!(person.is_none());
+    assert!(!Community::exists().await?);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_setup_pages_are_gone_once_the_community_exists(app: Application) -> laravel::Result<()> {
+    create!(Community { name: "Acme" }).await?;
+
+    app.get("/setup").await.assert_not_found();
+    app.post("/setup/requests").json(json!({})).await.assert_not_found();
+    app.command("setup:approve ABC-DEF")
+        .await
+        .assert_exit_code(1)
+        .assert_error_output_contains("already set up");
+
+    Ok(())
+}
+
+async fn approved_request() -> laravel::Result<(String, i64)> {
+    let created = setup::request().await?;
+    setup::approve(&created.reference).await?;
+    let grant = EnrolmentGrant::query()
+        .filter(EnrolmentGrant::reference.eq(&created.reference))
+        .first()
+        .await?
+        .unwrap();
+
+    Ok((created.secret, grant.id))
+}
+
+fn account(grant_id: i64, community: &str) -> SetupAccount {
+    SetupAccount {
+        grant_id,
+        community: community.into(),
+        name: "Ana Morales".into(),
+        email: "ana@acme.example".into(),
+        user_handle: Uuid::new_v4(),
+    }
+}

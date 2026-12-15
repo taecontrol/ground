@@ -1,0 +1,35 @@
+services:
+    ground:
+        build: .
+        environment:
+            APP_KEY: ${APP_KEY:?Set APP_KEY as the README explains}
+            APP_URL: ${APP_URL:-http://localhost:8000}
+            TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+            DATABASE_URL: postgres://ground:ground@postgres/ground
+        ports:
+            - 127.0.0.1:8000:8000
+        volumes:
+            - storage:/app/storage
+        depends_on:
+            postgres:
+                condition: service_healthy
+        restart: unless-stopped
+
+    postgres:
+        image: postgres:18-alpine
+        environment:
+            POSTGRES_USER: ground
+            POSTGRES_PASSWORD: ground
+            POSTGRES_DB: ground
+        volumes:
+            - database:/var/lib/postgresql
+        healthcheck:
+            test: ['CMD', 'pg_isready', '-U', 'ground']
+            interval: 5s
+            timeout: 5s
+            retries: 10
+        restart: unless-stopped
+
+volumes:
+    storage:
+    database:

@@ -1,0 +1,35 @@
+import { http } from '@inertiajs/react';
+
+export interface Reply<T> {
+    ok: boolean;
+    status: number;
+    body: T | null;
+}
+
+type Method = 'get' | 'post' | 'put';
+
+export async function send<T>(method: Method, url: string, data?: unknown): Promise<Reply<T>> {
+    try {
+        const response = await http.getClient().request({
+            method,
+            url,
+            data,
+            headers: { Accept: 'application/json' },
+        });
+        return { ok: true, status: response.status, body: parse<T>(response.data) };
+    } catch (error) {
+        const response = (error as { response?: { status: number; data: string } }).response;
+        return { ok: false, status: response?.status ?? 0, body: response ? parse<T>(response.data) : null };
+    }
+}
+
+function parse<T>(data: string): T | null {
+    if (!data) {
+        return null;
+    }
+    try {
+        return JSON.parse(data) as T;
+    } catch {
+        return null;
+    }
+}

@@ -1,0 +1,94 @@
+import { Link, usePage } from '@inertiajs/react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Brand } from '@/components/Brand';
+import { Icon } from '@/components/Icon';
+import { LanguageSwitch } from '@/components/LanguageSwitch';
+import { useLocale } from '@/i18n/locale';
+import { takeArrival } from '@/lib/motion';
+import type { SharedProps } from '@/types';
+
+export function Inside({ children }: { children: ReactNode }) {
+    const { community, person } = usePage<SharedProps>().props;
+    const [arriving] = useState(takeArrival);
+    const long = (community ?? '').length + (person?.name ?? '').length > 27;
+
+    return (
+        <div className={`ground inside${arriving ? ' arriving' : ''}`}>
+            <aside className={`rail${long ? ' long' : ''}`}>
+                <Brand />
+                <div className="identity">
+                    <Icon name="community" />
+                    <div>
+                        <span>{community}</span>
+                    </div>
+                </div>
+                {person && <Account name={person.name} isAdmin={person.is_admin} />}
+            </aside>
+            <main tabIndex={-1}>{children}</main>
+        </div>
+    );
+}
+
+function Account({ name, isAdmin }: { name: string; isAdmin: boolean }) {
+    const { copy } = useLocale();
+    const [open, setOpen] = useState(false);
+    const account = useRef<HTMLDivElement>(null);
+    const profile = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        if (!open) {
+            return;
+        }
+        const closeOutside = (event: Event) => {
+            if (!account.current?.contains(event.target as Node)) {
+                setOpen(false);
+            }
+        };
+        const closeOnEscape = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setOpen(false);
+                profile.current?.focus();
+            }
+        };
+        document.addEventListener('click', closeOutside);
+        document.addEventListener('focusin', closeOutside);
+        document.addEventListener('keydown', closeOnEscape);
+        return () => {
+            document.removeEventListener('click', closeOutside);
+            document.removeEventListener('focusin', closeOutside);
+            document.removeEventListener('keydown', closeOnEscape);
+        };
+    }, [open]);
+
+    return (
+        <div className="account" ref={account}>
+            <button
+                ref={profile}
+                type="button"
+                className="profile"
+                aria-label={name}
+                aria-expanded={open}
+                aria-controls="account-menu"
+                onClick={() => setOpen(!open)}
+            >
+                <Icon name="user" className="user" />
+                <span>
+                    {name}
+                    {isAdmin && <small>{copy.role}</small>}
+                </span>
+                <Icon name="arrows" />
+            </button>
+            <div id="account-menu" className="menu fresh" hidden={!open}>
+                <Link href="/about" as="button">
+                    <Icon name="info" />
+                    {copy.about}
+                </Link>
+                <LanguageSwitch />
+                <Link href="/sign-out" method="post" as="button" onNetworkError={() => window.location.assign('/')}>
+                    <Icon name="exit" />
+                    {copy.signOut}
+                </Link>
+            </div>
+        </div>
+    );
+}
