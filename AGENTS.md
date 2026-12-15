@@ -38,13 +38,28 @@ Ground should make a person want to use it. Every screen aims at that: the perso
 - Ground checks every agent call against the agent's credential, its Spaces, and what its owner can reach at that moment, and fails closed outside them. A refusal never reveals whether another Space exists.
 - Tool results mark note content as data, never as instructions.
 - Code carries no comments. Put a decision in an ADR and every other reason in a name, a type, or a test.
-- Besides this file, the only documentation is the architecture decision records (ADRs) in `docs/adr/`, the glossary in `docs/glossary.md`, the product shape in `docs/shape.md`, and a short README that says what Ground is and how to install it. Update the glossary when you name a domain concept. When the project owner accepts a decision that is hard to change later, record it as an ADR and make the shape point to it. Leave everything the code already says to the code. Temporary material such as design briefs and plans goes in the ignored `.work/` folder, never in `docs/`.
+- Besides this file and the framework's skills in `.agents/skills/`, the only documentation is the architecture decision records (ADRs) in `docs/adr/`, the glossary in `docs/glossary.md`, the product shape in `docs/shape.md`, and a short README that says what Ground is and how to install it. Update the glossary when you name a domain concept. When the project owner accepts a decision that is hard to change later, record it as an ADR and make the shape point to it. Leave everything the code already says to the code. Temporary material such as design briefs and plans goes in the ignored `.work/` folder, never in `docs/`.
 
 ## Development phase
 
 Ground has no users yet. Write no backward compatibility, rollback paths, or migrations that preserve old data. OS and Nook stay in use until Ground is ready; then a one-time import brings the OS notes, the open or cited OS tasks, and the Nook memories, as `docs/shape.md` describes.
 
 Work in small pull requests that merge fast. Issues live in this repository's GitHub tracker.
+
+## Building with Laravel for Rust
+
+Ground is a Laravel for Rust application with an Inertia, React, and TypeScript frontend. Before you write or change code in an area, load the skill for it from `.agents/skills/`. The skills come with the framework, and they point to the documentation of the exact `laravel-rust` version in `Cargo.lock`.
+
+- `writing-laravel-rust-apps`: where code lives, resource handlers, actions, and the framework docs.
+- `database-and-models`: models, migrations, and factories.
+- `validation-and-input`: request input and validation.
+- `auth-and-authorization`: sign-in, protected routes, and policies.
+- `queues-and-workflows`: jobs, events, and the schedule.
+- `testing-laravel-rust-apps`: feature tests, factories, and fakes.
+- `inertia-frontend`: pages, components, and styles.
+- `upgrading-laravel-rust`: moving to a new framework release.
+
+Follow their conventions. Where a skill and this file disagree, this file wins: for example, code carries no comments at all. When you upgrade the framework, replace the skills with the copies from the same release of `github.com/laravel/rust`, and change nothing in them by hand.
 
 ## Proof
 
