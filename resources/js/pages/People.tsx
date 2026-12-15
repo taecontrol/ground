@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { Button } from '@ui-sdk/react/button';
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Stack } from '@/components/Drawings';
@@ -31,7 +31,7 @@ export default function People() {
     const { copy, locale } = useLocale();
     const [section, setSection] = useState<Section>('members');
     const [open, setOpen] = useState<Open | null>(null);
-    const [problem, setProblem] = useState<'actionFailed' | 'unconfirmed' | null>(null);
+    const [problem, setProblem] = useState<'actionFailed' | 'linkLost' | 'unconfirmed' | null>(null);
     const closing = useRef(false);
     const { people, alone, only_admin: onlyAdmin } = listing;
     const links = listing.links ?? [];
@@ -54,15 +54,12 @@ export default function People() {
             setOpen({ kind: 'invite', link });
         }
         const fresh = await reread();
-        setProblem(!fresh ? 'unconfirmed' : link ? null : 'actionFailed');
+        setProblem(!fresh ? 'unconfirmed' : link ? null : 'linkLost');
     }
 
-    async function change(method: 'post' | 'delete', url: string, endsOwnRights = false) {
+    async function change(method: 'post' | 'delete', url: string) {
         const started = open;
         const reply = await send(method, url);
-        if (reply.ok && endsOwnRights) {
-            router.clearHistory();
-        }
         const fresh = await reread();
         setProblem(!fresh ? 'unconfirmed' : reply.ok ? null : 'actionFailed');
         setOpen((now) => (now === started ? null : now));
@@ -124,11 +121,7 @@ export default function People() {
                                 className="action"
                                 pendingAnnouncement={copy.role}
                                 onClick={() =>
-                                    change(
-                                        open.person.is_admin ? 'delete' : 'post',
-                                        `/people/${open.person.id}/admin`,
-                                        open.person.is_you,
-                                    )
+                                    change(open.person.is_admin ? 'delete' : 'post', `/people/${open.person.id}/admin`)
                                 }
                             >
                                 <Icon name="shield" />

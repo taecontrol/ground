@@ -14,7 +14,7 @@ import type { SharedProps } from '@/types';
 
 type Step = 'invitation' | 'person' | 'passkey';
 
-type Link = 'checking' | 'live' | 'gone' | 'unreachable';
+type Link = 'checking' | 'live' | 'gone' | 'unreachable' | 'unconfirmed';
 
 type PasskeyOptions = Parameters<typeof createPasskey>[0] | { errors: Partial<Record<'name' | 'email', string[]>> };
 
@@ -24,7 +24,6 @@ interface Refused {
     taken?: string;
 }
 
-const NO_ANSWER = 0;
 const NOT_FOUND = 404;
 const EMAIL_IN_USE = 409;
 const INVALID = 422;
@@ -99,7 +98,7 @@ export default function Join() {
         go('person', 'back');
     }
 
-    async function settleUnanswered(): Promise<boolean> {
+    async function settleUnconfirmed(): Promise<boolean> {
         const after = await send('get', '/invite/status', undefined, invite);
         if (after.ok) {
             return false;
@@ -107,7 +106,7 @@ export default function Join() {
         if (after.status === NOT_FOUND) {
             window.location.assign('/sign-in');
         } else {
-            setLink('unreachable');
+            setLink('unconfirmed');
         }
         return true;
     }
@@ -137,8 +136,9 @@ export default function Join() {
             return false;
         }
         const reply = await send('post', '/invite', credential, invite);
-        if (reply.status === NO_ANSWER) {
-            return settleUnanswered();
+        if (reply.ok) {
+            await enterHome(outside.current);
+            return true;
         }
         if (reply.status === NOT_FOUND) {
             setLink('gone');
@@ -148,15 +148,16 @@ export default function Join() {
             sendBack({ taken: details.email });
             return true;
         }
-        if (!reply.ok) {
-            return false;
-        }
-        await enterHome(outside.current);
-        return true;
+        return settleUnconfirmed();
     }
 
     if (link !== 'live') {
-        const message = link === 'gone' ? copy.invalidLink : link === 'unreachable' ? copy.failure : null;
+        const message = {
+            checking: null,
+            gone: copy.invalidLink,
+            unreachable: copy.failure,
+            unconfirmed: copy.joinUnconfirmed,
+        }[link];
 
         return (
             <Outside scene="steps" ref={outside}>
@@ -164,6 +165,11 @@ export default function Join() {
                 {message && (
                     <section className="failure">
                         <h1>{message}</h1>
+                        {link === 'unconfirmed' && (
+                            <a className="primary" href="/">
+                                {copy.goHome}
+                            </a>
+                        )}
                     </section>
                 )}
             </Outside>

@@ -14,7 +14,7 @@ pub async fn end_outlived_sessions(
     request: Request,
     next: Next,
 ) -> laravel::Result<Response> {
-    if auth.check().await? && sessions::has_outlived(request.session()?, limits.absolute()) {
+    if auth.check().await? && sessions::has_outlived(sessions::started_at(request.session()?), limits.absolute()) {
         auth.logout().await?;
     }
 

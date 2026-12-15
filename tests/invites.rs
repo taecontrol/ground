@@ -87,15 +87,6 @@ async fn opening_a_link_does_not_use_it(app: Application) -> laravel::Result<()>
 }
 
 #[laravel::test]
-async fn the_join_page_drops_earlier_pages_from_the_browser_history(app: Application) -> laravel::Result<()> {
-    support::community().await?;
-
-    app.get("/invite").await.assert_ok().assert_see("\"clearHistory\":true");
-
-    Ok(())
-}
-
-#[laravel::test]
 async fn an_unknown_expired_used_or_revoked_link_gets_one_answer(app: Application) -> laravel::Result<()> {
     let admin = support::community().await?;
     let session = support::sign_in(&app, &admin).await;

@@ -16,7 +16,7 @@ pub async fn create() -> laravel::Result<Page> {
         laravel::abort!(404);
     }
 
-    Ok(inertia::render("Join", props! {}).clear_history())
+    Ok(inertia::render("Join", props! {}))
 }
 
 pub async fn show(request: Request) -> laravel::Result<Response> {

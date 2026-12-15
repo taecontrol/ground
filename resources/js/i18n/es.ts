@@ -91,6 +91,9 @@ export const es: Copy = {
     departed: 'Saliste de {community}.',
     actionFailed: 'Ground no pudo hacerlo. Revisa la lista e inténtalo de nuevo.',
     createFailed: 'Ground no pudo confirmar el enlace. Revisa Personas antes de crear otro.',
+    linkLost:
+        'Ground no pudo mostrar el enlace nuevo. Si la lista tiene uno que no copiaste, revócalo antes de crear otro.',
+    joinUnconfirmed: 'Ground no pudo confirmar tu cuenta. Si se creó, tu llave de acceso te deja entrar.',
     unconfirmed: 'Ground no pudo confirmarlo. Recarga la página para ver qué quedó guardado.',
     invitation: 'Te invitaron a unirte a',
     joining: 'Te unes a {community}',

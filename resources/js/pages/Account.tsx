@@ -1,4 +1,4 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { Email } from '@/components/Email';
 import { Icon } from '@/components/Icon';
@@ -25,7 +25,6 @@ export default function Account() {
     async function leave() {
         const reply = await send('delete', `/account/${person?.id}`);
         if (reply.ok) {
-            router.clearHistory();
             setLeft(name);
             return;
         }

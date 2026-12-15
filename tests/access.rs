@@ -2,7 +2,9 @@ mod support;
 
 use app::access::{self, Evidence};
 use app::actions::invites::CreateInvite;
+use app::config::session::ABSOLUTE_LIMIT_MINUTES;
 use app::models::Person;
+use laravel::db::{self, col};
 use laravel::model::update;
 use laravel::testing::prelude::*;
 
@@ -19,6 +21,7 @@ async fn a_request_without_a_live_session_gets_no_permit(app: Application) -> la
         Evidence::PersonSession {
             person: admin.member_id,
             session: "signed-out".into(),
+            started_at: Some(laravel::now().timestamp().as_second()),
         },
         CreateInvite,
     )
@@ -26,6 +29,33 @@ async fn a_request_without_a_live_session_gets_no_permit(app: Application) -> la
 
     assert!(refused.is_err());
     app.assert_database_count("invites", 0).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_session_that_outlives_its_limit_while_the_call_waits_gets_no_permit(
+    app: Application,
+) -> laravel::Result<()> {
+    let admin = support::community().await?;
+    support::sign_in(&app, &admin).await;
+    let session: String = db::table("sessions")
+        .filter(col("user_id").eq(admin.member_id))
+        .value("id")
+        .await?
+        .expect("signing in stores a session");
+    let now = laravel::now().timestamp().as_second();
+    let limit = i64::try_from(ABSOLUTE_LIMIT_MINUTES * 60).expect("the limit fits in seconds");
+    let started = |seconds_ago: i64| Evidence::PersonSession {
+        person: admin.member_id,
+        session: session.clone(),
+        started_at: Some(now - seconds_ago),
+    };
+
+    assert!(access::execute(started(limit), CreateInvite).await.is_err());
+    app.assert_database_count("invites", 0).await;
+    assert!(access::execute(started(limit - 60), CreateInvite).await.is_ok());
+    app.assert_database_count("invites", 1).await;
 
     Ok(())
 }
@@ -67,6 +97,7 @@ async fn a_removed_person_gets_no_permit_even_with_a_session(app: Application) -
         Evidence::PersonSession {
             person: other.member_id,
             session: "any".into(),
+            started_at: Some(laravel::now().timestamp().as_second()),
         },
         CreateInvite,
     )

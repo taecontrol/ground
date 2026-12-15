@@ -89,6 +89,9 @@ export const en = {
     departed: 'You left {community}.',
     actionFailed: 'Ground could not do that. Check the list and try again.',
     createFailed: 'Ground could not confirm the link. Check People before you create another.',
+    linkLost:
+        'Ground could not show the new link. If the list has one you did not copy, revoke it before you create another.',
+    joinUnconfirmed: 'Ground could not confirm your account. If it was created, your passkey signs you in.',
     unconfirmed: 'Ground could not confirm that. Reload the page to see what is saved.',
     invitation: "You're invited to join",
     joining: 'Joining {community}',

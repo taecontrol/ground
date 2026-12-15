@@ -4,6 +4,7 @@ import { Logo } from '@/components/Brand';
 import { Icon } from '@/components/Icon';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { useLocale } from '@/i18n/locale';
+import { useHistoryOf } from '@/lib/history';
 import { takeArrival } from '@/lib/motion';
 import type { SharedProps } from '@/types';
 
@@ -12,6 +13,7 @@ export function Inside({ admin, children }: { admin: boolean; children: ReactNod
     const { community, person } = page.props;
     const { copy } = useLocale();
     const [arriving] = useState(takeArrival);
+    useHistoryOf(`${person?.id}:${admin ? 'admin' : 'person'}`);
     const long = (community ?? '').length + (person?.name ?? '').length > 27;
 
     return (

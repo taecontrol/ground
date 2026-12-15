@@ -63,8 +63,12 @@ pub async fn end(auth: &Auth<Person>, session: &Session, person: &Person) -> lar
     auth.logout().await
 }
 
-pub fn has_outlived(session: &Session, limit: Duration) -> bool {
-    let Some(started_at) = session.get::<i64>(STARTED_AT) else {
+pub fn started_at(session: &Session) -> Option<i64> {
+    session.get::<i64>(STARTED_AT)
+}
+
+pub fn has_outlived(started_at: Option<i64>, limit: Duration) -> bool {
+    let Some(started_at) = started_at else {
         return true;
     };
     let age = laravel::now().timestamp().as_second().saturating_sub(started_at);

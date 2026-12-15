@@ -5,10 +5,16 @@ use laravel::errors::Status;
 use laravel::session::Session;
 use laravel::time::Timestamp;
 
+use crate::actions::sessions;
+use crate::config::session::SessionLimits;
 use crate::models::{Client, Community, Person};
 
 pub enum Evidence {
-    PersonSession { person: i64, session: String },
+    PersonSession {
+        person: i64,
+        session: String,
+        started_at: Option<i64>,
+    },
 }
 
 impl Evidence {
@@ -16,6 +22,7 @@ impl Evidence {
         Self::PersonSession {
             person: person.member_id,
             session: session.id(),
+            started_at: sessions::started_at(session),
         }
     }
 }
@@ -89,7 +96,12 @@ pub enum Refusal {
 }
 
 pub async fn execute<O: Operation>(evidence: Evidence, operation: O) -> laravel::Result<O::Output> {
-    let Evidence::PersonSession { person, session } = evidence;
+    let Evidence::PersonSession {
+        person,
+        session,
+        started_at,
+    } = evidence;
+    let limit = laravel::config().section::<SessionLimits>().absolute();
 
     db::transaction(async |_| {
         if O::CHANGES_MEMBERSHIP {
@@ -113,7 +125,7 @@ pub async fn execute<O: Operation>(evidence: Evidence, operation: O) -> laravel:
             .shared_lock()
             .value("id")
             .await?;
-        if live.is_none() {
+        if live.is_none() || sessions::has_outlived(started_at, limit) {
             return Err(Refusal::SignedOut.into());
         }
 
