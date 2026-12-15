@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 pub enum CeremonyPurpose {
     Setup,
     SignIn,
+    Invite,
 }
 
 #[model]

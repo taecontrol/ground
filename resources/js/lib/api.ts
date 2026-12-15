@@ -1,4 +1,4 @@
-import { http } from '@inertiajs/react';
+import { http, router } from '@inertiajs/react';
 
 export interface Reply<T> {
     ok: boolean;
@@ -6,21 +6,52 @@ export interface Reply<T> {
     body: T | null;
 }
 
-type Method = 'get' | 'post' | 'put';
+type Method = 'get' | 'post' | 'put' | 'delete';
 
-export async function send<T>(method: Method, url: string, data?: unknown): Promise<Reply<T>> {
+export async function send<T>(
+    method: Method,
+    url: string,
+    data?: unknown,
+    headers: Record<string, string> = {},
+): Promise<Reply<T>> {
     try {
         const response = await http.getClient().request({
             method,
             url,
             data,
-            headers: { Accept: 'application/json' },
+            headers: { Accept: 'application/json', ...headers },
         });
+        if (response.headers['content-type']?.includes('text/html')) {
+            return loadWhereTheServerSent();
+        }
         return { ok: true, status: response.status, body: parse<T>(response.data) };
     } catch (error) {
         const response = (error as { response?: { status: number; data: string } }).response;
         return { ok: false, status: response?.status ?? 0, body: response ? parse<T>(response.data) : null };
     }
+}
+
+export function reread(): Promise<boolean> {
+    return new Promise((resolve) => {
+        let fresh = false;
+        router.reload({
+            onSuccess: () => {
+                fresh = true;
+            },
+            onNetworkError: () => false,
+            onFinish: () => {
+                if (!fresh) {
+                    router.clearHistory();
+                }
+                resolve(fresh);
+            },
+        });
+    });
+}
+
+function loadWhereTheServerSent(): Promise<never> {
+    window.location.reload();
+    return new Promise(() => {});
 }
 
 function parse<T>(data: string): T | null {

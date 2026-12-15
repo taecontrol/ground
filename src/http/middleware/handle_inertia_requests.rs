@@ -9,18 +9,18 @@ pub struct HandleInertiaRequests;
 
 #[derive(Serialize)]
 struct SignedInPerson {
+    id: i64,
     name: String,
     email: String,
-    is_admin: bool,
 }
 
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let person: Option<Person> = request.user().await?;
         let person = person.map(|person| SignedInPerson {
+            id: person.member_id,
             name: person.name().to_owned(),
             email: person.email.clone(),
-            is_admin: person.is_admin,
         });
         let community = Community::current().await?.map(|community| community.name);
 

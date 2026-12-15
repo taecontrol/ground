@@ -6,6 +6,8 @@ use laravel::session::Session;
 use laravel::validation::invalid;
 use webauthn_rs::prelude::RegisterPublicKeyCredential;
 
+use crate::access::{self, Evidence};
+use crate::actions::membership::OwnStanding;
 use crate::actions::{self, sessions};
 use crate::models::Person;
 use crate::services::Passkeys;
@@ -32,7 +34,9 @@ pub async fn store(
         invalid!(passkey => "The passkey was not created.");
     };
 
-    sessions::start(&auth, &session, &person).await?;
+    if !sessions::start(&auth, &session, &person).await? {
+        invalid!(passkey => "The passkey was not created.");
+    }
     inertia::flash("welcome", true)?;
 
     Ok(Response::new(StatusCode::NO_CONTENT)
@@ -40,6 +44,8 @@ pub async fn store(
         .without_cookie(actions::setup::COOKIE))
 }
 
-pub async fn show(Authenticated(_person): Authenticated<Person>) -> Page {
-    inertia::render("About", props! {})
+pub async fn show(session: Session, Authenticated(person): Authenticated<Person>) -> laravel::Result<Page> {
+    let standing = access::execute(Evidence::of(&person, &session), OwnStanding).await?;
+
+    Ok(inertia::render("About", props! { is_admin => standing.is_admin }))
 }

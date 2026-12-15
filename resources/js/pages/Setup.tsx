@@ -1,21 +1,20 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { flushSync } from 'react-dom';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Brand, Logo } from '@/components/Brand';
 import { Icon } from '@/components/Icon';
 import { Message } from '@/components/Message';
 import { PrimaryButton } from '@/components/PrimaryButton';
+import { BackLink, PasskeyStep, Position, useKeepFocusedFieldVisible } from '@/components/Steps';
 import { TextField } from '@/components/TextField';
 import { fill, useLocale } from '@/i18n/locale';
 import { Outside } from '@/layouts/Outside';
-import { hostOf } from '@/lib/address';
+import { hostOf, isEmail } from '@/lib/address';
 import { send } from '@/lib/api';
-import { enterHome, prefersMotion, reopen } from '@/lib/motion';
+import { enterHome, move, prefersMotion, reopen, type Direction } from '@/lib/motion';
 import { createPasskey } from '@/lib/passkeys';
 import type { SetupStatus, SharedProps } from '@/types';
 
 type Step = 'opening' | 'waiting' | 'community' | 'person' | 'passkey';
-type Direction = 'forward' | 'back';
 
 interface Props extends SharedProps {
     status: SetupStatus | null;
@@ -37,7 +36,6 @@ interface Flight {
     type: Keyframe;
 }
 
-const EMAIL = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/;
 const POLL_MILLISECONDS = 2000;
 const APPROVED_MILLISECONDS = 650;
 
@@ -57,17 +55,10 @@ export default function Setup() {
     const flight = useRef<Flight | null>(null);
 
     const go = useCallback((next: Step, direction?: Direction) => {
-        const update = () => {
+        move(() => {
             setStep(next);
             setChecked(new Set());
-        };
-        if (direction && prefersMotion() && document.startViewTransition) {
-            document.documentElement.dataset.move = direction;
-            const transition = document.startViewTransition(() => flushSync(update));
-            void transition.finished.finally(() => delete document.documentElement.dataset.move);
-        } else {
-            update();
-        }
+        }, direction);
     }, []);
 
     useEffect(() => {
@@ -264,7 +255,7 @@ export default function Setup() {
             {step === 'waiting' && <Waiting domain={hostOf(app_url)} reference={reference} approved={approved} />}
             {step === 'community' && (
                 <section className="question step-1">
-                    <Position number={1} />
+                    <Position number={1} total={3} />
                     <div className="approval">
                         <Approved reference={reference} />
                     </div>
@@ -291,7 +282,7 @@ export default function Setup() {
             )}
             {step === 'person' && (
                 <section className="question step-2">
-                    <Position number={2} />
+                    <Position number={2} total={3} />
                     <p className="context">{fill(copy.admin, { community })}</p>
                     <h1>{copy.who}</h1>
                     <TextField
@@ -325,7 +316,16 @@ export default function Setup() {
                     <BackLink onPress={() => go('community', 'back')} />
                 </section>
             )}
-            {step === 'passkey' && <Passkey details={details} register={register} back={() => go('person', 'back')} />}
+            {step === 'passkey' && (
+                <PasskeyStep
+                    number={3}
+                    total={3}
+                    name={details.person.trim()}
+                    email={details.email.trim()}
+                    register={register}
+                    back={() => go('person', 'back')}
+                />
+            )}
         </Outside>
     );
 }
@@ -399,72 +399,6 @@ function Waiting({ domain, reference, approved }: { domain: string; reference: s
     );
 }
 
-function Passkey({
-    details,
-    register,
-    back,
-}: {
-    details: Details;
-    register: () => Promise<boolean>;
-    back: () => void;
-}) {
-    const { copy } = useLocale();
-    const [cancelled, setCancelled] = useState(false);
-
-    async function create() {
-        setCancelled(false);
-        if (!(await register())) {
-            setCancelled(true);
-        }
-    }
-
-    return (
-        <section className="pass split">
-            <div className="owner">
-                <Position number={3} />
-                <h1>{copy.keyTitle}</h1>
-                <div className="person">
-                    <strong>{details.person.trim()}</strong>
-                    <span>{breakable(details.email.trim())}</span>
-                </div>
-            </div>
-            <div className="confirmation">
-                <div className="note">
-                    <Icon name="eye" />
-                    <p className="disclosure">{copy.operatorAccess}</p>
-                </div>
-                <div className="note">
-                    <Icon name="device" />
-                    <p className="prompt">{copy.split}</p>
-                </div>
-                <PrimaryButton
-                    label={copy.register}
-                    icon="key"
-                    describedBy={cancelled ? 'passkey-error' : undefined}
-                    onPress={create}
-                />
-                {cancelled && (
-                    <Message problem id="passkey-error">
-                        {copy.cancelled}
-                    </Message>
-                )}
-                <BackLink onPress={back} />
-            </div>
-        </section>
-    );
-}
-
-function Position({ number }: { number: number }) {
-    const { copy } = useLocale();
-
-    return (
-        <p className="position">
-            <span className="sr">{copy.step} </span>
-            {fill(copy.count, { n: String(number) })}
-        </p>
-    );
-}
-
 function Approved({ reference }: { reference: string }) {
     const { copy } = useLocale();
     const [before, after] = copy.approved.split('{code}');
@@ -479,21 +413,6 @@ function Approved({ reference }: { reference: string }) {
             </span>
         </>
     );
-}
-
-function BackLink({ onPress }: { onPress: () => void }) {
-    const { copy } = useLocale();
-
-    return (
-        <button type="button" className="back-link" onClick={onPress}>
-            <Icon name="back" />
-            {copy.back}
-        </button>
-    );
-}
-
-function breakable(email: string): ReactNode[] {
-    return email.split(/(?<=[@._-])/).flatMap((part, index) => (index === 0 ? [part] : [<wbr key={index} />, part]));
 }
 
 function startOver() {
@@ -515,7 +434,7 @@ function problemsOf(details: Details, rejected: Partial<Details>): Set<keyof Det
     if (!details.person.trim()) {
         problems.add('person');
     }
-    if (!EMAIL.test(details.email.trim())) {
+    if (!isEmail(details.email.trim())) {
         problems.add('email');
     }
     (Object.keys(rejected) as (keyof Details)[])
@@ -566,21 +485,4 @@ function fly({ sheet, word, type }: Flight, target: HTMLElement) {
         target.classList.remove('moving');
         target.removeAttribute('style');
     };
-}
-
-function useKeepFocusedFieldVisible() {
-    useEffect(() => {
-        const viewport = window.visualViewport;
-        if (!viewport) {
-            return;
-        }
-        const reveal = () => {
-            const focused = document.activeElement;
-            if (focused instanceof HTMLInputElement) {
-                focused.scrollIntoView({ block: 'center' });
-            }
-        };
-        viewport.addEventListener('resize', reveal);
-        return () => viewport.removeEventListener('resize', reveal);
-    }, []);
 }

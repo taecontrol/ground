@@ -23,6 +23,9 @@ tracing = "0.1"
 webauthn-rs-proto = "0.6.3"
 webauthn-rs = { version = "0.6.3", features = ["conditional-ui", "danger-allow-state-serialisation"] }
 
+[dev-dependencies]
+hmac = "0.13"
+
 [profile.dev]
 debug = "line-tables-only"
 

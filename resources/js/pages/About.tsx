@@ -5,9 +5,13 @@ import { Inside } from '@/layouts/Inside';
 import { hostOf } from '@/lib/address';
 import type { SharedProps } from '@/types';
 
+interface Props extends SharedProps {
+    is_admin: boolean;
+}
+
 export default function About() {
     const { copy } = useLocale();
-    const { community, app_url } = usePage<SharedProps>().props;
+    const { community, app_url, is_admin: admin } = usePage<Props>().props;
     const rows: { icon: IconName; term: string; detail: React.ReactNode }[] = [
         { icon: 'community', term: copy.name, detail: community },
         { icon: 'globe', term: copy.address, detail: <code>{hostOf(app_url)}</code> },
@@ -15,7 +19,7 @@ export default function About() {
     ];
 
     return (
-        <Inside>
+        <Inside admin={admin}>
             <Head title={`${copy.about} · Ground`} />
             <section className="about">
                 <div className="heading">

@@ -2,7 +2,10 @@ use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
-use crate::http::handlers::{communities, home, sessions, setup_passkey_options, setup_requests, sign_in_options};
+use crate::http::handlers::{
+    account, admins, communities, home, invites, join_passkey_options, joins, people, sessions, setup_passkey_options,
+    setup_requests, sign_in_options,
+};
 use crate::http::middleware::close_finished_setup;
 
 pub fn routes(route: &mut Router) {
@@ -10,6 +13,15 @@ pub fn routes(route: &mut Router) {
         route.get("/", home::show);
         route.get("/about", communities::show);
         route.post("/sign-out", sessions::destroy);
+
+        route.get("/people", people::index);
+        route.delete("/people/{person}", people::destroy);
+        route.post("/people/{person}/admin", admins::store);
+        route.delete("/people/{person}/admin", admins::destroy);
+        route.post("/invites", invites::store);
+        route.delete("/invites/{invite}", invites::destroy);
+        route.get("/account", account::show);
+        route.delete("/account/{person}", account::destroy);
     });
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -20,6 +32,15 @@ pub fn routes(route: &mut Router) {
             route.get("/setup/request", setup_requests::show);
             route.post("/setup/passkey-options", setup_passkey_options::store);
         });
+
+        route.get("/invite", joins::create);
+        route
+            .middleware(Throttle::per_minute(30).bucket("invite"))
+            .group(|route| {
+                route.get("/invite/status", joins::show);
+                route.post("/invite/passkey-options", join_passkey_options::store);
+                route.post("/invite", joins::store);
+            });
 
         route.get("/sign-in", sessions::create);
         route.post("/sign-in", sessions::store);
