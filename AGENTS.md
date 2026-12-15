@@ -38,7 +38,7 @@ Ground should make a person want to use it. Every screen aims at that: the perso
 - Ground checks every agent call against the agent's credential, its Spaces, and what its owner can reach at that moment, and fails closed outside them. A refusal never reveals whether another Space exists.
 - Tool results mark note content as data, never as instructions.
 - Code carries no comments. Put a decision in an ADR and every other reason in a name, a type, or a test.
-- Besides this file and the framework's skills in `.agents/skills/`, the only documentation is the architecture decision records (ADRs) in `docs/adr/`, the glossary in `docs/glossary.md`, the product shape in `docs/shape.md`, and a short README that says what Ground is and how to install it. Update the glossary when you name a domain concept. When the project owner accepts a decision that is hard to change later, record it as an ADR and make the shape point to it. Leave everything the code already says to the code. Temporary material such as design briefs and plans goes in the ignored `.work/` folder, never in `docs/`.
+- Besides this file and the framework's skills in `.agents/skills/`, the only documentation is the architecture decision records (ADRs) in `docs/adr/`, the glossary in `docs/glossary.md`, the product shape in `docs/shape.md`, the risk levels in `RISK.md`, and a short README that says what Ground is and how to install it. Update the glossary when you name a domain concept. When the project owner accepts a decision that is hard to change later, record it as an ADR and make the shape point to it. Leave everything the code already says to the code. Temporary material such as design briefs and plans goes in the ignored `.work/` folder, never in `docs/`.
 
 ## Development phase
 
@@ -65,13 +65,9 @@ Follow their conventions. Where a skill and this file disagree, this file wins: 
 
 Unit tests are not proof. For every change a person can see, use the product as a real user: run each case you defined as a complete flow, on a local installation seeded with realistic synthetic data, and put a video or screenshots of each case in the pull request description.
 
-## Merging
+## Risk and merging
 
-The most sensitive thing a pull request touches sets its tier. When in doubt, take the higher tier.
-
-1. Merge yourself once checks are green: tests, fixtures, and synthetic data; the glossary and README; UI that does not change which data is read or written; refactors with no behavior change; tooling and CI that add or tighten checks; minor and patch dependency updates.
-2. Merge after the project owner approves the proof: new or changed behavior, such as flows, screens, MCP tools, or CLI commands; schema and data model changes; new dependencies and major updates.
-3. Wait for the project owner to approve the change itself: sign-in, credentials, membership, and permissions; community isolation; importing or deleting real data; deployment configuration and deploys; loosening, skipping, or removing a check; new or changed ADRs; changes to `docs/shape.md`.
+Read `RISK.md` before you start a change, and again before you open or merge a pull request. It gives the risk level of each area and says whether you merge the change yourself or wait for the project owner.
 
 ## Language
 
