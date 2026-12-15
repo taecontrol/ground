@@ -63,6 +63,31 @@ const paths = {
             <path d="M11 18h2" />
         </>
     ),
+    people: (
+        <>
+            <circle cx="9" cy="8" r="3.5" />
+            <path d="M2 20v-1.5c0-6.6 14-6.6 14 0V20m0-15a3.5 3.5 0 0 1 0 6.5m2 3c2.5.7 4 2.1 4 4V20" />
+        </>
+    ),
+    shield: <path d="M12 2 4 5.4v5.5c0 5 3.4 8.6 8 11 4.6-2.4 8-6 8-11V5.4L12 2Zm-3.5 9.6 2.4 2.5 4.8-5" />,
+    add: <path d="M5 12h14M12 5v14" />,
+    next: <path d="m9 6 6 6-6 6" />,
+    close: <path d="m6 6 12 12M6 18 18 6" />,
+    link: (
+        <path d="m10 13.8a5 5 0 0 0 7.1 0l3-3A5 5 0 1 0 13 3.7l-1.8 1.8m2.8 4.7a5 5 0 0 0-7.1 0l-3 3A5 5 0 1 0 11 20.3l1.8-1.8" />
+    ),
+    remove: (
+        <>
+            <circle cx="9" cy="8" r="3.5" />
+            <path d="M2 20v-1.5c0-6.6 14-6.6 14 0V20m0-10h6" />
+        </>
+    ),
+    mail: (
+        <>
+            <rect x="2" y="4.5" width="20" height="15" rx="3" />
+            <path d="m3 6 9 7 9-7" />
+        </>
+    ),
 };
 
 export type IconName = keyof typeof paths;

@@ -1,7 +1,20 @@
 import { router } from '@inertiajs/react';
+import { flushSync } from 'react-dom';
 
 export function prefersMotion(): boolean {
     return !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+export type Direction = 'forward' | 'back';
+
+export function move(update: () => void, direction?: Direction): void {
+    if (direction && prefersMotion() && document.startViewTransition) {
+        document.documentElement.dataset.move = direction;
+        const transition = document.startViewTransition(() => flushSync(update));
+        void transition.finished.finally(() => delete document.documentElement.dataset.move);
+    } else {
+        update();
+    }
 }
 
 const ARRIVAL = 'ground.arrival';

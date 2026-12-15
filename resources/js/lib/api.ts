@@ -6,15 +6,20 @@ export interface Reply<T> {
     body: T | null;
 }
 
-type Method = 'get' | 'post' | 'put';
+type Method = 'get' | 'post' | 'put' | 'delete';
 
-export async function send<T>(method: Method, url: string, data?: unknown): Promise<Reply<T>> {
+export async function send<T>(
+    method: Method,
+    url: string,
+    data?: unknown,
+    headers: Record<string, string> = {},
+): Promise<Reply<T>> {
     try {
         const response = await http.getClient().request({
             method,
             url,
             data,
-            headers: { Accept: 'application/json' },
+            headers: { Accept: 'application/json', ...headers },
         });
         return { ok: true, status: response.status, body: parse<T>(response.data) };
     } catch (error) {

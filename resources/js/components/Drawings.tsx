@@ -1,3 +1,5 @@
+import { useId } from 'react';
+
 const corners = ['nw', 'se', 'sw', 'ne'] as const;
 
 export function Plates() {
@@ -51,6 +53,8 @@ function Plate({ y, fill, face }: { y: number; fill: string; face: string }) {
 }
 
 export function Stack({ layers = 3 }: { layers?: 1 | 3 }) {
+    const guides = useId();
+
     return (
         <svg
             className="stack"
@@ -61,14 +65,19 @@ export function Stack({ layers = 3 }: { layers?: 1 | 3 }) {
             fill="none"
             aria-hidden="true"
         >
+            <mask id={guides} maskUnits="userSpaceOnUse" x="0" y="0" width="120" height="100">
+                <rect width="120" height="100" fill="white" stroke="none" />
+                <path d="M22 24 60 4 98 24 60 44Z M22 24v44M98 24v44M60 44v44" stroke="black" strokeWidth="5" />
+            </mask>
             <path
-                d="m4 48 111 58m1-58L5 106M4 32l111-58m1 58L5-26"
+                mask={`url(#${guides})`}
+                d="m4 48 111 58m1-58L5 106M4 33.47 60 4 116 33.47"
                 stroke="#a4b4e3"
                 strokeWidth="1"
                 strokeDasharray="2 3"
             />
             <Plate y={46} fill="#99affc" face="#edf2ff" />
-            <path d="M22 22v46M98 22v46M60 40v48" strokeDasharray="2.5 3" strokeWidth="1.3" />
+            <path d="M22 24v44M98 24v44M60 44v44" strokeDasharray="2.5 3" strokeWidth="1.3" />
             {layers === 1 ? (
                 <path d="m22 24 38-20 38 20-38 20Z" strokeDasharray="4 3" />
             ) : (

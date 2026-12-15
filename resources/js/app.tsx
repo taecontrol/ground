@@ -11,6 +11,18 @@ void createInertiaApp<SharedProps>({
     withApp: (app, { page }) => <LocaleProvider initial={page.props.locale}>{app}</LocaleProvider>,
 });
 
+if (typeof document !== 'undefined') {
+    let path = window.location.pathname;
+
+    router.on('navigate', (event) => {
+        const next = event.detail.page.url.split(/[?#]/)[0];
+        if (next !== path) {
+            path = next;
+            window.requestAnimationFrame(() => document.querySelector('main')?.focus({ preventScroll: true }));
+        }
+    });
+}
+
 if (import.meta.env.DEV && typeof document !== 'undefined') {
     document.addEventListener('laravel:restarted', (event) => {
         event.preventDefault();
