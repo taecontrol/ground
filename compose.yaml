@@ -4,6 +4,7 @@ services:
         environment:
             APP_KEY: ${APP_KEY:?Set APP_KEY as the README explains}
             APP_URL: ${APP_URL:-http://localhost:8000}
+            TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
             DATABASE_URL: postgres://ground:ground@postgres/ground
         ports:
             - 127.0.0.1:8000:8000

@@ -36,6 +36,8 @@ Ground runs as one container next to Postgres. The container serves the web app 
 
 A passkey belongs to one web address. Set `APP_URL` to the address people open, such as `https://ground.example.com`. Browsers allow passkeys only over HTTPS, except on `localhost`.
 
+Ground does not serve HTTPS itself, so put a proxy that does in front of it. Set `TRUSTED_PROXIES` to the proxy's address or network, such as `10.0.0.0/8`, or to `*` when nothing but the proxy can reach Ground. Without it, Ground ignores what the proxy says about the request and sends people to `http://` addresses.
+
 Whoever runs the installation can read everything stored in it. Ground tells each person this before they create an account.
 
 To work on Ground itself, copy `.env.example` to `.env`, point `DATABASE_URL` at a local Postgres, then run `cargo run -- key:generate`, `cargo run -- migrate`, `pnpm install`, and `pnpm run dev`.

@@ -127,3 +127,27 @@ async fn signed_in_community() -> laravel::Result<Person> {
 fn started(seconds_ago: i64) -> serde_json::Value {
     json!({ "auth": { "started_at": laravel::now().timestamp().as_second() - seconds_ago } })
 }
+
+fn behind_a_trusted_proxy() -> Application {
+    app::testing::configure()
+        .with_env("TRUSTED_PROXIES", "203.0.113.7")
+        .create()
+}
+
+#[laravel::test(app = behind_a_trusted_proxy)]
+async fn a_trusted_proxy_that_served_https_gets_https_redirects(app: Application) {
+    app.get("/")
+        .with_ip([203, 0, 113, 7])
+        .header("x-forwarded-proto", "https")
+        .await
+        .assert_redirect_contains("https://");
+}
+
+#[laravel::test(app = behind_a_trusted_proxy)]
+async fn an_untrusted_caller_cannot_claim_https(app: Application) {
+    app.get("/")
+        .with_ip([198, 51, 100, 9])
+        .header("x-forwarded-proto", "https")
+        .await
+        .assert_redirect_contains("http://");
+}

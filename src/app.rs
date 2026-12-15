@@ -2,6 +2,7 @@ use laravel::cookie::EncryptCookies;
 use laravel::foundation::ApplicationBuilder;
 use laravel::{Application, inertia};
 
+use crate::config::proxies::Proxies;
 use crate::http::middleware::{HandleInertiaRequests, end_outlived_sessions};
 use crate::models::People;
 use crate::routes;
@@ -19,7 +20,11 @@ pub fn configure() -> ApplicationBuilder {
         .with_routing(|routing, _| {
             routing.web(routes::web::routes).health("/up");
         })
-        .with_middleware(|middleware, _| {
+        .with_middleware(|middleware, config| {
+            let proxies = &config.section::<Proxies>().trusted;
+            if !proxies.is_empty() {
+                middleware.trust_proxies(proxies);
+            }
             middleware.replace(EncryptCookies::except([locale::COOKIE]));
             middleware.web(|web| {
                 web.append(end_outlived_sessions)
