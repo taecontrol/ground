@@ -16,7 +16,7 @@ export default function Error({ error }: Props) {
     return (
         <Outside scene="return">
             <Head title={`${message} · Ground`} />
-            <section className="waiting">
+            <section className="failure">
                 <p className="domain">{error.status}</p>
                 <h1>{message}</h1>
                 <a className="primary" href="/">

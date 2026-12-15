@@ -1,39 +1,35 @@
 {
-  "cred": {
     "cred": {
-      "key": {
-        "RSA": {
-          "e": [
-            1,
-            0,
-            1
-          ],
-          "n": "utGELbCYyldnd_7ocl4hvMgH_Pj2rOSKD4ocG_LgAaJ8aKOzWfWZ0AGsrLYikj-EIhFC1q-5dJVNglmhZvW5PCVrFXAbH2_iYLb7CXB9N7vCjvrhdqgomuQkKJz8wsg5fJwEL1MTfbBXjVVx__SWX6EK_vbvLgPKy5y-KYGzIN6VI8Gznnq64DB80qczEiPIUsuF_qNYu4uVnnCGUu9hAHA0QTkfcyqTifSfgGcGoYAwwaevWTMn6tEhTuveG8ZAD4dQquIjWvPys2wQOfxcs8uG1NR5U6OUtzf-yGPZ6SeWauoQ2a7lEU7Go-MJjDhCW-_jsHOH3v8T7dmp1DkB2Q"
-        }
-      },
-      "type_": "RS256"
-    },
-    "counter": 1,
-    "cred_id": "d5fI_8MOr6hDqb6KP5IwyjOwdEb5pjOA_lXzBzi-RH0",
-    "extensions": {
-      "appid": "NotRequested",
-      "cred_props": {
-        "Unsigned": {
-          "rk": true
-        }
-      },
-      "cred_protect": "Ignored",
-      "hmac_create_secret": "NotRequested"
-    },
-    "transports": null,
-    "attestation": {
-      "data": "None",
-      "metadata": "None"
-    },
-    "backup_state": false,
-    "user_verified": true,
-    "backup_eligible": false,
-    "attestation_format": "none",
-    "registration_policy": "required"
-  }
+        "cred": {
+            "key": {
+                "RSA": {
+                    "e": [1, 0, 1],
+                    "n": "utGELbCYyldnd_7ocl4hvMgH_Pj2rOSKD4ocG_LgAaJ8aKOzWfWZ0AGsrLYikj-EIhFC1q-5dJVNglmhZvW5PCVrFXAbH2_iYLb7CXB9N7vCjvrhdqgomuQkKJz8wsg5fJwEL1MTfbBXjVVx__SWX6EK_vbvLgPKy5y-KYGzIN6VI8Gznnq64DB80qczEiPIUsuF_qNYu4uVnnCGUu9hAHA0QTkfcyqTifSfgGcGoYAwwaevWTMn6tEhTuveG8ZAD4dQquIjWvPys2wQOfxcs8uG1NR5U6OUtzf-yGPZ6SeWauoQ2a7lEU7Go-MJjDhCW-_jsHOH3v8T7dmp1DkB2Q"
+                }
+            },
+            "type_": "RS256"
+        },
+        "counter": 1,
+        "cred_id": "d5fI_8MOr6hDqb6KP5IwyjOwdEb5pjOA_lXzBzi-RH0",
+        "extensions": {
+            "appid": "NotRequested",
+            "cred_props": {
+                "Unsigned": {
+                    "rk": true
+                }
+            },
+            "cred_protect": "Ignored",
+            "hmac_create_secret": "NotRequested"
+        },
+        "transports": null,
+        "attestation": {
+            "data": "None",
+            "metadata": "None"
+        },
+        "backup_state": false,
+        "user_verified": true,
+        "backup_eligible": false,
+        "attestation_format": "none",
+        "registration_policy": "required"
+    }
 }
