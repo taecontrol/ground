@@ -77,9 +77,7 @@ impl UserProvider for People {
     }
 
     async fn update_remember_token(&self, _person: &Person, _token: &str) -> laravel::Result<()> {
-        Err(laravel::Error::msg(
-            "people sign in with passkeys and are never remembered by cookie",
-        ))
+        Ok(())
     }
 }
 

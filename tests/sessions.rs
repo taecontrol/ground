@@ -1,0 +1,117 @@
+use app::actions::sessions;
+use app::models::{Community, Person};
+use laravel::model::create;
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn sign_in_sends_a_new_installation_to_the_setup(app: Application) {
+    app.get("/")
+        .follow_redirects()
+        .await
+        .assert_inertia()
+        .component("Setup");
+}
+
+#[laravel::test]
+async fn a_guest_is_asked_to_sign_in(app: Application) -> laravel::Result<()> {
+    create!(Community { name: "Acme" }).await?;
+
+    app.get("/")
+        .follow_redirects()
+        .await
+        .assert_inertia()
+        .component("SignIn")
+        .equals("ended", false);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_signed_in_person_lands_on_home(app: Application) -> laravel::Result<()> {
+    let person = signed_in_community().await?;
+
+    app.get("/")
+        .acting_as(&person)
+        .with_session(started(0))
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Home")
+        .equals("person.is_admin", true)
+        .equals("community", "Acme");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn signing_out_ends_the_session_and_records_it(app: Application) -> laravel::Result<()> {
+    let person = signed_in_community().await?;
+
+    app.post("/sign-out")
+        .acting_as(&person)
+        .with_session(started(0))
+        .await
+        .assert_redirect_to("/sign-in")
+        .assert_guest()
+        .assert_cookie_expired(sessions::SIGNED_IN_COOKIE);
+    app.assert_database_has(
+        "security_events",
+        json!({ "person_id": person.member_id, "kind": "signed_out" }),
+    )
+    .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_failed_sign_in_says_only_that_it_did_not_work(app: Application) -> laravel::Result<()> {
+    signed_in_community().await?;
+
+    app.post("/sign-in")
+        .json(json!({
+            "id": "dW5rbm93bg",
+            "rawId": "dW5rbm93bg",
+            "type": "public-key",
+            "response": {
+                "authenticatorData": "AAAA",
+                "clientDataJSON": "AAAA",
+                "signature": "AAAA",
+                "userHandle": null
+            },
+            "extensions": {}
+        }))
+        .await
+        .assert_status(422)
+        .assert_json(json!({ "errors": { "passkey": ["Sign-in did not work."] } }))
+        .assert_guest();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_session_ends_ninety_days_after_sign_in_even_when_active(app: Application) -> laravel::Result<()> {
+    let person = signed_in_community().await?;
+
+    app.get("/")
+        .acting_as(&person)
+        .with_session(started(89 * 24 * 60 * 60))
+        .await
+        .assert_ok();
+    app.get("/")
+        .acting_as(&person)
+        .with_session(started(90 * 24 * 60 * 60))
+        .await
+        .assert_redirect_to("/sign-in");
+
+    Ok(())
+}
+
+async fn signed_in_community() -> laravel::Result<Person> {
+    create!(Community { name: "Acme" }).await?;
+
+    Person::factory().admin().create().await
+}
+
+fn started(seconds_ago: i64) -> serde_json::Value {
+    json!({ "auth": { "started_at": laravel::now().timestamp().as_second() - seconds_ago } })
+}
