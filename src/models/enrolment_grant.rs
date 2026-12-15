@@ -1,5 +1,6 @@
 use laravel::model::model;
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
@@ -16,6 +17,8 @@ pub struct EnrolmentGrant {
     #[serde(skip)]
     pub secret_digest: Vec<u8>,
     pub reference: Option<String>,
+    #[serde(skip)]
+    pub webauthn_user_handle: Uuid,
     pub approved_at: Option<Timestamp>,
     pub expires_at: Timestamp,
     pub used_at: Option<Timestamp>,

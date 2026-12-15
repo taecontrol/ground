@@ -251,7 +251,8 @@ export default function Setup() {
                         icon="back"
                         trailing
                         describedBy={unstarted ? 'start-error' : undefined}
-                        onPress={() => void start()}
+                        pendingLabel={copy.start}
+                        onPress={start}
                     />
                     {unstarted && (
                         <Message problem id="start-error">

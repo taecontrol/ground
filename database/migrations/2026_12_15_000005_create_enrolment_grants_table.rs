@@ -7,6 +7,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.enumeration("kind", ["setup"]);
             table.binary("secret_digest").unique();
             table.string("reference").length(7).nullable().unique();
+            table.uuid("webauthn_user_handle");
             table.timestamp("approved_at").nullable();
             table.timestamp("expires_at");
             table.timestamp("used_at").nullable();

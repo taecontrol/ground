@@ -1,6 +1,5 @@
 use laravel::prelude::*;
 use laravel::session::Session;
-use laravel::str::Uuid;
 use laravel::validation::ValidRequest;
 use webauthn_rs::prelude::CreationChallengeResponse;
 
@@ -33,7 +32,7 @@ pub async fn store(
         community: account.community,
         name: account.name,
         email: account.email,
-        user_handle: Uuid::new_v4(),
+        user_handle: grant.webauthn_user_handle,
     };
 
     Ok(Json(passkeys.begin_setup(&session, &account).await?))

@@ -7,24 +7,26 @@ interface Props {
     icon: IconName;
     trailing?: boolean;
     describedBy?: string;
+    pendingLabel?: string;
     onPress: () => Promise<unknown> | void;
 }
 
-export function PrimaryButton({ label, icon, trailing = false, describedBy, onPress }: Props) {
+export function PrimaryButton({ label, icon, trailing = false, describedBy, pendingLabel, onPress }: Props) {
     const { copy } = useLocale();
+    const pending = pendingLabel ?? copy.confirming;
 
     return (
         <Button
             className="primary"
             aria-describedby={describedBy}
-            pendingAnnouncement={copy.confirming}
+            pendingAnnouncement={pending}
             onClick={() => onPress()}
         >
             {(state) =>
                 state.pending ? (
                     <>
                         <Icon name="spin" className="spin" />
-                        {copy.confirming}
+                        {pending}
                     </>
                 ) : trailing ? (
                     <>

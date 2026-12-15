@@ -3,6 +3,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use laravel::db::{self, Json};
 use laravel::model::{create, update};
 use laravel::prelude::*;
+use laravel::str::Uuid;
 use rand::Rng;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -46,6 +47,7 @@ pub async fn request() -> laravel::Result<NewRequest> {
             kind: GrantKind::Setup,
             secret_digest: digest(&secret),
             reference: &reference,
+            webauthn_user_handle: Uuid::new_v4(),
             expires_at: laravel::now() + GRANT_MINUTES.minutes(),
         })
         .await;
