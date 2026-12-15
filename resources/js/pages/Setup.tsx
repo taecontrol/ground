@@ -135,7 +135,7 @@ export default function Setup() {
         const timer = window.setInterval(async () => {
             const reply = await send<SetupStatus>('get', '/setup/request');
             if (reply.status === 404) {
-                router.reload();
+                startOver();
             } else if (reply.body?.state === 'approved') {
                 setApproved(true);
             }
@@ -181,7 +181,7 @@ export default function Setup() {
             email: details.email.trim(),
         });
         if (options.status === 404) {
-            router.reload();
+            startOver();
             return true;
         }
         const credential = options.body ? await createPasskey(options.body).catch(() => null) : null;
@@ -440,6 +440,10 @@ function BackLink({ onPress }: { onPress: () => void }) {
 
 function breakable(email: string): ReactNode[] {
     return email.split(/(?<=[@._-])/).flatMap((part, index) => (index === 0 ? [part] : [<wbr key={index} />, part]));
+}
+
+function startOver() {
+    router.visit('/setup', { replace: true, preserveState: false });
 }
 
 function firstStep(status: SetupStatus | null): Step {
