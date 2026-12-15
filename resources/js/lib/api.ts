@@ -39,7 +39,12 @@ export function reread(): Promise<boolean> {
                 fresh = true;
             },
             onNetworkError: () => false,
-            onFinish: () => resolve(fresh),
+            onFinish: () => {
+                if (!fresh) {
+                    router.clearHistory();
+                }
+                resolve(fresh);
+            },
         });
     });
 }

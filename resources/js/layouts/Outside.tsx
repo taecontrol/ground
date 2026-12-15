@@ -2,7 +2,7 @@ import { forwardRef, type ReactNode } from 'react';
 import { Brand } from '@/components/Brand';
 import { Plates } from '@/components/Drawings';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
-import { useHistoryOf } from '@/lib/history';
+import { NOBODY, useHistoryOf } from '@/lib/history';
 
 interface Props {
     scene: 'start' | 'steps' | 'return';
@@ -11,7 +11,7 @@ interface Props {
 }
 
 export const Outside = forwardRef<HTMLDivElement, Props>(function Outside({ scene, brand, children }, ref) {
-    useHistoryOf('nobody');
+    useHistoryOf(NOBODY);
 
     return (
         <div className={`ground outside ${scene}`} ref={ref}>
