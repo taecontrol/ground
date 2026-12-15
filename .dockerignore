@@ -1,0 +1,10 @@
+.env
+.env.*
+.git
+.github
+.work
+node_modules
+public/build
+public/hot
+storage
+target

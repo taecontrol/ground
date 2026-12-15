@@ -4,6 +4,40 @@ Ground is shared memory and visible work for a group of people and their agents.
 
 Each community runs its own Ground at its own URL, with its own MCP server.
 
-Ground has no code to install yet. The product shape is in [docs/shape.md](docs/shape.md).
+The product shape is in [docs/shape.md](docs/shape.md).
+
+## Install
+
+Ground runs as one container next to Postgres. The container serves the web app and runs the queue worker and the scheduler. To try it on your own machine, you need Docker with Compose.
+
+1. In a copy of this repository, create the encryption key that Ground uses for cookies:
+
+   ```sh
+   echo "APP_KEY=base64:$(openssl rand -base64 32)" > .env
+   ```
+
+2. Build and start Ground and Postgres:
+
+   ```sh
+   docker compose up --build -d
+   ```
+
+3. Open <http://localhost:8000> and select **Get started**. The page shows a short reference, such as `7KQ-M4P`.
+
+4. As the operator, approve that reference from the console:
+
+   ```sh
+   docker compose exec ground ground setup:approve 7KQ-M4P
+   ```
+
+   The reference gives no access by itself. Only the browser that asked for it can continue.
+
+5. Back in the browser, name the community, enter your name and email, and create a passkey. You are now the community's first admin.
+
+A passkey belongs to one web address. Set `APP_URL` to the address people open, such as `https://ground.example.com`. Browsers allow passkeys only over HTTPS, except on `localhost`.
+
+Whoever runs the installation can read everything stored in it. Ground tells each person this before they create an account.
+
+To work on Ground itself, copy `.env.example` to `.env`, point `DATABASE_URL` at a local Postgres, then run `cargo run -- key:generate`, `cargo run -- migrate`, `pnpm install`, and `pnpm run dev`.
 
 Ground is licensed under the [Apache License 2.0](LICENSE).

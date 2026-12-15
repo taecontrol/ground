@@ -2,7 +2,7 @@ name: CI
 
 on:
     push:
-        branches: [main, master, 0.x]
+        branches: [main]
     pull_request:
 
 permissions:
@@ -21,7 +21,7 @@ jobs:
                 image: postgres:18-alpine
                 env:
                     POSTGRES_PASSWORD: password
-                    POSTGRES_DB: laravel
+                    POSTGRES_DB: ground
                 ports:
                     - 5432:5432
                 options: >-
@@ -32,9 +32,8 @@ jobs:
         env:
             CARGO_TERM_COLOR: always
             CARGO_INCREMENTAL: 0
-            # Override .cargo/config.toml's shared local build-dir for rust-cache...
             CARGO_BUILD_BUILD_DIR: '{workspace-root}/target'
-            DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/laravel
+            DATABASE_URL: postgres://postgres:password@127.0.0.1:5432/ground
         steps:
             - uses: actions/checkout@v7
 
@@ -64,16 +63,40 @@ jobs:
             - uses: actions/setup-node@v7
               with:
                   node-version: 24
-                  cache: npm
 
             - name: Install dependencies
-              run: npm ci
+              run: |
+                  corepack enable
+                  pnpm install --frozen-lockfile
 
             - name: Typecheck
-              run: npm run types:check
+              run: pnpm run types:check
 
             - name: Lint and format
-              run: npm run check
+              run: pnpm run check
 
             - name: Build assets
-              run: npm run build
+              run: pnpm run build
+
+    conventions:
+        name: Conventions
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Code carries no comments
+              run: |
+                  if git grep -nE '^\s*(//|/\*|<!--)' -- '*.rs' '*.ts' '*.tsx' '*.css' '*.html' ':!.agents' \
+                      || git grep -nE '^\s*#([^!]|$)' -- '*.sh' '*.yml' '*.yaml' 'Dockerfile' ':!pnpm-lock.yaml'; then
+                      echo "Code carries no comments. Put a decision in an ADR and every other reason in a name, a type, or a test."
+                      exit 1
+                  fi
+
+    container:
+        name: Container
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v7
+
+            - name: Build the image
+              run: docker build --tag ground:ci .
