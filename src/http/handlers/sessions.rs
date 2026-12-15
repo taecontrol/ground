@@ -1,0 +1,57 @@
+use laravel::auth::{Auth, Authenticated};
+use laravel::cookie::Cookie;
+use laravel::inertia::{self, Inertia, props};
+use laravel::prelude::*;
+use laravel::rate_limit::{self, Limit};
+use laravel::session::Session;
+use laravel::validation::invalid;
+use webauthn_rs::prelude::PublicKeyCredential;
+
+use crate::actions::sessions::{self, SIGNED_IN_COOKIE};
+use crate::http::handlers::communities;
+use crate::models::{Community, Person};
+use crate::services::Passkeys;
+
+#[laravel::auth::page(login)]
+pub async fn create(request: Request) -> laravel::Result<Response> {
+    if !Community::exists().await? {
+        return Ok(redirect!(communities::create).into_response());
+    }
+    let ended = request.cookie(SIGNED_IN_COOKIE).is_some();
+
+    Ok(inertia::render("SignIn", props! { ended => ended }).into_response())
+}
+
+pub async fn store(
+    auth: Auth<Person>,
+    session: Session,
+    passkeys: Inject<Passkeys>,
+    request: Request,
+) -> laravel::Result<Response> {
+    let key = format!("sign-in:{}", request.ip());
+    let limit = Limit::per_minute(10);
+    rate_limit::check(&key, limit).await??;
+
+    let body = request.content().or_abort(400)?;
+    let credential: PublicKeyCredential = serde_json::from_slice(body).ok().or_abort(422)?;
+    let Some(person) = passkeys.finish_sign_in(&session, &credential).await? else {
+        rate_limit::hit(&key, limit).await?;
+        invalid!(passkey => "Sign-in did not work.");
+    };
+    rate_limit::clear(&key).await?;
+
+    sessions::start(&auth, &session, &person).await?;
+
+    Ok(Response::new(StatusCode::NO_CONTENT).with_cookie(Cookie::new(SIGNED_IN_COOKIE, "1").forever()))
+}
+
+pub async fn destroy(
+    auth: Auth<Person>,
+    Authenticated(person): Authenticated<Person>,
+    inertia: Inertia,
+) -> laravel::Result<Response> {
+    sessions::end(&auth, &person).await?;
+    inertia.clear_history();
+
+    Ok(redirect!(create).without_cookie(SIGNED_IN_COOKIE).into_response())
+}
