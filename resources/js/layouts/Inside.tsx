@@ -7,7 +7,7 @@ import { useLocale } from '@/i18n/locale';
 import { takeArrival } from '@/lib/motion';
 import type { SharedProps } from '@/types';
 
-export function Inside({ children }: { children: ReactNode }) {
+export function Inside({ admin, children }: { admin: boolean; children: ReactNode }) {
     const page = usePage<SharedProps>();
     const { community, person } = page.props;
     const { copy } = useLocale();
@@ -35,7 +35,7 @@ export function Inside({ children }: { children: ReactNode }) {
                     <Icon name="people" />
                     <span>{copy.people}</span>
                 </Link>
-                {person && <Account name={person.name} isAdmin={person.is_admin} />}
+                {person && <Account name={person.name} isAdmin={admin} />}
             </aside>
             <main tabIndex={-1}>{children}</main>
         </div>

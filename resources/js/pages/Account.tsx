@@ -7,7 +7,7 @@ import { Choices, Task } from '@/components/Task';
 import { fill, useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
 import { Outside } from '@/layouts/Outside';
-import { send } from '@/lib/api';
+import { reread, send } from '@/lib/api';
 import type { SharedProps, Standing } from '@/types';
 
 interface Props extends SharedProps {
@@ -18,19 +18,19 @@ export default function Account() {
     const { copy } = useLocale();
     const { community, person, standing } = usePage<Props>().props;
     const [confirming, setConfirming] = useState(false);
-    const [failed, setFailed] = useState(false);
+    const [problem, setProblem] = useState<'failure' | 'unconfirmed' | null>(null);
     const [left, setLeft] = useState<string | null>(null);
     const name = community ?? '';
 
     async function leave() {
-        const reply = await send('delete', '/account');
+        const reply = await send('delete', `/account/${person?.id}`);
         if (reply.ok) {
+            router.clearHistory();
             setLeft(name);
             return;
         }
         setConfirming(false);
-        setFailed(true);
-        router.reload();
+        setProblem((await reread()) ? 'failure' : 'unconfirmed');
     }
 
     if (left !== null) {
@@ -47,7 +47,7 @@ export default function Account() {
     }
 
     return (
-        <Inside>
+        <Inside admin={standing.is_admin}>
             <Head title={`${copy.account} · Ground`} />
             <section className="about">
                 <div className="heading">
@@ -89,7 +89,7 @@ export default function Account() {
                         )}
                     </div>
                 )}
-                {failed && <Message problem>{copy.actionFailed}</Message>}
+                {problem && <Message problem>{copy[problem]}</Message>}
                 {confirming && (
                     <Task
                         kind="leave"

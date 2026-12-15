@@ -24,6 +24,7 @@ interface Refused {
     taken?: string;
 }
 
+const NO_ANSWER = 0;
 const NOT_FOUND = 404;
 const EMAIL_IN_USE = 409;
 const INVALID = 422;
@@ -98,6 +99,19 @@ export default function Join() {
         go('person', 'back');
     }
 
+    async function settleUnanswered(): Promise<boolean> {
+        const after = await send('get', '/invite/status', undefined, invite);
+        if (after.ok) {
+            return false;
+        }
+        if (after.status === NOT_FOUND) {
+            window.location.assign('/sign-in');
+        } else {
+            setLink('unreachable');
+        }
+        return true;
+    }
+
     async function register(): Promise<boolean> {
         const options = await send<PasskeyOptions>('post', '/invite/passkey-options', { name: person, email }, invite);
         if (options.status === NOT_FOUND) {
@@ -123,6 +137,9 @@ export default function Join() {
             return false;
         }
         const reply = await send('post', '/invite', credential, invite);
+        if (reply.status === NO_ANSWER) {
+            return settleUnanswered();
+        }
         if (reply.status === NOT_FOUND) {
             setLink('gone');
             return true;

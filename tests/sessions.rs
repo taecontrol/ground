@@ -61,7 +61,9 @@ async fn a_signed_in_person_lands_on_home(app: Application) -> laravel::Result<(
         .assert_ok()
         .assert_inertia()
         .component("Home")
-        .equals("person.is_admin", true)
+        .equals("is_admin", true)
+        .equals("person.id", person.member_id)
+        .missing("person.is_admin")
         .equals("community", "Acme");
 
     Ok(())

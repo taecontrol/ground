@@ -18,8 +18,9 @@ pub async fn destroy(
     auth: Auth<Person>,
     session: Session,
     Authenticated(person): Authenticated<Person>,
+    Params(leaving): Params<i64>,
 ) -> laravel::Result<Response> {
-    access::execute(Evidence::of(&person, &session), Leave).await?;
+    access::execute(Evidence::of(&person, &session), Leave { person: leaving }).await?;
     auth.logout().await?;
 
     Ok(Response::new(StatusCode::NO_CONTENT).without_cookie(SIGNED_IN_COOKIE))

@@ -1,4 +1,4 @@
-import { http } from '@inertiajs/react';
+import { http, router } from '@inertiajs/react';
 
 export interface Reply<T> {
     ok: boolean;
@@ -21,11 +21,32 @@ export async function send<T>(
             data,
             headers: { Accept: 'application/json', ...headers },
         });
+        if (response.headers['content-type']?.includes('text/html')) {
+            return loadWhereTheServerSent();
+        }
         return { ok: true, status: response.status, body: parse<T>(response.data) };
     } catch (error) {
         const response = (error as { response?: { status: number; data: string } }).response;
         return { ok: false, status: response?.status ?? 0, body: response ? parse<T>(response.data) : null };
     }
+}
+
+export function reread(): Promise<boolean> {
+    return new Promise((resolve) => {
+        let fresh = false;
+        router.reload({
+            onSuccess: () => {
+                fresh = true;
+            },
+            onNetworkError: () => false,
+            onFinish: () => resolve(fresh),
+        });
+    });
+}
+
+function loadWhereTheServerSent(): Promise<never> {
+    window.location.reload();
+    return new Promise(() => {});
 }
 
 function parse<T>(data: string): T | null {

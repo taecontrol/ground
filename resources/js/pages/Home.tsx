@@ -24,7 +24,7 @@ export default function Home() {
     const heading = welcome ? fill(copy.welcome, { community: community ?? '' }) : copy.empty;
 
     return (
-        <Inside>
+        <Inside admin={admin}>
             <Head title={`${heading} · Ground`} />
             {welcome ? (
                 <section className="empty people-home">
@@ -33,7 +33,7 @@ export default function Home() {
                     </div>
                     <h1>{heading}</h1>
                     {first && <p className="first">{copy.first}</p>}
-                    {first ? (
+                    {first && !failed ? (
                         <CreateLink
                             onCreated={(created) => {
                                 setLink(created);
@@ -46,12 +46,20 @@ export default function Home() {
                             {copy.people}
                         </Link>
                     )}
-                    {failed && <Message problem>{copy.actionFailed}</Message>}
+                    {failed && <Message problem>{copy.createFailed}</Message>}
                     <Link href="/about" className="about-link" as="button">
                         <Icon name="info" />
                         {copy.about}
                     </Link>
-                    {link && <InviteDialog link={link} onClose={() => router.visit('/people')} />}
+                    {link && (
+                        <InviteDialog
+                            link={link}
+                            onClose={() => {
+                                setLink(null);
+                                router.visit('/people');
+                            }}
+                        />
+                    )}
                 </section>
             ) : (
                 <section className="empty">

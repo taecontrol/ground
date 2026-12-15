@@ -9,6 +9,10 @@ void createInertiaApp<SharedProps>({
         color: '#214fda',
     },
     withApp: (app, { page }) => <LocaleProvider initial={page.props.locale}>{app}</LocaleProvider>,
+}).then(() => {
+    if (typeof document !== 'undefined') {
+        document.querySelector('script[data-page]')?.remove();
+    }
 });
 
 if (typeof document !== 'undefined') {

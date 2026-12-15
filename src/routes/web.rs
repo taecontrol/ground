@@ -21,7 +21,7 @@ pub fn routes(route: &mut Router) {
         route.post("/invites", invites::store);
         route.delete("/invites/{invite}", invites::destroy);
         route.get("/account", account::show);
-        route.delete("/account", account::destroy);
+        route.delete("/account/{person}", account::destroy);
     });
 
     route.middleware(RedirectIfAuthenticated).group(|route| {

@@ -233,7 +233,9 @@ impl Operation for RemovePerson {
     }
 }
 
-pub struct Leave;
+pub struct Leave {
+    pub person: i64,
+}
 
 impl Operation for Leave {
     type Output = ();
@@ -242,6 +244,10 @@ impl Operation for Leave {
     const CHANGES_MEMBERSHIP: bool = true;
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<()> {
+        if self.person != permit.actor().member_id {
+            return Err(Refusal::NotFound.into());
+        }
+
         end(permit.actor().clone(), permit.stamp()).await
     }
 }

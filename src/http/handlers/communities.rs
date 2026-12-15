@@ -45,7 +45,7 @@ pub async fn store(
 }
 
 pub async fn show(session: Session, Authenticated(person): Authenticated<Person>) -> laravel::Result<Page> {
-    access::execute(Evidence::of(&person, &session), OwnStanding).await?;
+    let standing = access::execute(Evidence::of(&person, &session), OwnStanding).await?;
 
-    Ok(inertia::render("About", props! {}))
+    Ok(inertia::render("About", props! { is_admin => standing.is_admin }))
 }

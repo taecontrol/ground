@@ -19,7 +19,10 @@ async fn an_admin_creates_a_link_that_ground_shows_once(app: Application) -> lar
     let (page, token) = url.split_once('#').unwrap();
     let expires = laravel::now().timestamp() + (7 * 24).hours();
 
-    assert_eq!(page, "http://localhost:8012/invite");
+    assert_eq!(
+        page,
+        format!("{}/invite", laravel::config().app.url.trim_end_matches('/'))
+    );
     assert_eq!(created.json()["expires_at"], json!(expires));
     let invite = support::pending(token).await?.unwrap();
     assert_eq!(invite.created_by, admin.member_id);
@@ -79,6 +82,15 @@ async fn opening_a_link_does_not_use_it(app: Application) -> laravel::Result<()>
 
     assert!(support::pending(&token).await?.is_some());
     app.assert_database_count("people", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_join_page_drops_earlier_pages_from_the_browser_history(app: Application) -> laravel::Result<()> {
+    support::community().await?;
+
+    app.get("/invite").await.assert_ok().assert_see("\"clearHistory\":true");
 
     Ok(())
 }

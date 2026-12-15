@@ -1,9 +1,9 @@
 export type Locale = 'en' | 'es';
 
 export interface SignedInPerson {
+    id: number;
     name: string;
     email: string;
-    is_admin: boolean;
 }
 
 export interface SharedProps {

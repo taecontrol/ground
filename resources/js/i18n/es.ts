@@ -90,6 +90,8 @@ export const es: Copy = {
     onlyAdmin: 'Solo tú eres admin. Para salir, haz admin a otra persona.',
     departed: 'Saliste de {community}.',
     actionFailed: 'Ground no pudo hacerlo. Revisa la lista e inténtalo de nuevo.',
+    createFailed: 'Ground no pudo confirmar el enlace. Revisa Personas antes de crear otro.',
+    unconfirmed: 'Ground no pudo confirmarlo. Recarga la página para ver qué quedó guardado.',
     invitation: 'Te invitaron a unirte a',
     joining: 'Te unes a {community}',
     taken: 'Alguien ya usa este correo.',

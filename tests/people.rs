@@ -133,7 +133,7 @@ async fn the_only_admin_keeps_the_role_and_the_membership_by_every_route(app: Ap
         .with_cookies_from(&session)
         .await
         .assert_status(409);
-    app.delete("/account")
+    app.delete(format!("/account/{}", ana.member_id))
         .with_cookies_from(&session)
         .await
         .assert_status(409);
@@ -189,8 +189,10 @@ async fn two_admins_who_leave_at_once_leave_one(app: Application) -> laravel::Re
     let second = support::sign_in(&app, &bruno).await;
 
     let (one, other) = tokio::join!(
-        app.delete("/account").with_cookies_from(&first),
-        app.delete("/account").with_cookies_from(&second),
+        app.delete(format!("/account/{}", ana.member_id))
+            .with_cookies_from(&first),
+        app.delete(format!("/account/{}", bruno.member_id))
+            .with_cookies_from(&second),
     );
     let mut answers = [one.status().as_u16(), other.status().as_u16()];
     answers.sort_unstable();
@@ -269,6 +271,32 @@ async fn removing_a_person_ends_their_access_and_keeps_their_record(app: Applica
 }
 
 #[laravel::test]
+async fn leaving_names_the_person_and_a_page_shown_for_someone_else_removes_nobody(
+    app: Application,
+) -> laravel::Result<()> {
+    support::community().await?;
+    let bruno = support::person("Bruno Paz", "bruno@acme.example", false).await?;
+    let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
+    let session = support::sign_in(&app, &marta).await;
+
+    app.get("/account")
+        .with_cookies_from(&session)
+        .await
+        .assert_inertia()
+        .equals("person.id", marta.member_id);
+    app.delete(format!("/account/{}", bruno.member_id))
+        .with_cookies_from(&session)
+        .await
+        .assert_not_found();
+
+    assert!(Person::active(bruno.member_id).await?.is_some());
+    assert!(Person::active(marta.member_id).await?.is_some());
+    app.get("/account").with_cookies_from(&session).await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_person_leaves_on_their_own_and_shows_as_having_left(app: Application) -> laravel::Result<()> {
     let ana = support::community().await?;
     let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
@@ -280,7 +308,7 @@ async fn a_person_leaves_on_their_own_and_shows_as_having_left(app: Application)
         .assert_inertia()
         .equals("standing.is_admin", false)
         .equals("standing.only_admin", false);
-    app.delete("/account")
+    app.delete(format!("/account/{}", marta.member_id))
         .with_cookies_from(&session)
         .await
         .assert_no_content()

@@ -88,6 +88,8 @@ export const en = {
     onlyAdmin: "You're the only admin. Make someone else an admin to leave.",
     departed: 'You left {community}.',
     actionFailed: 'Ground could not do that. Check the list and try again.',
+    createFailed: 'Ground could not confirm the link. Check People before you create another.',
+    unconfirmed: 'Ground could not confirm that. Reload the page to see what is saved.',
     invitation: "You're invited to join",
     joining: 'Joining {community}',
     taken: 'Someone already uses this email.',

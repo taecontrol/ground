@@ -9,7 +9,7 @@ import { Message } from '@/components/Message';
 import { Choices, Initials, Task } from '@/components/Task';
 import { fill, useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
-import { send } from '@/lib/api';
+import { reread, send } from '@/lib/api';
 import { day } from '@/lib/dates';
 import type { ListedPerson, Listing, NewLink, PendingLink, SharedProps } from '@/types';
 
@@ -26,16 +26,12 @@ interface Props extends SharedProps {
 
 const sections: Section[] = ['members', 'links', 'former'];
 
-function refresh(): Promise<void> {
-    return new Promise((resolve) => router.reload({ onFinish: () => resolve() }));
-}
-
 export default function People() {
     const { listing, community } = usePage<Props>().props;
     const { copy, locale } = useLocale();
     const [section, setSection] = useState<Section>('members');
     const [open, setOpen] = useState<Open | null>(null);
-    const [failed, setFailed] = useState(false);
+    const [problem, setProblem] = useState<'actionFailed' | 'unconfirmed' | null>(null);
     const closing = useRef(false);
     const { people, alone, only_admin: onlyAdmin } = listing;
     const links = listing.links ?? [];
@@ -52,20 +48,24 @@ export default function People() {
         closing.current = open !== null;
     }, [open]);
 
-    function created(link: NewLink | null) {
-        setFailed(!link);
+    async function created(link: NewLink | null) {
+        setSection('links');
         if (link) {
-            setSection('links');
             setOpen({ kind: 'invite', link });
         }
-        void refresh();
+        const fresh = await reread();
+        setProblem(!fresh ? 'unconfirmed' : link ? null : 'actionFailed');
     }
 
-    async function change(method: 'post' | 'delete', url: string) {
+    async function change(method: 'post' | 'delete', url: string, endsOwnRights = false) {
+        const started = open;
         const reply = await send(method, url);
-        await refresh();
-        setFailed(!reply.ok);
-        setOpen(null);
+        if (reply.ok && endsOwnRights) {
+            router.clearHistory();
+        }
+        const fresh = await reread();
+        setProblem(!fresh ? 'unconfirmed' : reply.ok ? null : 'actionFailed');
+        setOpen((now) => (now === started ? null : now));
     }
 
     function choose(next: Section) {
@@ -124,7 +124,11 @@ export default function People() {
                                 className="action"
                                 pendingAnnouncement={copy.role}
                                 onClick={() =>
-                                    change(open.person.is_admin ? 'delete' : 'post', `/people/${open.person.id}/admin`)
+                                    change(
+                                        open.person.is_admin ? 'delete' : 'post',
+                                        `/people/${open.person.id}/admin`,
+                                        open.person.is_you,
+                                    )
                                 }
                             >
                                 <Icon name="shield" />
@@ -159,7 +163,7 @@ export default function People() {
 
     if (alone && !links.length) {
         return (
-            <Inside>
+            <Inside admin={admin}>
                 <Head title={`${copy.people} · Ground`} />
                 <section className="empty people-home">
                     <div className="drawing">
@@ -167,7 +171,7 @@ export default function People() {
                     </div>
                     <h1>{copy.alone}</h1>
                     <CreateLink onCreated={created} />
-                    {failed && <Message problem>{copy.actionFailed}</Message>}
+                    {problem && <Message problem>{copy[problem]}</Message>}
                     {dialog}
                 </section>
             </Inside>
@@ -175,14 +179,14 @@ export default function People() {
     }
 
     return (
-        <Inside>
+        <Inside admin={admin}>
             <Head title={`${copy.people} · Ground`} />
             <section className="directory">
                 <div className="page-top">
                     <h1>{copy.people}</h1>
                     {admin && <CreateLink onCreated={created} />}
                 </div>
-                {failed && <Message problem>{copy.actionFailed}</Message>}
+                {problem && <Message problem>{copy[problem]}</Message>}
                 {tabbed && (
                     <div className="sections" role="tablist" aria-label={copy.people}>
                         {sections.map((item, index) => (
