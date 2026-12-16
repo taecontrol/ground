@@ -1,10 +1,10 @@
 import { usePoll } from '@inertiajs/react';
 import { Button } from '@ui-sdk/react/button';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { fill, useLocale } from '@/i18n/locale';
 import { refresh, send } from '@/lib/api';
 import { clock, day } from '@/lib/dates';
-import type { Keyring, ListedPasskey } from '@/types';
+import type { Keyring, ListedPasskey, NewPairingLink } from '@/types';
 import { AddPasskey } from './AddPasskey';
 import { Icon } from './Icon';
 import { Message } from './Message';
@@ -17,7 +17,7 @@ const NOT_FOUND = 404;
 const WATCH_EVERY_MS = 4000;
 
 interface Guide {
-    shows: number | null;
+    link: NewPairingLink | null;
 }
 
 type Problem = 'failure' | 'unconfirmed' | null;
@@ -36,17 +36,22 @@ export function Passkeys({ passkeys, link }: Keyring) {
     const [guide, setGuide] = useState<Guide | null>(null);
     const [problem, setProblem] = useState<Problem>(null);
     const [focus, setFocus] = useState<string | null>(null);
-    const { start, stop } = usePoll(
-        WATCH_EVERY_MS,
-        () => ({ only: KEYRING, onSuccess: () => setProblem((known) => (known === 'unconfirmed' ? null : known)) }),
-        { autoStart: false },
-    );
-    const live = useRef(false);
     const only = passkeys.length === 1;
     const pending = link !== null;
-    const shows = guide ? guide.shows : null;
-    const naming = guide !== null && shows === null;
-    const watching = (pending || shows !== null || problem === 'unconfirmed') && !naming;
+    const shown = guide?.link?.id ?? null;
+    const naming = guide !== null && shown === null;
+    const watching = (pending || shown !== null || problem === 'unconfirmed') && !naming;
+    const { start, stop } = usePoll(
+        WATCH_EVERY_MS,
+        () => ({
+            only: KEYRING,
+            onSuccess: (page) => {
+                setProblem((known) => (known === 'unconfirmed' ? null : known));
+                closeSpent(page.props as unknown as Keyring, shown);
+            },
+        }),
+        { autoStart: false },
+    );
     useKeepFocusedFieldVisible();
 
     useEffect(() => {
@@ -61,17 +66,6 @@ export function Passkeys({ passkeys, link }: Keyring) {
         return stop;
     }, [watching, start, stop]);
 
-    useEffect(() => {
-        if (shows === null) {
-            live.current = false;
-        } else if (link?.id === shows) {
-            live.current = true;
-        } else if (live.current) {
-            setGuide(null);
-            setFocus('add-key');
-        }
-    }, [shows, link]);
-
     useLayoutEffect(() => {
         if (focus) {
             const target = document.getElementById(focus);
@@ -84,6 +78,14 @@ export function Passkeys({ passkeys, link }: Keyring) {
     async function settle(done: boolean) {
         const fresh = await refresh<Keyring>(KEYRING);
         setProblem(outcome(fresh, done));
+        return fresh;
+    }
+
+    function closeSpent(fresh: Keyring, link: number | null) {
+        if (link !== null && fresh.link?.id !== link) {
+            setGuide(null);
+            setFocus('add-key');
+        }
     }
 
     function begin() {
@@ -137,9 +139,12 @@ export function Passkeys({ passkeys, link }: Keyring) {
         setProblem(outcome(fresh, created !== undefined));
     }
 
-    async function linked(id: number) {
-        setGuide((open) => open && { shows: id });
-        await settle(true);
+    async function linked(created: NewPairingLink) {
+        setGuide((open) => open && { link: created });
+        const fresh = await settle(true);
+        if (fresh) {
+            closeSpent(fresh, created.id);
+        }
     }
 
     async function unclear() {
@@ -149,7 +154,7 @@ export function Passkeys({ passkeys, link }: Keyring) {
     }
 
     async function closeGuide() {
-        setFocus(shows === null ? 'add-key' : 'pending');
+        setFocus(shown === null ? 'add-key' : 'pending');
         setGuide(null);
         await settle(true);
     }
@@ -226,7 +231,7 @@ export function Passkeys({ passkeys, link }: Keyring) {
                         )}
                     </li>
                 ))}
-                {link && shows === null && (
+                {link && shown === null && (
                     <li className="key waiting" id="pending" tabIndex={-1}>
                         <span className="slot">
                             <Icon name="link" />
@@ -257,7 +262,7 @@ export function Passkeys({ passkeys, link }: Keyring) {
                     aria-haspopup="dialog"
                     onClick={() => {
                         begin();
-                        setGuide({ shows: null });
+                        setGuide({ link: null });
                     }}
                 >
                     <Icon name="add" />
@@ -282,6 +287,7 @@ export function Passkeys({ passkeys, link }: Keyring) {
             )}
             {guide && (
                 <AddPasskey
+                    link={guide.link}
                     replacing={pending}
                     onLink={linked}
                     onAdded={added}

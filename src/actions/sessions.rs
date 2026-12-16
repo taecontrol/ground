@@ -51,6 +51,7 @@ pub async fn admit(person: &Person, through: Through<'_>) -> laravel::Result<Opt
             Through::NewPasskey(id) => (Some(id), None),
             Through::Passkey(used) => (Some(used.id), Some(&used.result)),
         };
+        let mut detail = None;
         if let Some(id) = passkey {
             let Some(passkey) = Passkey::query()
                 .filter(Passkey::id.eq(id) & Passkey::person_id.eq(person.member_id))
@@ -60,15 +61,15 @@ pub async fn admit(person: &Person, through: Through<'_>) -> laravel::Result<Opt
             else {
                 return Ok(None);
             };
-            if let Some(result) = used {
-                passkeys::record_use(passkey, result).await?;
-            }
+            detail = Some(match used {
+                Some(result) => passkeys::record_use(passkey, result).await?,
+                None => json!({ "passkey": id }),
+            });
         }
 
         let actor = person.member_id;
-        match passkey {
-            Some(passkey) => {
-                let detail = json!({ "passkey": passkey });
+        match detail {
+            Some(detail) => {
                 SecurityEvent::by_person_about(actor, SecurityEventKind::SignedIn, actor, Client::Web, detail).await?;
             }
             None => SecurityEvent::by_person(actor, SecurityEventKind::SignedIn, actor, Client::Web).await?,

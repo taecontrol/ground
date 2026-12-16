@@ -248,7 +248,8 @@ pub async fn owner(person: &Person) -> laravel::Result<KeyOwner> {
     })
 }
 
-pub async fn record_use(mut passkey: Passkey, result: &AuthenticationResult) -> laravel::Result<()> {
+pub async fn record_use(mut passkey: Passkey, result: &AuthenticationResult) -> laravel::Result<serde_json::Value> {
+    let earlier = passkey.last_used_at;
     let mut credential = passkey.credential.0.clone();
     credential.update_credential(result);
     update!(passkey {
@@ -257,5 +258,5 @@ pub async fn record_use(mut passkey: Passkey, result: &AuthenticationResult) -> 
     })
     .await?;
 
-    Ok(())
+    Ok(json!({ "passkey": passkey.id, "used_before": earlier }))
 }

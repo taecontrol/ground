@@ -4,7 +4,6 @@ use laravel::session::Session;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
 use webauthn_rs::prelude::AuthenticationResult;
 
 use crate::access::{Operation, Permit, Refusal, Rule};
@@ -52,14 +51,14 @@ impl Operation for Confirm {
             return Err(Refusal::Unconfirmed.into());
         };
         let confirming = passkey.id;
-        passkeys::record_use(passkey, &self.result).await?;
+        let used = passkeys::record_use(passkey, &self.result).await?;
         let stamp = permit.stamp();
         SecurityEvent::by_person_about(
             actor,
             SecurityEventKind::IdentityConfirmed,
             stamp.author(),
             stamp.client(),
-            json!({ "passkey": confirming }),
+            used,
         )
         .await?;
 

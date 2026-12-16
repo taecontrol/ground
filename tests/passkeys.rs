@@ -9,6 +9,7 @@ use app::services::Addition;
 use laravel::db::{self, col};
 use laravel::model::update;
 use laravel::testing::prelude::*;
+use laravel::time::Timestamp;
 
 const HEADER: &str = "x-ground-pairing";
 
@@ -173,22 +174,30 @@ async fn the_history_keeps_each_use_of_a_passkey_after_it_is_removed(app: Applic
     let session = support::sign_in(&app, &ana).await;
     let used = support::used(&laptop);
 
+    let last_use = async || -> laravel::Result<Option<Timestamp>> {
+        let stored = Passkey::query().filter(Passkey::id.eq(laptop.id)).first().await?;
+        Ok(stored.and_then(|passkey| passkey.last_used_at))
+    };
+
     assert!(sessions::admit(&ana, Through::Passkey(&used)).await?.is_some());
     let signed_in = support::events(&ana, SecurityEventKind::SignedIn).await?;
-    assert_eq!(signed_in[0].detail, Some(json!({ "passkey": laptop.id })));
+    assert_eq!(
+        signed_in[0].detail,
+        Some(json!({ "passkey": laptop.id, "used_before": null }))
+    );
+    let first_use = last_use().await?.expect("the sign-in used the passkey");
 
     access::execute(support::evidence(&ana, None).await?, Confirm { result: used.result }).await?;
     let confirmed = support::events(&ana, SecurityEventKind::IdentityConfirmed).await?;
     assert_eq!(confirmed.len(), 1);
     assert_eq!(confirmed[0].actor_id, Some(ana.member_id));
-    assert_eq!(confirmed[0].detail, Some(json!({ "passkey": laptop.id })));
+    assert_eq!(
+        confirmed[0].detail,
+        Some(json!({ "passkey": laptop.id, "used_before": first_use }))
+    );
 
-    let last_used = Passkey::query()
-        .filter(Passkey::id.eq(laptop.id))
-        .first()
-        .await?
-        .and_then(|passkey| passkey.last_used_at)
-        .expect("the confirmation used the passkey");
+    let last_used = last_use().await?.expect("the confirmation used the passkey");
+    assert_ne!(last_used, first_use);
     app.delete(format!("/account/passkeys/{}", laptop.id))
         .with_cookies_from(&session)
         .await

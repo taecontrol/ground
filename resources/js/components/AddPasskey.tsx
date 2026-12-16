@@ -17,19 +17,19 @@ type Stage = 'confirm' | 'where' | 'here' | 'there' | 'create' | 'link';
 const UNCONFIRMED = 403;
 
 interface Props {
+    link: NewPairingLink | null;
     replacing: boolean;
-    onLink: (id: number) => Promise<void>;
+    onLink: (link: NewPairingLink) => void;
     onAdded: (name: string) => Promise<void>;
     onUnclear: () => void;
     onClose: () => void;
 }
 
-export function AddPasskey({ replacing, onLink, onAdded, onUnclear, onClose }: Props) {
+export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClose }: Props) {
     const { copy } = useLocale();
     const [stage, setStage] = useState<Stage>('confirm');
     const [name, setName] = useState('');
     const [declined, setDeclined] = useState(false);
-    const [link, setLink] = useState<NewPairingLink | null>(null);
     const named = name.trim();
     const steps: Record<Stage, [number, string, IconName]> = {
         confirm: [1, copy.confirmYou, 'shield'],
@@ -79,9 +79,8 @@ export function AddPasskey({ replacing, onLink, onAdded, onUnclear, onClose }: P
             onUnclear();
             return;
         }
-        setLink(reply.body);
         go('link');
-        await onLink(reply.body.id);
+        onLink(reply.body);
     }
 
     async function create() {
