@@ -14,6 +14,7 @@ pub enum CeremonyPurpose {
     Confirmed,
     Add,
     Pair,
+    Recovery,
 }
 
 #[model]

@@ -85,20 +85,9 @@ impl Operation for CancelPairingLink {
 }
 
 pub async fn cancel(person: i64, stamp: Stamp) -> laravel::Result<()> {
-    let Some(link) = PairingLink::query()
-        .filter(PairingLink::person_id.eq(person))
-        .lock_for_update()
-        .first()
-        .await?
-    else {
+    let Some(detail) = delete_pending(person, stamp.at()).await? else {
         return Ok(());
     };
-    let detail = json!({ "pairing_link": link.id, "name": link.name });
-    let pending = link.expires_at > stamp.at();
-    link.delete().await?;
-    if !pending {
-        return Ok(());
-    }
 
     SecurityEvent::by_person_about(
         person,
@@ -108,6 +97,30 @@ pub async fn cancel(person: i64, stamp: Stamp) -> laravel::Result<()> {
         detail,
     )
     .await
+}
+
+pub async fn cancel_by_console(person: i64, at: Timestamp) -> laravel::Result<()> {
+    let Some(detail) = delete_pending(person, at).await? else {
+        return Ok(());
+    };
+
+    SecurityEvent::by_console_about(person, SecurityEventKind::PairingLinkCancelled, detail).await
+}
+
+async fn delete_pending(person: i64, at: Timestamp) -> laravel::Result<Option<serde_json::Value>> {
+    let Some(link) = PairingLink::query()
+        .filter(PairingLink::person_id.eq(person))
+        .lock_for_update()
+        .first()
+        .await?
+    else {
+        return Ok(None);
+    };
+    let detail = json!({ "pairing_link": link.id, "name": link.name });
+    let pending = link.expires_at > at;
+    link.delete().await?;
+
+    Ok(pending.then_some(detail))
 }
 
 pub struct Opened {

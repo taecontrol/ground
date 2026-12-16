@@ -1,5 +1,6 @@
 import { Head, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import { SecurityHistory } from '@/components/account/SecurityHistory';
 import { Standstill } from '@/components/outside/Standstill';
 import { Passkeys } from '@/components/passkeys/Passkeys';
 import { Button } from '@/components/ui/Button';
@@ -12,15 +13,18 @@ import { Inside } from '@/layouts/Inside';
 import { Outside } from '@/layouts/Outside';
 import { reread, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import type { Keyring, SharedProps, Standing } from '@/types';
+import type { Keyring, ListedSecurityEvent, SharedProps, Standing } from '@/types';
+
+const SECURITY = ['passkeys', 'link', 'history'];
 
 interface Props extends SharedProps, Keyring {
     standing: Standing;
+    history: ListedSecurityEvent[];
 }
 
 export default function Account() {
     const { copy } = useLocale();
-    const { community, person, standing, passkeys, link } = usePage<Props>().props;
+    const { community, person, standing, passkeys, link, history } = usePage<Props>().props;
     const [confirming, setConfirming] = useState(false);
     const [problem, setProblem] = useState<'failure' | 'unconfirmed' | null>(null);
     const [left, setLeft] = useState<string | null>(null);
@@ -58,7 +62,8 @@ export default function Account() {
                         { icon: 'mail', term: copy.email, detail: person && <Email address={person.email} /> },
                     ]}
                 />
-                <Passkeys passkeys={passkeys} link={link} />
+                <Passkeys passkeys={passkeys} link={link} reload={SECURITY} />
+                <SecurityHistory events={history} />
                 {!standing.alone && (
                     <Section
                         id="way-out-title"

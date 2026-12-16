@@ -71,6 +71,15 @@ pub struct Pairing {
     pub link_id: i64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecoveryAccount {
+    pub grant_id: i64,
+    pub person_id: i64,
+    pub user_handle: Uuid,
+    pub email: String,
+    pub name: String,
+}
+
 pub struct UsedPasskey {
     pub id: i64,
     pub result: AuthenticationResult,
@@ -161,6 +170,32 @@ impl Passkeys {
         response: &RegisterPublicKeyCredential,
     ) -> laravel::Result<Option<(Credential, Pairing)>> {
         self.finish_registration(session, CeremonyPurpose::Pair, response).await
+    }
+
+    pub async fn begin_recovery(
+        &self,
+        session: &Session,
+        account: &RecoveryAccount,
+    ) -> laravel::Result<CreationChallengeResponse> {
+        self.begin_registration(
+            session,
+            CeremonyPurpose::Recovery,
+            account.user_handle,
+            &account.email,
+            &account.name,
+            None,
+            account,
+        )
+        .await
+    }
+
+    pub async fn finish_recovery(
+        &self,
+        session: &Session,
+        response: &RegisterPublicKeyCredential,
+    ) -> laravel::Result<Option<(Credential, RecoveryAccount)>> {
+        self.finish_registration(session, CeremonyPurpose::Recovery, response)
+            .await
     }
 
     async fn begin_another(
@@ -378,5 +413,6 @@ pub fn session_key(purpose: CeremonyPurpose) -> &'static str {
         CeremonyPurpose::Confirmed => "webauthn.confirmed",
         CeremonyPurpose::Add => "webauthn.add",
         CeremonyPurpose::Pair => "webauthn.pair",
+        CeremonyPurpose::Recovery => "webauthn.recovery",
     }
 }

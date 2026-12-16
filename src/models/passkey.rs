@@ -1,6 +1,7 @@
 use laravel::db::Json;
 use laravel::model::{BelongsTo, model};
 use laravel::time::Timestamp;
+use serde_json::{Value, json};
 
 use crate::models::Person;
 
@@ -18,4 +19,15 @@ pub struct Passkey {
 
     #[belongs_to(owner_key = "member_id")]
     pub person: BelongsTo<Person>,
+}
+
+impl Passkey {
+    pub fn removal_detail(&self) -> Value {
+        json!({
+            "passkey": self.id,
+            "name": self.name,
+            "created_at": self.created_at,
+            "last_used_at": self.last_used_at,
+        })
+    }
 }

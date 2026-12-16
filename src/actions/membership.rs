@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::access::{Operation, Permit, Refusal, Rule, Stamp};
-use crate::actions::pairing;
+use crate::actions::{pairing, recovery};
 use crate::models::{Invite, Person, SecurityEvent, SecurityEventKind};
 
 #[derive(Serialize)]
@@ -298,6 +298,7 @@ async fn end(mut person: Person, stamp: Stamp) -> laravel::Result<()> {
     })
     .await?;
     pairing::cancel(person.member_id, stamp).await?;
+    recovery::cancel_for(person.member_id).await?;
 
     Ok(())
 }

@@ -4,8 +4,8 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account, admins, communities, confirmation_options, confirmations, home, invites, join_passkey_options, joins,
-    pairing_links, pairing_passkey_options, pairings, passkey_options, passkeys, people, sessions,
-    setup_passkey_options, setup_requests, sign_in_options,
+    pairing_links, pairing_passkey_options, pairings, passkey_options, passkeys, people, recoveries,
+    recovery_passkey_options, recovery_requests, sessions, setup_passkey_options, setup_requests, sign_in_options,
 };
 use crate::http::middleware::close_finished_setup;
 
@@ -61,6 +61,15 @@ pub fn routes(route: &mut Router) {
         route
             .post("/sign-in/options", sign_in_options::store)
             .middleware(Throttle::per_minute(30).bucket("sign-in-options"));
+
+        route.get("/recover", recoveries::create);
+        route.post("/recover", recoveries::store);
+        route.post("/recover/requests", recovery_requests::store);
+        route.delete("/recover/requests/{reference}", recovery_requests::destroy);
+        route.get("/recover/request", recovery_requests::show);
+        route
+            .post("/recover/passkey-options", recovery_passkey_options::store)
+            .middleware(Throttle::per_minute(30).bucket("recovery-passkey-options"));
     });
 
     route.get("/pair", pairings::create);

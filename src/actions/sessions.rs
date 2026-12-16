@@ -2,7 +2,9 @@ use std::time::Duration;
 
 use laravel::auth::Auth;
 use laravel::db::{self, col};
+use laravel::model::update;
 use laravel::session::Session;
+use laravel::time::Timestamp;
 use serde_json::json;
 
 use crate::actions::passkeys;
@@ -30,9 +32,21 @@ pub async fn start(
     };
 
     auth.login(person).await?;
-    session.put(STARTED_AT, started_at);
-
+    mark_started(session, started_at);
     Ok(true)
+}
+
+pub fn mark_started(session: &Session, started_at: i64) {
+    session.put(STARTED_AT, started_at);
+}
+
+pub async fn end_others(person: &mut Person, keep: &str, at: Timestamp) -> laravel::Result<()> {
+    update!(person {
+        sessions_ended_at: at,
+        kept_session: keep,
+    })
+    .await?;
+    Ok(())
 }
 
 pub async fn admit(person: &Person, through: Through<'_>) -> laravel::Result<Option<i64>> {

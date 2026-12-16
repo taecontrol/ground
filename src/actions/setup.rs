@@ -2,7 +2,6 @@ use laravel::db::{self, Json};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
-use rand::Rng;
 use serde::Serialize;
 use webauthn_rs::prelude::Passkey as Credential;
 
@@ -14,8 +13,6 @@ use crate::support::secrets;
 
 pub const COOKIE: &str = "ground_setup";
 pub const GRANT_MINUTES: i64 = 60;
-
-const REFERENCE_ALPHABET: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
@@ -38,13 +35,13 @@ pub enum Approval {
 pub async fn request() -> laravel::Result<NewRequest> {
     loop {
         let secret = secrets::random();
-        let reference = random_reference();
+        let reference = EnrolmentGrant::new_reference();
 
         let created = create!(EnrolmentGrant {
             kind: GrantKind::Setup,
             secret_digest: secrets::digest(&secret),
             reference: &reference,
-            webauthn_user_handle: Uuid::new_v4(),
+            webauthn_user_handle: Some(Uuid::new_v4()),
             expires_at: laravel::now() + GRANT_MINUTES.minutes(),
         })
         .await;
@@ -80,7 +77,7 @@ pub async fn approve(reference: &str) -> laravel::Result<Approval> {
 
     let approved = update!(EnrolmentGrant::query().filter(
         EnrolmentGrant::kind.eq(GrantKind::Setup)
-            & EnrolmentGrant::reference.eq(normalize_reference(reference))
+            & EnrolmentGrant::reference.eq(EnrolmentGrant::normalize_reference(reference))
             & EnrolmentGrant::approved_at.is_null()
             & EnrolmentGrant::used_at.is_null()
             & EnrolmentGrant::expires_at.gt(laravel::now())
@@ -182,47 +179,4 @@ async fn live_grant(secret: Option<&str>) -> laravel::Result<Option<EnrolmentGra
         )
         .first()
         .await
-}
-
-fn random_reference() -> String {
-    let mut rng = rand::rng();
-    let mut pick = || REFERENCE_ALPHABET[rng.random_range(0..REFERENCE_ALPHABET.len())] as char;
-    let first: String = (0..3).map(|_| pick()).collect();
-    let second: String = (0..3).map(|_| pick()).collect();
-
-    format!("{first}-{second}")
-}
-
-fn normalize_reference(reference: &str) -> String {
-    let characters: String = reference
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .map(|character| character.to_ascii_uppercase())
-        .collect();
-
-    match characters.len() {
-        6 => format!("{}-{}", &characters[..3], &characters[3..]),
-        _ => characters,
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn references_read_the_same_however_the_operator_types_them() {
-        assert_eq!(normalize_reference("k7q-4mx"), "K7Q-4MX");
-        assert_eq!(normalize_reference(" K7Q4MX "), "K7Q-4MX");
-        assert_eq!(normalize_reference("K7Q-4MX-1"), "K7Q4MX1");
-    }
-
-    #[test]
-    fn references_avoid_characters_that_read_alike() {
-        for _ in 0..200 {
-            let reference = random_reference();
-            assert_eq!(reference.len(), 7);
-            assert!(!reference.contains(['0', 'O', '1', 'I', 'L']));
-        }
-    }
 }
