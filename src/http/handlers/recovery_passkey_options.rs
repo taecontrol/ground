@@ -12,6 +12,7 @@ pub async fn store(
 ) -> laravel::Result<Json<CreationChallengeResponse>> {
     let (grant, person) = recovery::approved_grant(request.cookie(COOKIE).as_deref())
         .await?
+        .filter(|(grant, _)| grant.reference.as_deref() == request.header("x-ground-reference"))
         .or_abort(404)?;
 
     let account = RecoveryAccount {

@@ -32,3 +32,13 @@ pub async fn show(request: Request) -> laravel::Result<Json<Status>> {
 
     Ok(Json(status))
 }
+
+pub async fn destroy(Params(reference): Params<String>, request: Request) -> laravel::Result<Response> {
+    let secret = request.cookie(COOKIE).or_abort(404)?;
+    if !recovery::cancel(&secret, &reference).await? {
+        let current = recovery::status(Some(&secret)).await?.or_abort(404)?;
+        return Ok(Json(current).into_response());
+    }
+
+    Ok(Response::new(StatusCode::NO_CONTENT).without_cookie(COOKIE))
+}

@@ -7,7 +7,7 @@ use serde_json::json;
 use webauthn_rs::prelude::{AuthenticationResult, Passkey as Credential};
 
 use crate::access::{Confirmation, Operation, Permit, Refusal, Rule, Stamp};
-use crate::actions::pairing;
+use crate::actions::{pairing, sessions};
 use crate::models::{PairingLink, Passkey, Person, SecurityEvent, SecurityEventKind};
 use crate::services::{Addition, KeyOwner};
 
@@ -147,11 +147,7 @@ impl Operation for RemovePasskey {
             "last_used_at": removed.last_used_at,
         });
         removed.delete().await?;
-        update!(actor {
-            sessions_ended_at: stamp.at(),
-            kept_session: permit.session(),
-        })
-        .await?;
+        sessions::end_others(&mut actor, permit.session(), stamp.at()).await?;
         pairing::cancel(actor.member_id, stamp).await?;
         SecurityEvent::by_person_about(
             actor.member_id,

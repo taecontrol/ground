@@ -1,10 +1,10 @@
 mod support;
 
-use app::actions::passkeys::PasskeyRefused;
 use app::actions::recovery::{self, Approval, Completion};
 use app::models::{EnrolmentGrant, GrantKind, Passkey, SecurityActor, SecurityEvent, SecurityEventKind};
 use app::services::RecoveryAccount;
 use laravel::model::update;
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 
 const PAIRING_HEADER: &str = "x-ground-pairing";
@@ -69,12 +69,8 @@ async fn a_signed_in_person_is_sent_home_from_recovery(app: Application) -> lara
 async fn a_recovery_request_waits_with_a_reference_and_reuses_it(app: Application) -> laravel::Result<()> {
     support::community().await?;
 
-    app.get("/recover")
-        .await
-        .assert_ok()
-        .assert_inertia()
-        .component("Recover")
-        .equals("status", json!(null));
+    app.get("/recover").await.assert_redirect_to("/sign-in");
+    app.assert_database_count("enrolment_grants", 0).await;
 
     let first = app.post("/recover/requests").json(json!({})).await;
     first
@@ -128,7 +124,11 @@ async fn the_reference_alone_grants_nothing_until_the_operator_approves(app: App
 
     app.post("/recover/passkey-options").await.assert_not_found();
 
-    let options = app.post("/recover/passkey-options").with_cookies_from(&request).await;
+    let options = app
+        .post("/recover/passkey-options")
+        .header("x-ground-reference", &reference)
+        .with_cookies_from(&request)
+        .await;
     options
         .assert_ok()
         .assert_json_path("publicKey.rp.name", "Ground")
@@ -161,7 +161,7 @@ async fn the_reference_alone_grants_nothing_until_the_operator_approves(app: App
         .await
         .assert_ok()
         .assert_inertia()
-        .component("Recover")
+        .component("SignIn")
         .equals("status.state", "approved")
         .equals("status.email", "ana@acme.example");
 
@@ -250,19 +250,19 @@ async fn completing_recovery_replaces_passkeys_ends_sessions_cancels_links_and_o
     let new_credential = support::credential();
 
     let completed = recovery::complete(
-        Some(&first_req.secret),
+        &first_req.secret,
+        "recovering-browser",
         &recovery_account(first_grant.id, &ana),
         &new_credential,
     )
     .await?;
 
-    let Completion::Recovered { person, passkey } = completed else {
-        panic!("expected recovery to succeed");
-    };
-    assert_eq!(person.member_id, ana.member_id);
+    assert!(matches!(completed, Completion::Recovered { .. }));
+    assert_eq!(support::events(&ana, SecurityEventKind::SignedIn).await?.len(), 1);
 
     let replay = recovery::complete(
-        Some(&first_req.secret),
+        &first_req.secret,
+        "recovering-browser",
         &recovery_account(first_grant.id, &ana),
         &new_credential,
     )
@@ -270,7 +270,8 @@ async fn completing_recovery_replaces_passkeys_ends_sessions_cancels_links_and_o
     assert!(matches!(replay, Completion::Gone));
 
     let second = recovery::complete(
-        Some(&second_req.secret),
+        &second_req.secret,
+        "recovering-browser",
         &recovery_account(second_grant.id, &ana),
         &new_credential,
     )
@@ -282,7 +283,6 @@ async fn completing_recovery_replaces_passkeys_ends_sessions_cancels_links_and_o
         .get()
         .await?;
     assert_eq!(ana_passkeys.len(), 1);
-    assert_eq!(ana_passkeys[0].id, passkey);
     assert_eq!(ana_passkeys[0].credential_id, new_credential.cred_id().to_vec());
     assert_eq!(ana_passkeys[0].name, None);
 
@@ -347,7 +347,8 @@ async fn a_wrong_secret_or_removed_person_cannot_finish_recovery(app: Applicatio
     let grant = grant_by_reference(&req.reference).await?;
 
     let wrong = recovery::complete(
-        Some("guessed-secret"),
+        "guessed-secret",
+        "recovering-browser",
         &recovery_account(grant.id, &marta),
         &support::credential(),
     )
@@ -368,7 +369,8 @@ async fn a_wrong_secret_or_removed_person_cannot_finish_recovery(app: Applicatio
 
     assert!(recovery::status(Some(&req.secret)).await?.is_none());
     let removed = recovery::complete(
-        Some(&req.secret),
+        &req.secret,
+        "recovering-browser",
         &recovery_account(grant.id, &marta),
         &support::credential(),
     )
@@ -385,7 +387,11 @@ async fn a_duplicate_passkey_from_another_person_rolls_back_recovery(app: Applic
     support::passkey(&ana, Some("Ana laptop"), "ana-laptop").await?;
     let mut marta_key = support::passkey(&marta, Some("Marta laptop"), "marta-laptop").await?;
     update!(marta_key {
-        credential_id: support::credential().cred_id().to_vec(),
+        credential_id: base64::Engine::decode(
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+            registration()["rawId"].as_str().unwrap()
+        )
+        .unwrap(),
     })
     .await?;
 
@@ -393,14 +399,17 @@ async fn a_duplicate_passkey_from_another_person_rolls_back_recovery(app: Applic
     recovery::approve("ana@acme.example", &req.reference).await?;
     let grant = grant_by_reference(&req.reference).await?;
 
-    let refused = recovery::complete(
-        Some(&req.secret),
-        &recovery_account(grant.id, &ana),
-        &support::credential(),
-    )
-    .await;
-    assert!(refused.is_err_and(|error| error.downcast_ref::<PasskeyRefused>().is_some()));
-
+    let refused = finish(&app, &req).await;
+    refused.assert_status(422);
+    app.get("/account")
+        .with_cookies_from(&refused)
+        .await
+        .assert_redirect_to("/sign-in");
+    let unchanged = app::models::Person::active(ana.member_id).await?.unwrap();
+    assert_eq!(unchanged.sessions_ended_at, ana.sessions_ended_at);
+    assert_eq!(unchanged.kept_session, ana.kept_session);
+    app.assert_database_has("passkeys", json!({"person_id": ana.member_id, "name": "Ana laptop"}))
+        .await;
     assert_eq!(
         Passkey::query()
             .filter(Passkey::person_id.eq(ana.member_id))
@@ -540,45 +549,91 @@ async fn a_recovered_session_stays_alive_in_the_same_second_that_old_sessions_en
     let old_session = support::sign_in(&app, &ana).await;
     let req = recovery::request().await?;
     recovery::approve("ana@acme.example", &req.reference).await?;
-    let grant = grant_by_reference(&req.reference).await?;
-
-    let Completion::Recovered { person, passkey } = recovery::complete(
-        Some(&req.secret),
-        &recovery_account(grant.id, &ana),
-        &support::credential(),
-    )
-    .await?
-    else {
-        panic!("expected recovery to succeed");
-    };
-
-    let reloaded = app::models::Person::active(person.member_id).await?.unwrap();
-    let ended = reloaded.sessions_ended_at.expect("sessions_ended_at is set");
-    assert_eq!(reloaded.kept_session, None);
-
-    let limit = std::time::Duration::from_secs(90 * 24 * 60 * 60);
-    assert!(app::actions::sessions::is_over(
-        &reloaded,
-        "old-session-id",
-        Some(ended.as_second()),
-        limit
-    ));
-
-    let mut kept = reloaded.clone();
-    kept.kept_session = Some("new-session-id".into());
-    assert!(!app::actions::sessions::is_over(
-        &kept,
-        "new-session-id",
-        Some(ended.as_second()),
-        limit
-    ));
-
-    let admitted = app::actions::sessions::admit(&person, app::actions::sessions::Through::Recovered(passkey)).await?;
-    assert_eq!(admitted, Some(ended.as_second()));
+    let response = finish(&app, &req).await;
+    response.assert_no_content().assert_cookie_expired(recovery::COOKIE);
+    app.get("/account")
+        .with_cookies_from(&response)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .equals("person.email", ana.email)
+        .equals("history.0.kind", "signed_in")
+        .equals("history.1.kind", "account_recovered");
     app.get("/account")
         .with_cookies_from(&old_session)
         .await
         .assert_redirect_to("/sign-in");
 
+    Ok(())
+}
+
+fn registration() -> serde_json::Value {
+    serde_json::from_str(include_str!("fixtures/registration.json")).unwrap()
+}
+
+async fn finish(app: &Application, request: &recovery::NewRequest) -> TestResponse {
+    let options = app
+        .post("/recover/passkey-options")
+        .header("x-ground-reference", &request.reference)
+        .cookie(recovery::COOKIE, &request.secret)
+        .await;
+    options.assert_ok();
+    let client = json!({
+        "type": "webauthn.create",
+        "challenge": options.json()["publicKey"]["challenge"],
+        "origin": laravel::config().app.url.trim_end_matches('/'),
+        "crossOrigin": false,
+    });
+    let mut response = registration();
+    response["response"]["clientDataJSON"] = json!(base64_url(client.to_string().as_bytes()));
+    app.post("/recover")
+        .cookie(recovery::COOKIE, &request.secret)
+        .with_cookies_from(&options)
+        .json(response)
+        .await
+}
+
+#[laravel::test]
+async fn cancelling_only_ends_the_request_shown_in_this_browser(app: Application) -> laravel::Result<()> {
+    let ana = support::community().await?;
+    let session = support::sign_in(&app, &ana).await;
+    let waiting = recovery::request().await?;
+    let approved = recovery::request().await?;
+    recovery::approve(&ana.email, &approved.reference).await?;
+    let cancel = |reference: &str| {
+        app.delete(format!("/recover/requests/{reference}"))
+            .header("accept", "application/json")
+    };
+    app.post("/recover/passkey-options")
+        .header("x-ground-reference", &waiting.reference)
+        .cookie(recovery::COOKIE, &approved.secret)
+        .await
+        .assert_not_found();
+    cancel(&waiting.reference).await.assert_not_found();
+    cancel(&waiting.reference)
+        .cookie(recovery::COOKIE, &approved.secret)
+        .await
+        .assert_ok()
+        .assert_cookie_missing(recovery::COOKIE)
+        .assert_json_path("reference", &approved.reference)
+        .assert_json_path("state", "approved");
+    for request in [waiting, approved] {
+        cancel(&request.reference)
+            .cookie(recovery::COOKIE, &request.secret)
+            .await
+            .assert_no_content()
+            .assert_cookie_expired(recovery::COOKIE);
+        assert!(recovery::status(Some(&request.secret)).await?.is_none());
+        assert!(matches!(
+            recovery::approve(&ana.email, &request.reference).await?,
+            Approval::RequestNotFound
+        ));
+    }
+    app.get("/account").with_cookies_from(&session).await.assert_ok();
+    assert!(
+        support::events(&ana, SecurityEventKind::AccountRecovered)
+            .await?
+            .is_empty()
+    );
     Ok(())
 }

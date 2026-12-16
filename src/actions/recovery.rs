@@ -1,12 +1,12 @@
-use laravel::db::{self, Json, col};
+use laravel::db::{self, Json};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde::Serialize;
 use serde_json::json;
 use webauthn_rs::prelude::Passkey as Credential;
 
-use crate::actions::pairing;
 use crate::actions::passkeys::PasskeyRefused;
+use crate::actions::{pairing, sessions};
 use crate::models::{Community, EnrolmentGrant, GrantKind, Passkey, Person, SecurityEvent, SecurityEventKind};
 use crate::services::RecoveryAccount;
 use crate::support::secrets;
@@ -40,7 +40,7 @@ pub enum Approval {
 }
 
 pub enum Completion {
-    Recovered { person: Box<Person>, passkey: i64 },
+    Recovered { started_at: i64 },
     Gone,
 }
 
@@ -98,9 +98,6 @@ pub async fn approved_grant(secret: Option<&str>) -> laravel::Result<Option<(Enr
     let Some(grant) = live_grant(secret).await? else {
         return Ok(None);
     };
-    if grant.approved_at.is_none() {
-        return Ok(None);
-    }
     let Some(person_id) = grant.person_id else {
         return Ok(None);
     };
@@ -151,14 +148,11 @@ pub async fn approve(email: &str, reference: &str) -> laravel::Result<Approval> 
 }
 
 pub async fn complete(
-    secret: Option<&str>,
+    secret: &str,
+    session_id: &str,
     account: &RecoveryAccount,
     credential: &Credential,
 ) -> laravel::Result<Completion> {
-    let Some(secret) = secret else {
-        return Ok(Completion::Gone);
-    };
-
     db::transaction(async |_| {
         let Some(mut person) = Person::query()
             .with(Person::member)
@@ -230,16 +224,7 @@ pub async fn complete(
 
         update!(grant { used_at: now }).await?;
 
-        db::table("sessions")
-            .filter(col("user_id").eq(person.member_id))
-            .delete()
-            .await?;
-
-        update!(person {
-            sessions_ended_at: now,
-            kept_session: None::<String>,
-        })
-        .await?;
+        sessions::end_others(&mut person, session_id, now).await?;
 
         SecurityEvent::by_console_about(
             person.member_id,
@@ -248,12 +233,27 @@ pub async fn complete(
         )
         .await?;
 
-        Ok(Completion::Recovered {
-            person: Box::new(person),
-            passkey: passkey.id,
-        })
+        let started_at = sessions::admit(&person, sessions::Through::NewPasskey(passkey.id))
+            .await?
+            .or_abort(404)?;
+
+        Ok(Completion::Recovered { started_at })
     })
     .await
+}
+
+pub async fn cancel(secret: &str, reference: &str) -> laravel::Result<bool> {
+    let removed = EnrolmentGrant::query()
+        .filter(
+            EnrolmentGrant::kind.eq(GrantKind::Recovery)
+                & EnrolmentGrant::secret_digest.eq(secrets::digest(secret))
+                & EnrolmentGrant::reference.eq(reference)
+                & EnrolmentGrant::used_at.is_null(),
+        )
+        .delete()
+        .await?;
+
+    Ok(removed == 1)
 }
 
 pub async fn cancel_for(person_id: i64) -> laravel::Result<()> {

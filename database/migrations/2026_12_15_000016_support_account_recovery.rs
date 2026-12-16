@@ -69,15 +69,5 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
                 )
                 .change();
         })
-        .await?;
-
-    tx.schema()
-        .alter("people", |table| {
-            table.drop_check("people_ending_sessions_keeps_one");
-            table.check(
-                "people_kept_session_needs_a_cut",
-                db::raw!("kept_session IS NULL OR sessions_ended_at IS NOT NULL"),
-            );
-        })
         .await
 }

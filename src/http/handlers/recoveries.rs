@@ -7,8 +7,8 @@ use webauthn_rs::prelude::RegisterPublicKeyCredential;
 
 use crate::actions::passkeys::PasskeyRefused;
 use crate::actions::recovery::{self, COOKIE, Completion};
-use crate::actions::sessions::{self, SIGNED_IN_COOKIE, Through};
-use crate::http::handlers::communities;
+use crate::actions::sessions::{self, SIGNED_IN_COOKIE};
+use crate::http::handlers::{communities, sessions as sign_in};
 use crate::models::{Community, Person};
 use crate::services::Passkeys;
 
@@ -16,9 +16,13 @@ pub async fn create(request: Request) -> laravel::Result<Response> {
     if !Community::exists().await? {
         return Ok(redirect!(communities::create).into_response());
     }
-    let status = recovery::status(request.cookie(COOKIE).as_deref()).await?;
+    let Some(status) = recovery::status(request.cookie(COOKIE).as_deref()).await? else {
+        return Ok(redirect!(sign_in::create).into_response());
+    };
 
-    Ok(inertia::render("Recover", props! { status => status }).into_response())
+    Ok(inertia::render("SignIn", props! { status => status, ended => false })
+        .clear_history()
+        .into_response())
 }
 
 pub async fn store(
@@ -43,12 +47,15 @@ pub async fn store(
         return Err(PasskeyRefused.into());
     }
 
-    let Completion::Recovered { person, passkey } = recovery::complete(Some(&secret), &account, &credential).await?
-    else {
-        laravel::abort!(404);
-    };
-    if !sessions::start(&auth, &session, &person, Through::Recovered(passkey)).await? {
-        laravel::abort!(404);
+    auth.login(&person).await?;
+    let result = recovery::complete(&secret, &session.id(), &account, &credential).await;
+    match result {
+        Ok(Completion::Recovered { started_at }) => sessions::mark_started(&session, started_at),
+        refused => {
+            auth.logout_current_device().await?;
+            refused?;
+            laravel::abort!(404);
+        }
     }
 
     Ok(Response::new(StatusCode::NO_CONTENT)

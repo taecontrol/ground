@@ -65,6 +65,7 @@ pub fn routes(route: &mut Router) {
         route.get("/recover", recoveries::create);
         route.post("/recover", recoveries::store);
         route.post("/recover/requests", recovery_requests::store);
+        route.delete("/recover/requests/{reference}", recovery_requests::destroy);
         route.get("/recover/request", recovery_requests::show);
         route
             .post("/recover/passkey-options", recovery_passkey_options::store)
