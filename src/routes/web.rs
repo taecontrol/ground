@@ -56,21 +56,21 @@ pub fn routes(route: &mut Router) {
                 route.post("/invite", joins::store);
             });
 
-        route.get("/pair", pairings::create);
-        route
-            .middleware(Throttle::per_minute(30).bucket("pair"))
-            .group(|route| {
-                route.get("/pair/status", pairings::show);
-                route.post("/pair/passkey-options", pairing_passkey_options::store);
-                route.post("/pair", pairings::store);
-            });
-
         route.get("/sign-in", sessions::create);
         route.post("/sign-in", sessions::store);
         route
             .post("/sign-in/options", sign_in_options::store)
             .middleware(Throttle::per_minute(30).bucket("sign-in-options"));
     });
+
+    route.get("/pair", pairings::create);
+    route
+        .middleware(Throttle::per_minute(30).bucket("pair"))
+        .group(|route| {
+            route.get("/pair/status", pairings::show);
+            route.post("/pair/passkey-options", pairing_passkey_options::store);
+            route.post("/pair", pairings::store);
+        });
 
     route.fallback(async || laravel::abort(404));
 }

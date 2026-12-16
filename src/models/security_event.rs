@@ -11,6 +11,7 @@ pub enum SecurityEventKind {
     AccountCreated,
     SignedIn,
     SignedOut,
+    IdentityConfirmed,
     AdminGranted,
     AdminRevoked,
     PasskeyAdded,

@@ -79,9 +79,16 @@ async fn a_pairing_link_lasts_fifteen_minutes_and_spends_the_confirmation(app: A
 
 #[laravel::test]
 async fn the_new_device_sees_whose_passkey_it_creates(app: Application) -> laravel::Result<()> {
-    let Linked { ana, token, .. } = linked(&app).await?;
+    let Linked {
+        ana, session, token, ..
+    } = linked(&app).await?;
 
     app.get("/pair").await.assert_inertia().component("Pair");
+    app.get("/pair")
+        .with_cookies_from(&session)
+        .await
+        .assert_inertia()
+        .component("Pair");
     app.get("/pair/status")
         .header(HEADER, &token)
         .await

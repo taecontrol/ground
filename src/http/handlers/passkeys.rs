@@ -11,7 +11,7 @@ use crate::services::Passkeys;
 #[laravel::input]
 #[validate(authenticated)]
 pub struct Named {
-    #[validate(required, max_length(60))]
+    #[validate(required, max_length(60), not_regex(r"\p{Cc}"))]
     pub name: String,
 }
 

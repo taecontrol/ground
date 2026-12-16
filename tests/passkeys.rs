@@ -1,6 +1,7 @@
 mod support;
 
 use app::access::{self, Evidence, Refusal};
+use app::actions::confirmations::Confirm;
 use app::actions::passkeys::{AddPasskey, PasskeyRefused, RemovePasskey};
 use app::actions::sessions::{self, Through};
 use app::models::{Passkey, SecurityEventKind, WebauthnCeremony};
@@ -153,8 +154,79 @@ async fn removing_a_passkey_ends_every_other_session_and_keeps_this_one(app: App
     assert_eq!(removed.len(), 1);
     assert_eq!(
         removed[0].detail,
-        Some(json!({ "passkey": laptop.id, "name": "Laptop" }))
+        Some(json!({
+            "passkey": laptop.id,
+            "name": "Laptop",
+            "created_at": laptop.created_at,
+            "last_used_at": null,
+        }))
     );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_history_keeps_each_use_of_a_passkey_after_it_is_removed(app: Application) -> laravel::Result<()> {
+    let ana = support::community().await?;
+    support::passkey(&ana, None, "first").await?;
+    let laptop = support::passkey(&ana, Some("Laptop"), "laptop").await?;
+    let session = support::sign_in(&app, &ana).await;
+    let used = support::used(&laptop);
+
+    assert!(sessions::admit(&ana, Through::Passkey(&used)).await?.is_some());
+    let signed_in = support::events(&ana, SecurityEventKind::SignedIn).await?;
+    assert_eq!(signed_in[0].detail, Some(json!({ "passkey": laptop.id })));
+
+    access::execute(support::evidence(&ana, None).await?, Confirm { result: used.result }).await?;
+    let confirmed = support::events(&ana, SecurityEventKind::IdentityConfirmed).await?;
+    assert_eq!(confirmed.len(), 1);
+    assert_eq!(confirmed[0].actor_id, Some(ana.member_id));
+    assert_eq!(confirmed[0].detail, Some(json!({ "passkey": laptop.id })));
+
+    let last_used = Passkey::query()
+        .filter(Passkey::id.eq(laptop.id))
+        .first()
+        .await?
+        .and_then(|passkey| passkey.last_used_at)
+        .expect("the confirmation used the passkey");
+    app.delete(format!("/account/passkeys/{}", laptop.id))
+        .with_cookies_from(&session)
+        .await
+        .assert_no_content();
+    let removed = support::events(&ana, SecurityEventKind::PasskeyRemoved).await?;
+    assert_eq!(
+        removed[0].detail.as_ref().map(|detail| &detail["last_used_at"]),
+        Some(&json!(last_used))
+    );
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_passkey_name_holds_no_control_characters(app: Application) -> laravel::Result<()> {
+    let ana = support::community().await?;
+    let laptop = support::passkey(&ana, Some("Laptop"), "laptop").await?;
+    let session = support::sign_in(&app, &ana).await;
+    let confirmed = support::confirmed(&ana, &laptop).await?;
+    let named = json!({ "name": "Work\u{0}laptop" });
+
+    app.put(format!("/account/passkeys/{}", laptop.id))
+        .json(named.clone())
+        .with_cookies_from(&session)
+        .await
+        .assert_status(422)
+        .assert_json_structure(json!({ "errors": ["name"] }));
+    for path in ["/account/passkeys/options", "/account/pairing-links"] {
+        app.post(path)
+            .json(named.clone())
+            .with_cookies_from(&session)
+            .with_session(confirmed.clone())
+            .await
+            .assert_status(422);
+    }
+    app.assert_database_has("passkeys", json!({ "id": laptop.id, "name": "Laptop" }))
+        .await;
+    app.assert_database_count("pairing_links", 0).await;
 
     Ok(())
 }

@@ -3,6 +3,7 @@ use std::time::Duration;
 use laravel::auth::Auth;
 use laravel::db::{self, col};
 use laravel::session::Session;
+use serde_json::json;
 
 use crate::actions::passkeys;
 use crate::models::{Client, Passkey, Person, SecurityEvent, SecurityEventKind};
@@ -64,13 +65,14 @@ pub async fn admit(person: &Person, through: Through<'_>) -> laravel::Result<Opt
             }
         }
 
-        SecurityEvent::by_person(
-            person.member_id,
-            SecurityEventKind::SignedIn,
-            person.member_id,
-            Client::Web,
-        )
-        .await?;
+        let actor = person.member_id;
+        match passkey {
+            Some(passkey) => {
+                let detail = json!({ "passkey": passkey });
+                SecurityEvent::by_person_about(actor, SecurityEventKind::SignedIn, actor, Client::Web, detail).await?;
+            }
+            None => SecurityEvent::by_person(actor, SecurityEventKind::SignedIn, actor, Client::Web).await?,
+        }
 
         Ok(Some(laravel::now().timestamp().as_second()))
     })

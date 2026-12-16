@@ -140,7 +140,12 @@ impl Operation for RemovePasskey {
             return Err(Refusal::OnlyPasskey.into());
         }
 
-        let detail = json!({ "passkey": removed.id, "name": removed.name });
+        let detail = json!({
+            "passkey": removed.id,
+            "name": removed.name,
+            "created_at": removed.created_at,
+            "last_used_at": removed.last_used_at,
+        });
         removed.delete().await?;
         update!(actor {
             sessions_ended_at: stamp.at(),

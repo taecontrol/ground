@@ -4,11 +4,12 @@ use laravel::session::Session;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use webauthn_rs::prelude::AuthenticationResult;
 
 use crate::access::{Operation, Permit, Refusal, Rule};
 use crate::actions::passkeys;
-use crate::models::{CeremonyPurpose, Passkey, Person, WebauthnCeremony};
+use crate::models::{CeremonyPurpose, Passkey, Person, SecurityEvent, SecurityEventKind, WebauthnCeremony};
 use crate::services::{self, KeyOwner};
 
 pub const VALID_MINUTES: i64 = 5;
@@ -52,8 +53,17 @@ impl Operation for Confirm {
         };
         let confirming = passkey.id;
         passkeys::record_use(passkey, &self.result).await?;
+        let stamp = permit.stamp();
+        SecurityEvent::by_person_about(
+            actor,
+            SecurityEventKind::IdentityConfirmed,
+            stamp.author(),
+            stamp.client(),
+            json!({ "passkey": confirming }),
+        )
+        .await?;
 
-        give(actor, confirming, permit.stamp().at()).await
+        give(actor, confirming, stamp.at()).await
     }
 }
 

@@ -21,6 +21,7 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
                         "account_created",
                         "signed_in",
                         "signed_out",
+                        "identity_confirmed",
                         "admin_granted",
                         "admin_revoked",
                         "passkey_added",
