@@ -1,14 +1,17 @@
 import { Head, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
-import { Stack } from '@/components/Drawings';
-import { Email } from '@/components/Email';
-import { Icon } from '@/components/Icon';
-import { Message } from '@/components/Message';
-import { PrimaryButton } from '@/components/PrimaryButton';
+import { Entrance, EntranceName, entranceAction } from '@/components/outside/Entrance';
+import { RaisedButton } from '@/components/outside/RaisedButton';
+import { Standstill } from '@/components/outside/Standstill';
+import { Domain } from '@/components/outside/Title';
+import { Email } from '@/components/ui/Email';
+import { Icon } from '@/components/ui/Icon';
+import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { Outside } from '@/layouts/Outside';
 import { hostOf } from '@/lib/address';
 import { send } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { enterHome } from '@/lib/motion';
 import { createPasskey } from '@/lib/passkeys';
 import type { PairingOwner, SharedProps } from '@/types';
@@ -92,16 +95,7 @@ export default function Pair() {
         return (
             <Outside scene="steps" ref={outside}>
                 <Head title={`${message ?? name} · Ground`} />
-                {message && (
-                    <section className="failure">
-                        <h1>{message}</h1>
-                        {link === 'unconfirmed' && (
-                            <a className="primary" href="/">
-                                {copy.goHome}
-                            </a>
-                        )}
-                    </section>
-                )}
+                {message && <Standstill title={message} leadsHome={link === 'unconfirmed'} />}
             </Outside>
         );
     }
@@ -109,32 +103,39 @@ export default function Pair() {
     return (
         <Outside scene="return" ref={outside}>
             <Head title={`${name} · Ground`} />
-            <section className="sign-in pairing">
-                <div className="drawing">
-                    <Stack />
-                </div>
-                <p className="invite-intro">{fill(copy.pairIntro, { name: link.passkey })}</p>
-                <h1 className="whose">{link.name}</h1>
-                <p className="whose-detail">
-                    <Email address={link.email} />
-                    <span>
+            <Entrance>
+                <p className="text-[clamp(19px,1.8vw,24px)] text-balance wrap-anywhere text-sky">
+                    {fill(copy.pairIntro, { name: link.passkey })}
+                </p>
+                <EntranceName person>{link.name}</EntranceName>
+                <p
+                    className={cn(
+                        'mt-3 flex flex-wrap justify-center gap-x-[18px] gap-y-1 text-[18px] text-sky',
+                        'max-md:flex-col max-md:items-center max-md:text-[16px]',
+                    )}
+                >
+                    <Email address={link.email} className={detail} />
+                    <span className={detail}>
                         <Icon name="community" />
                         {name}
                     </span>
                 </p>
-                <p className="domain">{hostOf(app_url)}</p>
-                <PrimaryButton
+                <Domain className="mt-1.5 mb-2.5 max-md:text-[16px]">{hostOf(app_url)}</Domain>
+                <RaisedButton
                     label={copy.createKey}
                     icon="key"
                     describedBy={cancelled ? 'pair-error' : undefined}
+                    className={entranceAction}
                     onPress={create}
                 />
                 {cancelled && (
-                    <Message problem id="pair-error">
+                    <Message problem id="pair-error" className={cn(entranceAction, 'mt-5')}>
                         {copy.cancelled}
                     </Message>
                 )}
-            </section>
+            </Entrance>
         </Outside>
     );
 }
+
+const detail = 'inline-flex max-w-full items-center gap-[7px] wrap-anywhere';

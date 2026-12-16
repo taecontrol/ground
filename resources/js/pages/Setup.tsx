@@ -1,17 +1,24 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Brand, Logo } from '@/components/Brand';
-import { Icon } from '@/components/Icon';
-import { Message } from '@/components/Message';
-import { PrimaryButton } from '@/components/PrimaryButton';
-import { BackLink, PasskeyStep, Position, useKeepFocusedFieldVisible } from '@/components/Steps';
-import { TextField } from '@/components/TextField';
+import { Logo } from '@/components/brand/Brand';
+import { PasskeyStep } from '@/components/outside/PasskeyStep';
+import { PersonQuestion, Question, questionLead } from '@/components/outside/Question';
+import { RaisedButton } from '@/components/outside/RaisedButton';
+import { Domain, Title } from '@/components/outside/Title';
+import { pressable } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
+import { Message } from '@/components/ui/Message';
+import { Page } from '@/components/ui/Page';
+import { TextField } from '@/components/ui/TextField';
 import { fill, useLocale } from '@/i18n/locale';
 import { Outside } from '@/layouts/Outside';
 import { hostOf, isEmail } from '@/lib/address';
 import { send } from '@/lib/api';
+import { copyText } from '@/lib/clipboard';
+import { cn } from '@/lib/cn';
 import { enterHome, move, prefersMotion, reopen, type Direction } from '@/lib/motion';
 import { createPasskey } from '@/lib/passkeys';
+import { useKeepFocusedFieldVisible } from '@/lib/viewport';
 import type { SetupStatus, SharedProps } from '@/types';
 
 type Step = 'opening' | 'waiting' | 'community' | 'person' | 'passkey';
@@ -38,6 +45,7 @@ interface Flight {
 
 const POLL_MILLISECONDS = 2000;
 const APPROVED_MILLISECONDS = 650;
+const SUNK: Record<Step, 0 | 1 | 2 | 3> = { opening: 0, waiting: 0, community: 1, person: 2, passkey: 3 };
 
 export default function Setup() {
     const { status, app_url } = usePage<Props>().props;
@@ -76,7 +84,7 @@ export default function Setup() {
 
     async function start() {
         setUnstarted(false);
-        const opening = outside.current?.querySelector<HTMLElement>('.opening');
+        const opening = outside.current?.querySelector<HTMLElement>('section');
         const moving = opening !== null && opening !== undefined && prefersMotion();
         setLeaving(moving);
         const exits = moving
@@ -123,7 +131,7 @@ export default function Setup() {
         }
         fly(flight.current, brand.current);
         flight.current = null;
-        outside.current?.querySelector('.waiting')?.animate(
+        outside.current?.querySelector('section')?.animate(
             [
                 { opacity: 0, translate: '0 16px' },
                 { opacity: 1, translate: '0 0' },
@@ -229,24 +237,38 @@ export default function Setup() {
     const scene = step === 'opening' && !leaving ? 'start' : 'steps';
 
     return (
-        <Outside scene={scene} ref={outside} brand={step === 'opening' ? null : <Brand ref={brand} />}>
+        <Outside scene={scene} sunk={SUNK[step]} ref={outside} brandless={step === 'opening'} brandRef={brand}>
             <Head title={step === 'opening' ? 'Ground' : `${headingOf(step, copy)} · Ground`} />
             {step === 'opening' && (
-                <section className="opening">
-                    <h1>
-                        <Logo />
+                <section className="w-full flex-none">
+                    <h1
+                        className={cn(
+                            'flex items-center justify-center gap-[0.13em] pr-[0.06em]',
+                            'text-[min(13.6vw,22cqh,220px)] leading-none font-[655] tracking-[-0.033em]',
+                            'max-md:flex-col max-md:gap-[0.26em] max-md:p-0 max-md:text-[min(24vw,15cqh)]',
+                        )}
+                    >
+                        <Logo markClassName="mt-[0.05em] w-[0.88em] max-md:m-0 max-md:w-[1em]" />
                     </h1>
-                    <p>{copy.description}</p>
-                    <PrimaryButton
+                    <p
+                        className={cn(
+                            'mx-auto mt-6 mb-[42px] text-[clamp(18px,1.85vw,28px)] tracking-[-0.022em] text-balance text-white',
+                            'max-md:mt-5 max-md:mb-[38px] max-md:max-w-[280px] max-md:text-[19px] max-md:leading-[1.34]',
+                        )}
+                    >
+                        {copy.description}
+                    </p>
+                    <RaisedButton
                         label={copy.start}
                         icon="back"
                         trailing
+                        size="xl"
                         describedBy={unstarted ? 'start-error' : undefined}
                         pendingLabel={copy.start}
                         onPress={start}
                     />
                     {unstarted && (
-                        <Message problem id="start-error">
+                        <Message problem id="start-error" className="mx-auto mt-5 max-w-[306px] max-md:max-w-[270px]">
                             {copy.startFailed}
                         </Message>
                     )}
@@ -254,16 +276,17 @@ export default function Setup() {
             )}
             {step === 'waiting' && <Waiting domain={hostOf(app_url)} reference={reference} approved={approved} />}
             {step === 'community' && (
-                <section className="question step-1">
-                    <Position number={1} total={3} />
-                    <div className="approval">
+                <Question number={1} total={3} onNext={() => advance(['community'], 'person')}>
+                    <div className={cn(questionLead, 'flex items-center justify-center gap-[7px]')}>
                         <Approved reference={reference} />
                     </div>
-                    <h1 id="community-heading">
+                    <Title id="community-heading">
                         <label htmlFor="community">{copy.naming}</label>
-                    </h1>
+                    </Title>
                     <TextField
                         name="community"
+                        surface="outside"
+                        className="mt-8 max-md:mt-[26px]"
                         autoComplete="organization"
                         maxLength={80}
                         labelledBy="community-heading"
@@ -272,49 +295,22 @@ export default function Setup() {
                         onChange={change('community')}
                         onSubmit={() => advance(['community'], 'person')}
                     />
-                    <PrimaryButton
-                        label={copy.next}
-                        icon="back"
-                        trailing
-                        onPress={() => advance(['community'], 'person')}
-                    />
-                </section>
+                </Question>
             )}
             {step === 'person' && (
-                <section className="question step-2">
-                    <Position number={2} total={3} />
-                    <p className="context">{fill(copy.admin, { community })}</p>
-                    <h1>{copy.who}</h1>
-                    <TextField
-                        name="person"
-                        label={copy.person}
-                        autoComplete="name"
-                        maxLength={120}
-                        value={details.person}
-                        error={errorOf('person')}
-                        onChange={change('person')}
-                        onSubmit={() => advance(['person', 'email'], 'passkey')}
-                    />
-                    <TextField
-                        name="email"
-                        type="email"
-                        label={copy.email}
-                        autoComplete="email"
-                        maxLength={254}
-                        value={details.email}
-                        error={errorOf('email')}
-                        help={copy.help}
-                        onChange={change('email')}
-                        onSubmit={() => advance(['person', 'email'], 'passkey')}
-                    />
-                    <PrimaryButton
-                        label={copy.next}
-                        icon="back"
-                        trailing
-                        onPress={() => advance(['person', 'email'], 'passkey')}
-                    />
-                    <BackLink onPress={() => go('community', 'back')} />
-                </section>
+                <PersonQuestion
+                    number={2}
+                    total={3}
+                    context={fill(copy.admin, { community })}
+                    person={details.person}
+                    email={details.email}
+                    personError={errorOf('person')}
+                    emailError={errorOf('email')}
+                    onPerson={change('person')}
+                    onEmail={change('email')}
+                    onNext={() => advance(['person', 'email'], 'passkey')}
+                    onBack={() => go('community', 'back')}
+                />
             )}
             {step === 'passkey' && (
                 <PasskeyStep
@@ -349,53 +345,76 @@ function Waiting({ domain, reference, approved }: { domain: string; reference: s
     }, []);
 
     async function copyCommand() {
-        try {
-            await navigator.clipboard.writeText(command);
-        } catch {
-            const selection = window.getSelection();
-            if (!line.current || !selection) {
-                return;
-            }
-            const range = document.createRange();
-            range.selectNodeContents(line.current);
-            selection.removeAllRanges();
-            selection.addRange(range);
-            if (!document.execCommand('copy')) {
-                return;
-            }
-            selection.removeAllRanges();
+        if (await copyText(command, line.current)) {
+            setCopied(true);
         }
-        setCopied(true);
     }
 
     return (
-        <section className="waiting">
-            <p className="domain">{domain}</p>
-            <h1>{copy.operator}</h1>
-            <p className="intro">{copy.intro}</p>
-            <dl className="request">
-                <div className="reference">
+        <Page className="max-w-[530px]">
+            <Domain>{domain}</Domain>
+            <Title>{copy.operator}</Title>
+            <p
+                className={cn(
+                    'mx-auto mt-5 max-w-[490px] text-[18px] text-balance text-sky',
+                    'max-md:mt-4 max-md:text-[17px] max-md:tracking-[0.01em]',
+                )}
+            >
+                {copy.intro}
+            </p>
+            <dl className="mt-8 mb-[22px] max-md:mt-6 max-md:mb-[18px]">
+                <div>
                     <dt>{copy.reference}</dt>
                     <dd>
-                        <code>{reference}</code>
+                        <code className="block min-h-[1.4em] text-[46px] tracking-[0.025em] max-md:text-[38px]">
+                            {reference}
+                        </code>
                     </dd>
                 </div>
-                <div className="command">
-                    <dt>{copy.command}</dt>
-                    <dd className="line">
-                        <code ref={line}>{reference ? command : ''}</code>
-                        <button type="button" className="copy" aria-live="polite" onClick={() => void copyCommand()}>
+                <div className="mt-[18px] text-left max-md:relative max-md:mt-3">
+                    <dt className="max-md:flex max-md:h-11 max-md:items-center">{copy.command}</dt>
+                    <dd
+                        className={cn(
+                            'mt-1.5 flex items-center justify-between gap-2.5 rounded-[22px] bg-deep py-2.5 pr-2.5 pl-5',
+                            'max-md:mt-2.5 max-md:justify-center max-md:rounded-field max-md:p-3.5',
+                        )}
+                    >
+                        <code ref={line} className="text-[17px] wrap-anywhere select-all max-md:text-[min(4.1vw,17px)]">
+                            {reference ? command : ''}
+                        </code>
+                        <button
+                            type="button"
+                            className={cn(
+                                pressable,
+                                'gap-1.5 bg-white px-[15px] py-2.5 text-[15px] font-[570] text-[#1435bb] md:hover:bg-sky',
+                                'max-md:absolute max-md:top-0 max-md:right-0 max-md:bg-[#1534c3] max-md:text-white',
+                            )}
+                            aria-live="polite"
+                            onClick={() => void copyCommand()}
+                        >
                             <Icon name={copied ? 'check' : 'copy'} />
                             {copied ? copy.copied : copy.copy}
                         </button>
                     </dd>
                 </div>
             </dl>
-            <div className="status" role="status" aria-live="polite" aria-atomic="true">
+            <div
+                className={cn(
+                    'mb-1.5 flex min-h-[27px] items-center justify-center gap-[13px] text-[18px] font-[585]',
+                    approved && 'gap-[7px]',
+                    !approved &&
+                        announced &&
+                        "before:size-2.5 before:rounded-full before:bg-amber before:shadow-[0_0_0_5px_#ffdb7938] before:content-['']",
+                    !approved && announced && 'motion-safe:before:animate-[pulse_2.4s_ease-in-out_infinite]',
+                )}
+                role="status"
+                aria-live="polite"
+                aria-atomic="true"
+            >
                 {approved ? <Approved reference={reference} /> : announced ? copy.waiting : null}
             </div>
-            <p className="resume">{copy.resume}</p>
-        </section>
+            <p className="mx-auto max-w-[435px] text-balance text-sky max-md:tracking-[0.01em]">{copy.resume}</p>
+        </Page>
     );
 }
 
@@ -405,7 +424,7 @@ function Approved({ reference }: { reference: string }) {
 
     return (
         <>
-            <Icon name="approved" />
+            <Icon name="approved" className="size-[22px] text-mint" />
             <span>
                 {before}
                 <code>{reference}</code>
@@ -463,7 +482,7 @@ function fly({ sheet, word, type }: Flight, target: HTMLElement) {
 
     target.style.width = `${box.width}px`;
     target.style.height = `${box.height}px`;
-    target.classList.add('moving');
+    target.dataset.moving = '';
     symbol.animate(
         frames.map((t) => ({
             left: `${(sheet.left - box.left) * (1 - t) ** (stacked ? 3 : 1)}px`,
@@ -482,7 +501,7 @@ function fly({ sheet, word, type }: Flight, target: HTMLElement) {
         timing,
     );
     travel.onfinish = () => {
-        target.classList.remove('moving');
+        delete target.dataset.moving;
         target.removeAttribute('style');
     };
 }

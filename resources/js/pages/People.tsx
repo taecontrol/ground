@@ -1,15 +1,30 @@
 import { Head, usePage } from '@inertiajs/react';
-import { Button } from '@ui-sdk/react/button';
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { Stack } from '@/components/Drawings';
-import { Email } from '@/components/Email';
-import { Icon } from '@/components/Icon';
-import { CreateLink, InviteDialog } from '@/components/Invite';
-import { Message } from '@/components/Message';
-import { Choices, Initials, Task } from '@/components/Task';
+import { useEffect, useRef, useState } from 'react';
+import { Drawing, Stack } from '@/components/brand/Drawings';
+import { CreateLink, InviteDialog } from '@/components/people/Invite';
+import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
+import {
+    Choices,
+    Dialog,
+    DialogActions,
+    DialogEffect,
+    DialogSubject,
+    dialogDetail,
+    dialogSubjectName,
+} from '@/components/ui/Dialog';
+import { Dotted } from '@/components/ui/Dotted';
+import { Email } from '@/components/ui/Email';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { Icon } from '@/components/ui/Icon';
+import { Message } from '@/components/ui/Message';
+import { Page } from '@/components/ui/Page';
+import { Row, RowText, rowDetail } from '@/components/ui/Row';
+import { Tabs } from '@/components/ui/Tabs';
 import { fill, useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
 import { reread, send } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { day } from '@/lib/dates';
 import type { ListedPerson, Listing, NewLink, PendingLink, SharedProps } from '@/types';
 
@@ -42,7 +57,7 @@ export default function People() {
     const shown = alone ? 'links' : tabbed ? section : 'members';
 
     useEffect(() => {
-        if (closing.current && !open && !document.activeElement?.closest('main, .rail')) {
+        if (closing.current && !open && !document.activeElement?.closest('main, aside')) {
             document.querySelector('main')?.focus({ preventScroll: true });
         }
         closing.current = open !== null;
@@ -65,60 +80,60 @@ export default function People() {
         setOpen((now) => (now === started ? null : now));
     }
 
-    function choose(next: Section) {
-        setSection(next);
-        document.getElementById(next)?.focus();
-    }
-
-    function move(event: KeyboardEvent, index: number) {
-        const next = { ArrowLeft: (index + 2) % 3, ArrowRight: (index + 1) % 3, Home: 0, End: 2 }[event.key];
-        if (next !== undefined) {
-            event.preventDefault();
-            choose(sections[next]);
-        }
-    }
-
-    const dates = (link: PendingLink) => (
-        <>
-            <span>{fill(copy.created, { date: day(link.created_at, locale) })}</span>
-            <span>{fill(copy.expires, { date: day(link.expires_at, locale) })}</span>
-        </>
-    );
+    const dates = (link: PendingLink) => [
+        fill(copy.created, { date: day(link.created_at, locale) }),
+        fill(copy.expires, { date: day(link.expires_at, locale) }),
+    ];
 
     const dialog = open && (
         <>
             {open.kind === 'invite' && <InviteDialog link={open.link} onClose={() => setOpen(null)} />}
             {open.kind === 'revoke' && (
-                <Task kind="revoke" title={copy.revokeTitle} icon="link" onClose={() => setOpen(null)}>
-                    <div className="subject">
-                        <strong>{fill(copy.linkBy, { name: open.link.created_by })}</strong>
-                        <p className="link-dates">{dates(open.link)}</p>
-                    </div>
+                <Dialog title={copy.revokeTitle} icon="link" onClose={() => setOpen(null)}>
+                    <DialogSubject>
+                        <strong className={dialogSubjectName}>
+                            {fill(copy.linkBy, { name: open.link.created_by })}
+                        </strong>
+                        <Dotted as="p" items={dates(open.link)} className={dialogDetail} itemClassName="inline-block" />
+                    </DialogSubject>
                     <Choices
                         label={copy.revoke}
                         onConfirm={() => change('delete', `/invites/${open.link.id}`)}
                         onCancel={() => setOpen(null)}
                     />
-                </Task>
+                </Dialog>
             )}
             {(open.kind === 'manage' || open.kind === 'remove') && (
-                <Task
-                    kind={open.kind}
+                <Dialog
                     title={open.kind === 'manage' ? copy.personActions : copy.removeTitle}
+                    align={open.kind === 'manage' ? 'start' : 'center'}
+                    clearsClose={open.kind === 'remove'}
                     described={open.kind === 'remove'}
                     onClose={() => setOpen(null)}
                 >
-                    <div className="subject card">
-                        <Initials name={open.person.name} />
-                        <div>
-                            <strong>{open.person.name}</strong>
-                            {open.person.email && <Email address={open.person.email} />}
+                    <DialogSubject
+                        className={cn(
+                            'mt-[19px] flex items-center gap-[13px] rounded-field p-[15px] text-left',
+                            'bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
+                        )}
+                    >
+                        <Avatar name={open.person.name} className="bg-white text-ink" />
+                        <div className="min-w-0">
+                            <strong className={dialogSubjectName}>{open.person.name}</strong>
+                            {open.person.email && (
+                                <Email
+                                    address={open.person.email}
+                                    className="mt-1 block text-[14px] leading-[1.42] text-balance text-sub"
+                                />
+                            )}
                         </div>
-                    </div>
+                    </DialogSubject>
                     {open.kind === 'manage' ? (
-                        <div className="decisions">
+                        <DialogActions className="mt-3.5">
                             <Button
-                                className="action"
+                                variant="plain"
+                                size="lg"
+                                className={decision}
                                 pendingAnnouncement={copy.role}
                                 onClick={() =>
                                     change(open.person.is_admin ? 'delete' : 'post', `/people/${open.person.id}/admin`)
@@ -128,20 +143,21 @@ export default function People() {
                                 {open.person.is_you ? copy.resign : open.person.is_admin ? copy.demote : copy.promote}
                             </Button>
                             {!open.person.is_you && (
-                                <button
-                                    type="button"
-                                    className="action danger"
+                                <Button
+                                    variant="plain"
+                                    size="lg"
+                                    className={cn(decision, 'text-red hover:bg-blush')}
                                     onClick={() => setOpen({ kind: 'remove', person: open.person })}
                                 >
                                     <Icon name="remove" />
                                     {fill(copy.removeFrom, { community: name })}
-                                    <Icon name="next" />
-                                </button>
+                                    <Icon name="next" className="ml-auto" />
+                                </Button>
                             )}
-                        </div>
+                        </DialogActions>
                     ) : (
                         <>
-                            <p id="effect">{fill(copy.removeBody, { community: name })}</p>
+                            <DialogEffect>{fill(copy.removeBody, { community: name })}</DialogEffect>
                             <Choices
                                 label={copy.removeButton}
                                 onConfirm={() => change('delete', `/people/${open.person.id}`)}
@@ -149,7 +165,7 @@ export default function People() {
                             />
                         </>
                     )}
-                </Task>
+                </Dialog>
             )}
         </>
     );
@@ -158,118 +174,109 @@ export default function People() {
         return (
             <Inside admin={admin}>
                 <Head title={`${copy.people} · Ground`} />
-                <section className="empty people-home">
-                    <div className="drawing">
-                        <Stack layers={1} />
-                    </div>
-                    <h1>{copy.alone}</h1>
-                    <CreateLink onCreated={created} />
-                    {problem && <Message problem>{copy[problem]}</Message>}
+                <EmptyState title={copy.alone} layers={1}>
+                    <CreateLink className="mt-6" onCreated={created} />
+                    {problem && (
+                        <Message problem className="mt-4">
+                            {copy[problem]}
+                        </Message>
+                    )}
                     {dialog}
-                </section>
+                </EmptyState>
             </Inside>
         );
     }
 
     return (
-        <Inside admin={admin}>
+        <Inside admin={admin} startsAtTop>
             <Head title={`${copy.people} · Ground`} />
-            <section className="directory">
-                <div className="page-top">
+            <Page width="list">
+                <div className="mb-[26px] flex min-h-11 items-center justify-between gap-3 max-md:mb-[17px]">
                     <h1>{copy.people}</h1>
-                    {admin && <CreateLink onCreated={created} />}
+                    {admin && <CreateLink compact onCreated={created} />}
                 </div>
-                {problem && <Message problem>{copy[problem]}</Message>}
-                {tabbed && (
-                    <div className="sections" role="tablist" aria-label={copy.people}>
-                        {sections.map((item, index) => (
-                            <button
-                                key={item}
-                                type="button"
-                                id={item}
-                                role="tab"
-                                aria-controls="listing"
-                                tabIndex={section === item ? 0 : -1}
-                                aria-selected={section === item}
-                                onClick={() => choose(item)}
-                                onKeyDown={(event) => move(event, index)}
-                            >
-                                {copy[item]}
-                            </button>
-                        ))}
-                    </div>
+                {problem && (
+                    <Message problem className="mb-[18px]">
+                        {copy[problem]}
+                    </Message>
                 )}
-                {alone && <h2 className="pending">{copy.pending}</h2>}
+                {tabbed && (
+                    <Tabs
+                        label={copy.people}
+                        tabs={sections.map((id) => ({ id, label: copy[id] }))}
+                        selected={section}
+                        controls="listing"
+                        onSelect={setSection}
+                    />
+                )}
+                {alone && <h2 className="border-b border-rule pt-2.5 pb-3.5 text-[17px] font-[560]">{copy.pending}</h2>}
                 <div
                     key={shown}
                     id="listing"
+                    className={cn(!tabbed && !alone && 'border-t border-rule')}
                     role={tabbed ? 'tabpanel' : undefined}
                     aria-labelledby={tabbed ? section : undefined}
                 >
                     {shown === 'members' && (
                         <ul>
-                            {people.map((person) => {
-                                const manageable = admin && !(onlyAdmin && person.is_you);
-                                const row = (
-                                    <>
-                                        <Initials name={person.name} />
-                                        <span className="row-info">
-                                            <strong>
-                                                {person.name}
-                                                {person.is_you && <span className="you"> · {copy.you}</span>}
-                                            </strong>
-                                            {person.email && <Email address={person.email} />}
-                                        </span>
+                            {people.map((person) => (
+                                <li key={person.id} className={listed}>
+                                    <Row
+                                        opens={
+                                            admin && !(onlyAdmin && person.is_you)
+                                                ? () => setOpen({ kind: 'manage', person })
+                                                : undefined
+                                        }
+                                    >
+                                        <Avatar name={person.name} />
+                                        <RowText
+                                            title={
+                                                <>
+                                                    {person.name}
+                                                    {person.is_you && <span className={rowDetail}> · {copy.you}</span>}
+                                                </>
+                                            }
+                                        >
+                                            {person.email && <Email address={person.email} className={rowDetail} />}
+                                        </RowText>
                                         {person.is_admin && (
-                                            <span className="role">
-                                                <Icon name="shield" />
+                                            <span
+                                                className={cn(
+                                                    'flex items-center gap-1.5 text-[14px] font-[520] text-blue',
+                                                    'max-md:gap-1 max-md:text-[13px]',
+                                                )}
+                                            >
+                                                <Icon name="shield" className="size-4 max-md:hidden" />
                                                 {copy.role}
                                             </span>
                                         )}
-                                        {manageable && <Icon name="next" />}
-                                    </>
-                                );
-
-                                return (
-                                    <li key={person.id}>
-                                        {manageable ? (
-                                            <button
-                                                type="button"
-                                                className="row"
-                                                aria-haspopup="dialog"
-                                                onClick={() => setOpen({ kind: 'manage', person })}
-                                            >
-                                                {row}
-                                            </button>
-                                        ) : (
-                                            <div className="row">{row}</div>
-                                        )}
-                                    </li>
-                                );
-                            })}
+                                    </Row>
+                                </li>
+                            ))}
                         </ul>
                     )}
                     {shown === 'links' &&
                         (links.length ? (
                             <ul>
                                 {links.map((link) => (
-                                    <li key={link.id}>
-                                        <button
-                                            type="button"
-                                            className="row link-row"
-                                            aria-haspopup="dialog"
-                                            onClick={() => setOpen({ kind: 'revoke', link })}
+                                    <li key={link.id} className={listed}>
+                                        <Row
+                                            opens={() => setOpen({ kind: 'revoke', link })}
+                                            arrowClassName="max-md:hidden"
                                         >
-                                            <span className="initials">
-                                                <Icon name="link" />
+                                            <Avatar icon="link" />
+                                            <RowText title={fill(copy.linkBy, { name: link.created_by })}>
+                                                <Dotted
+                                                    items={dates(link)}
+                                                    stacksOnPhone
+                                                    className={stamps}
+                                                    separatorClassName="before:mx-2"
+                                                />
+                                            </RowText>
+                                            <span className="text-[14px] font-[500] text-sub max-md:text-[13px]">
+                                                {copy.revoke}
                                             </span>
-                                            <span className="row-info">
-                                                <strong>{fill(copy.linkBy, { name: link.created_by })}</strong>
-                                                <span className="dates">{dates(link)}</span>
-                                            </span>
-                                            <span className="revoke">{copy.revoke}</span>
-                                            <Icon name="next" />
-                                        </button>
+                                        </Row>
                                     </li>
                                 ))}
                             </ul>
@@ -280,21 +287,23 @@ export default function People() {
                         (former.length ? (
                             <ul>
                                 {former.map((person) => (
-                                    <li key={person.id}>
-                                        <div className="row">
-                                            <Initials name={person.name} />
-                                            <span className="row-info">
-                                                <strong>{person.name}</strong>
-                                                <span className="dates">
-                                                    <span>
-                                                        {person.removed_by
+                                    <li key={person.id} className={listed}>
+                                        <Row>
+                                            <Avatar name={person.name} />
+                                            <RowText title={person.name}>
+                                                <Dotted
+                                                    items={[
+                                                        person.removed_by
                                                             ? fill(copy.removedBy, { name: person.removed_by })
-                                                            : copy.left}
-                                                    </span>
-                                                    <span>{day(person.ended_at, locale)}</span>
-                                                </span>
-                                            </span>
-                                        </div>
+                                                            : copy.left,
+                                                        day(person.ended_at, locale),
+                                                    ]}
+                                                    stacksOnPhone
+                                                    className={stamps}
+                                                    separatorClassName="before:mx-2"
+                                                />
+                                            </RowText>
+                                        </Row>
                                     </li>
                                 ))}
                             </ul>
@@ -303,18 +312,22 @@ export default function People() {
                         ))}
                 </div>
                 {dialog}
-            </section>
+            </Page>
         </Inside>
     );
 }
 
+const listed = 'border-b border-rule';
+const stamps = cn(rowDetail, 'max-md:gap-0.5');
+const decision = 'gap-[24.5px] pr-[15px] pl-[26.5px] max-md:gap-[21.5px] max-md:pl-[23.5px]';
+
 function Nothing({ children }: { children: string }) {
     return (
-        <div className="intro-empty">
-            <div className="drawing">
+        <div className="mx-auto mt-14 max-w-[400px] text-center">
+            <Drawing dotted>
                 <Stack layers={1} />
-            </div>
-            <h2>{children}</h2>
+            </Drawing>
+            <h2 className="text-[22px] font-[560] tracking-[-0.02em]">{children}</h2>
         </div>
     );
 }

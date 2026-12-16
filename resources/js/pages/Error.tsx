@@ -1,4 +1,5 @@
 import { Head } from '@inertiajs/react';
+import { Standstill } from '@/components/outside/Standstill';
 import { useLocale } from '@/i18n/locale';
 import { Outside } from '@/layouts/Outside';
 
@@ -16,13 +17,7 @@ export default function Error({ error }: Props) {
     return (
         <Outside scene="return">
             <Head title={`${message} · Ground`} />
-            <section className="failure">
-                <p className="domain">{error.status}</p>
-                <h1>{message}</h1>
-                <a className="primary" href="/">
-                    {copy.goHome}
-                </a>
-            </section>
+            <Standstill code={error.status} title={message} leadsHome />
         </Outside>
     );
 }
