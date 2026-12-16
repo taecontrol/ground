@@ -29,6 +29,7 @@ interface Props {
     size?: keyof typeof sizes;
     describedBy?: string;
     pendingLabel?: string;
+    disabled?: boolean;
     className?: string;
     onPress: () => Promise<unknown> | void;
 }
@@ -40,6 +41,7 @@ export function RaisedButton({
     size = 'md',
     describedBy,
     pendingLabel,
+    disabled,
     className,
     onPress,
 }: Props) {
@@ -48,6 +50,7 @@ export function RaisedButton({
 
     return (
         <Pressable
+            disabled={disabled}
             className={cn(pressable, raised, 'group', sizes[size], className)}
             aria-describedby={describedBy}
             pendingAnnouncement={pending}

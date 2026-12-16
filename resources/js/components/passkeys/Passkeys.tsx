@@ -17,7 +17,6 @@ import type { Keyring, ListedPasskey, NewPairingLink } from '@/types';
 import { AddPasskey } from './AddPasskey';
 import { RenamePasskey, type Renaming } from './RenamePasskey';
 
-const KEYRING = ['passkeys', 'link', 'history'];
 const NOT_FOUND = 404;
 const WATCH_EVERY_MS = 4000;
 
@@ -34,7 +33,7 @@ function outcome(fresh: Keyring | null, done: boolean): Problem {
     return done ? null : 'failure';
 }
 
-export function Passkeys({ passkeys, link }: Keyring) {
+export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[] }) {
     const { copy, locale } = useLocale();
     const [editing, setEditing] = useState<number | null>(null);
     const [removing, setRemoving] = useState<ListedPasskey | null>(null);
@@ -49,7 +48,7 @@ export function Passkeys({ passkeys, link }: Keyring) {
     const { start, stop } = usePoll(
         WATCH_EVERY_MS,
         () => ({
-            only: KEYRING,
+            only: reload,
             onSuccess: (page) => {
                 setProblem((known) => (known === 'unconfirmed' ? null : known));
                 closeSpent(page.props as unknown as Keyring, shown);
@@ -60,8 +59,8 @@ export function Passkeys({ passkeys, link }: Keyring) {
     useKeepFocusedFieldVisible();
 
     useEffect(() => {
-        void refresh<Keyring>(KEYRING).then((fresh) => setProblem(outcome(fresh, true)));
-    }, []);
+        void refresh<Keyring>(reload).then((fresh) => setProblem(outcome(fresh, true)));
+    }, [reload]);
 
     useEffect(() => {
         if (!watching) {
@@ -81,7 +80,7 @@ export function Passkeys({ passkeys, link }: Keyring) {
     }, [focus]);
 
     async function settle(done: boolean) {
-        const fresh = await refresh<Keyring>(KEYRING);
+        const fresh = await refresh<Keyring>(reload);
         setProblem(outcome(fresh, done));
         return fresh;
     }
@@ -137,7 +136,7 @@ export function Passkeys({ passkeys, link }: Keyring) {
 
     async function added(name: string) {
         const earlier = new Set(passkeys.map((passkey) => passkey.id));
-        const fresh = await refresh<Keyring>(KEYRING);
+        const fresh = await refresh<Keyring>(reload);
         const created = fresh?.passkeys.find((passkey) => !earlier.has(passkey.id) && passkey.name === name);
         setGuide(null);
         setFocus(created ? `name-${created.id}` : 'add-key');

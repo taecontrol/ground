@@ -13,6 +13,7 @@ const variants = {
     danger: 'border-transparent bg-red text-white hover:bg-red hover:brightness-90',
     ghost: 'border-transparent bg-transparent text-sub hover:bg-tint',
     plain: 'justify-start border-0 bg-white text-ink hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
+    outside: 'border-0 px-3.5 py-0 text-[16px] text-sky hover:bg-field hover:text-white',
     link: 'border-0 px-3.5 py-0 text-blue hover:bg-tint',
 };
 

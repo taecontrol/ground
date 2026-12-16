@@ -144,13 +144,11 @@ export const es: Copy = {
     leaveSure: 'No se puede deshacer.',
     lostKeys: '¿Perdiste tus llaves de acceso?',
     recoverTitle: 'Recupera tu cuenta',
-    recoverIntro:
-        'El operador aprueba la recuperación desde la consola de despliegue. Pide una referencia para compartirla.',
-    recoverRequest: 'Solicitar recuperación',
     recoverFailed: 'Ground no pudo empezar la recuperación. Inténtalo de nuevo.',
-    recoverOperator: 'Pídele al operador que apruebe esta solicitud.',
-    recoverCommandIntro: 'Dale tu correo y esta referencia, o pídele que ejecute este comando con tu correo.',
-    recoverBackToSignIn: 'Volver al inicio de sesión',
+    recoverGive: 'Dale al operador tu correo y esta referencia.',
+    recoverOperator: 'Solo quien opera el servidor puede aprobar la recuperación. Un admin no puede hacerlo.',
+    recoverStay: 'Deja esta pestaña abierta. Se actualizará sola.',
+    recoverManual: 'Copia la referencia seleccionada a mano.',
     recoverReplaceNote:
         'Crear una llave de acceso nueva reemplaza las anteriores y cierra tu sesión en los demás dispositivos.',
     recoverCreateKey: 'Crear llave de acceso y entrar',

@@ -5,8 +5,6 @@
     "extensions": {},
     "response": {
         "attestationObject": "o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVikSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAQECAwQFBgcIAQIDBAUGBwgAICD2HycoCIXQcsIFnfuigiKsCTqr_TXAOqzJR4UhRNXzpQECAyYgASFYIC832CM9NYVpStJWLomvxPuSpa4JCc9QsTVHYxq2xHKDIlggsZFIf0BZUI3WCGa4dGG7BvKh6aQb2HcwVnsBrLEXBGU",
-        "transports": [
-            "internal"
-        ]
+        "transports": ["internal"]
     }
 }

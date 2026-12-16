@@ -10,12 +10,30 @@ const names = {
 
 const LONG_NAME = 14;
 
-export function Entrance({ compact = false, children }: { compact?: boolean; children: ReactNode }) {
+export function Entrance({
+    compact = false,
+    beside = false,
+    children,
+}: {
+    compact?: boolean;
+    beside?: boolean;
+    children: ReactNode;
+}) {
     return (
-        <section className="w-[min(100%,640px)] flex-none">
-            <Drawing className={cn(compact && 'mb-5')}>
+        <section
+            data-entrance=""
+            className={cn(
+                'w-[min(100%,640px)] flex-none',
+                beside && 'max-md:grid max-md:grid-cols-[75px_minmax(0,1fr)] max-md:items-center max-md:text-left',
+            )}
+        >
+            <Drawing className={cn(compact && 'mb-5', beside && 'max-md:row-span-2 max-md:mb-0 max-md:-ml-3')}>
                 <Stack
-                    className={cn('text-field', compact ? 'w-[140px] max-md:w-[140px]' : 'w-[156px] max-md:w-[138px]')}
+                    className={cn(
+                        'text-field',
+                        compact ? 'w-[140px] max-md:w-[140px]' : 'w-[156px] max-md:w-[138px]',
+                        beside && 'max-md:w-[80px]',
+                    )}
                 />
             </Drawing>
             {children}
@@ -23,10 +41,31 @@ export function Entrance({ compact = false, children }: { compact?: boolean; chi
     );
 }
 
-export function EntranceName({ person = false, children }: { person?: boolean; children: string }) {
+export function EntranceName({
+    person = false,
+    beside = false,
+    children,
+}: {
+    person?: boolean;
+    beside?: boolean;
+    children: string;
+}) {
     const size = person ? 'person' : children.length > LONG_NAME ? 'long' : 'short';
 
-    return <h1 className={cn('font-extrabold', names[size])}>{children}</h1>;
+    return (
+        <h1
+            className={cn(
+                'font-extrabold',
+                names[size],
+                !person && 'mx-auto w-fit max-w-full',
+                beside && 'max-md:mx-0',
+                beside && 'max-md:text-[34px]',
+                beside && size === 'short' && 'md:text-[clamp(72px,7.5vw,100px)]',
+            )}
+        >
+            {children}
+        </h1>
+    );
 }
 
 export const entranceAction = 'mx-auto max-w-[380px]';

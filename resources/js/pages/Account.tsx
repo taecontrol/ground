@@ -15,6 +15,8 @@ import { reread, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { Keyring, ListedSecurityEvent, SharedProps, Standing } from '@/types';
 
+const SECURITY = ['passkeys', 'link', 'history'];
+
 interface Props extends SharedProps, Keyring {
     standing: Standing;
     history: ListedSecurityEvent[];
@@ -60,7 +62,7 @@ export default function Account() {
                         { icon: 'mail', term: copy.email, detail: person && <Email address={person.email} /> },
                     ]}
                 />
-                <Passkeys passkeys={passkeys} link={link} />
+                <Passkeys passkeys={passkeys} link={link} reload={SECURITY} />
                 <SecurityHistory events={history} />
                 {!standing.alone && (
                     <Section
