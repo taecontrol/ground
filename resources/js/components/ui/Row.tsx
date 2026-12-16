@@ -26,7 +26,7 @@ export function Row({ opens, arrowClassName, children }: Props) {
                 pressable,
                 row,
                 'group rounded-none hover:bg-tint focus-visible:bg-tint focus-visible:-outline-offset-3',
-                'active:bg-sky active:filter-none active:-outline-offset-3 hover:active:bg-tint',
+                'active:bg-sky active:-outline-offset-3 active:filter-none hover:active:bg-tint',
                 'max-md:min-h-11 max-md:min-w-11',
             )}
             aria-haspopup="dialog"

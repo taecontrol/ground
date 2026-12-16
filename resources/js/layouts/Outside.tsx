@@ -26,7 +26,7 @@ export const Outside = forwardRef<HTMLDivElement, Props>(function Outside(
             data-scene={scene}
             className={cn(
                 'relative isolate grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]',
-                'overflow-clip bg-ocean text-white [container-type:size] [--color-focus:#fff694]',
+                '[container-type:size] overflow-clip bg-ocean text-white [--color-focus:#fff694]',
                 'data-leaving:motion-safe:animate-[fade-out_150ms_ease-in_both]',
             )}
             style={{ '--sunk': `${SUNK_PIXELS[sunk]}px` } as CSSProperties}

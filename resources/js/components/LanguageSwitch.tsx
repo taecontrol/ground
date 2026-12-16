@@ -24,7 +24,7 @@ const looks = {
         track: 'gap-0.5 rounded-small',
         choice: cn(
             'min-h-[38px] px-3 max-md:min-h-11 max-md:min-w-0 max-md:px-[9px]',
-            'aria-pressed:bg-[#132dba] not-aria-pressed:hover:bg-[#172fb6]',
+            'not-aria-pressed:hover:bg-[#172fb6] aria-pressed:bg-[#132dba]',
         ),
     },
 };
