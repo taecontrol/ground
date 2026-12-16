@@ -1,9 +1,11 @@
 #![allow(dead_code)]
 
-use app::actions::invites;
-use app::models::{Community, Invite, Member, MemberKind, Person};
-use app::services::JoinAccount;
+use app::access::Evidence;
+use app::actions::{confirmations, invites};
+use app::models::{Community, Invite, Member, MemberKind, Passkey, Person, SecurityEvent, SecurityEventKind};
+use app::services::{JoinAccount, UsedPasskey};
 use hmac::{Hmac, KeyInit, Mac};
+use laravel::db::{self, col};
 use laravel::model::create;
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
@@ -91,4 +93,82 @@ pub fn account_for(invite_id: i64, name: &str, email: &str) -> JoinAccount {
 
 pub fn credential() -> Credential {
     serde_json::from_str(include_str!("../fixtures/passkey.json")).expect("the fixture is a passkey")
+}
+
+pub async fn passkey(person: &Person, name: Option<&str>, credential_id: &str) -> laravel::Result<Passkey> {
+    create!(Passkey {
+        person_id: person.member_id,
+        credential_id: credential_id.as_bytes().to_vec(),
+        credential: db::Json(credential()),
+        name,
+    })
+    .await
+}
+
+pub fn used(passkey: &Passkey) -> UsedPasskey {
+    let result = json!({
+        "cred_id": "bGFwdG9w",
+        "needs_update": false,
+        "user_verified": true,
+        "backup_state": false,
+        "backup_eligible": false,
+        "counter": 0,
+        "extensions": {},
+    });
+
+    UsedPasskey {
+        id: passkey.id,
+        result: serde_json::from_value(result).expect("the result of a passkey use"),
+    }
+}
+
+pub async fn confirmed(person: &Person, passkey: &Passkey) -> laravel::Result<serde_json::Value> {
+    let confirmation = confirmations::give(person.member_id, passkey.id, laravel::now().timestamp()).await?;
+
+    Ok(json!({ "webauthn": { "confirmed": confirmation } }))
+}
+
+pub async fn evidence(person: &Person, confirmation: Option<&serde_json::Value>) -> laravel::Result<Evidence> {
+    let session: String = db::table("sessions")
+        .filter(col("user_id").eq(person.member_id))
+        .order_by(col("last_activity").desc())
+        .value("id")
+        .await?
+        .expect("the person has a session");
+    let confirmation = confirmation
+        .map(|held| serde_json::from_value(held["webauthn"]["confirmed"].clone()).expect("the id of a confirmation"));
+
+    Ok(Evidence::PersonSession {
+        person: person.member_id,
+        session,
+        started_at: Some(laravel::now().timestamp().as_second()),
+        confirmation,
+    })
+}
+
+pub async fn events(person: &Person, kind: SecurityEventKind) -> laravel::Result<Vec<SecurityEvent>> {
+    SecurityEvent::query()
+        .filter(SecurityEvent::person_id.eq(person.member_id) & SecurityEvent::kind.eq(kind))
+        .order_by(SecurityEvent::id.asc())
+        .get()
+        .await
+}
+
+pub async fn pairing_link(app: &Application, session: &TestResponse, confirmed: &serde_json::Value) -> String {
+    let created = app
+        .post("/account/pairing-links")
+        .json(json!({ "name": "Phone" }))
+        .with_cookies_from(session)
+        .with_session(confirmed.clone())
+        .await;
+    created.assert_ok();
+    let url = created.json()["url"]
+        .as_str()
+        .expect("the link is in the response")
+        .to_owned();
+
+    url.split_once("/pair#")
+        .expect("the secret is in the fragment")
+        .1
+        .to_owned()
 }

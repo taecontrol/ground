@@ -3,8 +3,9 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, admins, communities, home, invites, join_passkey_options, joins, people, sessions, setup_passkey_options,
-    setup_requests, sign_in_options,
+    account, admins, communities, confirmation_options, confirmations, home, invites, join_passkey_options, joins,
+    pairing_links, pairing_passkey_options, pairings, passkey_options, passkeys, people, sessions,
+    setup_passkey_options, setup_requests, sign_in_options,
 };
 use crate::http::middleware::close_finished_setup;
 
@@ -22,6 +23,19 @@ pub fn routes(route: &mut Router) {
         route.delete("/invites/{invite}", invites::destroy);
         route.get("/account", account::show);
         route.delete("/account/{person}", account::destroy);
+
+        route.put("/account/passkeys/{passkey}", passkeys::update);
+        route.delete("/account/passkeys/{passkey}", passkeys::destroy);
+        route.delete("/account/pairing-links/{link}", pairing_links::destroy);
+        route
+            .middleware(Throttle::per_minute(30).bucket("passkey-ceremonies"))
+            .group(|route| {
+                route.post("/account/confirmation/options", confirmation_options::store);
+                route.post("/account/confirmation", confirmations::store);
+                route.post("/account/passkeys/options", passkey_options::store);
+                route.post("/account/passkeys", passkeys::store);
+                route.post("/account/pairing-links", pairing_links::store);
+            });
     });
 
     route.middleware(RedirectIfAuthenticated).group(|route| {
@@ -40,6 +54,15 @@ pub fn routes(route: &mut Router) {
                 route.get("/invite/status", joins::show);
                 route.post("/invite/passkey-options", join_passkey_options::store);
                 route.post("/invite", joins::store);
+            });
+
+        route.get("/pair", pairings::create);
+        route
+            .middleware(Throttle::per_minute(30).bucket("pair"))
+            .group(|route| {
+                route.get("/pair/status", pairings::show);
+                route.post("/pair/passkey-options", pairing_passkey_options::store);
+                route.post("/pair", pairings::store);
             });
 
         route.get("/sign-in", sessions::create);

@@ -1,14 +1,14 @@
 use laravel::container::singleton;
-use laravel::db::Json;
-use laravel::model::{create, update};
+use laravel::model::create;
 use laravel::prelude::*;
 use laravel::session::Session;
 use laravel::str::Uuid;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use webauthn_rs::prelude::{
-    CreationChallengeResponse, DiscoverableAuthentication, Passkey as Credential, PasskeyRegistration,
-    PublicKeyCredential, RegisterPublicKeyCredential, RequestChallengeResponse, Url, Webauthn, WebauthnBuilder,
+    AuthenticationResult, CreationChallengeResponse, CredentialID, DiscoverableAuthentication, Passkey as Credential,
+    PasskeyAuthentication, PasskeyRegistration, PublicKeyCredential, RegisterPublicKeyCredential,
+    RequestChallengeResponse, Url, Webauthn, WebauthnBuilder,
 };
 use webauthn_rs_proto::{AuthenticatorSelectionCriteria, ResidentKeyRequirement, UserVerificationPolicy};
 
@@ -53,6 +53,29 @@ pub struct JoinAccount {
     pub user_handle: Uuid,
 }
 
+pub struct KeyOwner {
+    pub user_handle: Uuid,
+    pub email: String,
+    pub name: String,
+    pub credentials: Vec<Credential>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Addition {
+    pub person_id: i64,
+    pub name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Pairing {
+    pub link_id: i64,
+}
+
+pub struct UsedPasskey {
+    pub id: i64,
+    pub result: AuthenticationResult,
+}
+
 impl Passkeys {
     pub async fn begin_setup(
         &self,
@@ -65,6 +88,7 @@ impl Passkeys {
             account.user_handle,
             &account.email,
             &account.name,
+            None,
             account,
         )
         .await
@@ -90,6 +114,7 @@ impl Passkeys {
             account.user_handle,
             &account.email,
             &account.name,
+            None,
             account,
         )
         .await
@@ -104,6 +129,66 @@ impl Passkeys {
             .await
     }
 
+    pub async fn begin_addition(
+        &self,
+        session: &Session,
+        owner: &KeyOwner,
+        addition: &Addition,
+    ) -> laravel::Result<CreationChallengeResponse> {
+        self.begin_another(session, CeremonyPurpose::Add, owner, addition).await
+    }
+
+    pub async fn finish_addition(
+        &self,
+        session: &Session,
+        response: &RegisterPublicKeyCredential,
+    ) -> laravel::Result<Option<(Credential, Addition)>> {
+        self.finish_registration(session, CeremonyPurpose::Add, response).await
+    }
+
+    pub async fn begin_pairing(
+        &self,
+        session: &Session,
+        owner: &KeyOwner,
+        pairing: &Pairing,
+    ) -> laravel::Result<CreationChallengeResponse> {
+        self.begin_another(session, CeremonyPurpose::Pair, owner, pairing).await
+    }
+
+    pub async fn finish_pairing(
+        &self,
+        session: &Session,
+        response: &RegisterPublicKeyCredential,
+    ) -> laravel::Result<Option<(Credential, Pairing)>> {
+        self.finish_registration(session, CeremonyPurpose::Pair, response).await
+    }
+
+    async fn begin_another(
+        &self,
+        session: &Session,
+        purpose: CeremonyPurpose,
+        owner: &KeyOwner,
+        account: &impl Serialize,
+    ) -> laravel::Result<CreationChallengeResponse> {
+        let existing = owner
+            .credentials
+            .iter()
+            .map(|credential| credential.cred_id().clone())
+            .collect();
+
+        self.begin_registration(
+            session,
+            purpose,
+            owner.user_handle,
+            &owner.email,
+            &owner.name,
+            Some(existing),
+            account,
+        )
+        .await
+    }
+
+    #[allow(clippy::too_many_arguments)]
     async fn begin_registration(
         &self,
         session: &Session,
@@ -111,11 +196,12 @@ impl Passkeys {
         user_handle: Uuid,
         email: &str,
         name: &str,
+        existing: Option<Vec<CredentialID>>,
         account: &impl Serialize,
     ) -> laravel::Result<CreationChallengeResponse> {
         let (mut options, state) = self
             .relying_party
-            .start_passkey_registration(user_handle, email, name, None)
+            .start_passkey_registration(user_handle, email, name, existing)
             .map_err(|error| laravel::Error::msg(format!("starting a passkey registration failed: {error}")))?;
 
         options.public_key.authenticator_selection = Some(AuthenticatorSelectionCriteria {
@@ -169,7 +255,7 @@ impl Passkeys {
         &self,
         session: &Session,
         response: &PublicKeyCredential,
-    ) -> laravel::Result<Option<Person>> {
+    ) -> laravel::Result<Option<(Person, UsedPasskey)>> {
         let Some(ceremony) = take(session, CeremonyPurpose::SignIn).await? else {
             return Ok(None);
         };
@@ -179,7 +265,7 @@ impl Passkeys {
             return Ok(None);
         };
 
-        let Some(mut passkey) = Passkey::query()
+        let Some(passkey) = Passkey::query()
             .with(Passkey::person.with(Person::member))
             .filter(Passkey::credential_id.eq(credential_id.to_vec()))
             .first()
@@ -191,27 +277,53 @@ impl Passkeys {
             return Ok(None);
         }
 
-        let result =
-            match self
-                .relying_party
-                .finish_discoverable_authentication_v2(response, state, &passkey.credential.0)
-            {
-                Ok(result) => result,
-                Err(error) => {
-                    tracing::info!(%error, "a passkey sign-in did not verify");
-                    return Ok(None);
-                }
-            };
+        match self
+            .relying_party
+            .finish_discoverable_authentication_v2(response, state, &passkey.credential.0)
+        {
+            Ok(result) => Ok(Some((
+                (*passkey.person).clone(),
+                UsedPasskey { id: passkey.id, result },
+            ))),
+            Err(error) => {
+                tracing::info!(%error, "a passkey sign-in did not verify");
+                Ok(None)
+            }
+        }
+    }
 
-        let mut credential = passkey.credential.0.clone();
-        credential.update_credential(&result);
-        update!(passkey {
-            credential: Json(credential),
-            last_used_at: laravel::now(),
-        })
-        .await?;
+    pub async fn begin_confirmation(
+        &self,
+        session: &Session,
+        credentials: &[Credential],
+    ) -> laravel::Result<RequestChallengeResponse> {
+        let (options, state) = self
+            .relying_party
+            .start_passkey_authentication(credentials)
+            .map_err(|error| laravel::Error::msg(format!("starting a passkey confirmation failed: {error}")))?;
 
-        Ok(Some((*passkey.person).clone()))
+        begin(session, CeremonyPurpose::Confirm, &state, None::<&()>).await?;
+
+        Ok(options)
+    }
+
+    pub async fn finish_confirmation(
+        &self,
+        session: &Session,
+        response: &PublicKeyCredential,
+    ) -> laravel::Result<Option<AuthenticationResult>> {
+        let Some(ceremony) = take(session, CeremonyPurpose::Confirm).await? else {
+            return Ok(None);
+        };
+        let state: PasskeyAuthentication = serde_json::from_value(ceremony.state)?;
+
+        match self.relying_party.finish_passkey_authentication(response, &state) {
+            Ok(result) => Ok(Some(result)),
+            Err(error) => {
+                tracing::info!(%error, "a passkey confirmation did not verify");
+                Ok(None)
+            }
+        }
     }
 }
 
@@ -257,10 +369,14 @@ async fn take(session: &Session, purpose: CeremonyPurpose) -> laravel::Result<Op
     Ok(Some(ceremony))
 }
 
-fn session_key(purpose: CeremonyPurpose) -> &'static str {
+pub fn session_key(purpose: CeremonyPurpose) -> &'static str {
     match purpose {
         CeremonyPurpose::Setup => "webauthn.setup",
         CeremonyPurpose::SignIn => "webauthn.sign_in",
         CeremonyPurpose::Invite => "webauthn.invite",
+        CeremonyPurpose::Confirm => "webauthn.confirm",
+        CeremonyPurpose::Confirmed => "webauthn.confirmed",
+        CeremonyPurpose::Add => "webauthn.add",
+        CeremonyPurpose::Pair => "webauthn.pair",
     }
 }

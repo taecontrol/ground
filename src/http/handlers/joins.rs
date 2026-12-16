@@ -7,7 +7,7 @@ use laravel::validation::invalid;
 use webauthn_rs::prelude::RegisterPublicKeyCredential;
 
 use crate::actions::invites::{self, EmailTaken, Redemption, TOKEN_HEADER};
-use crate::actions::sessions::{self, SIGNED_IN_COOKIE};
+use crate::actions::sessions::{self, SIGNED_IN_COOKIE, Through};
 use crate::models::{Community, Person};
 use crate::services::Passkeys;
 
@@ -49,7 +49,7 @@ pub async fn store(
         Redemption::EmailTaken => return Err(EmailTaken.into()),
         Redemption::PasskeyRefused => invalid!(passkey => "The passkey was not created."),
     };
-    if !sessions::start(&auth, &session, &person).await? {
+    if !sessions::start(&auth, &session, &person, Through::NewAccount).await? {
         invalid!(passkey => "The passkey was not created.");
     }
     inertia::flash("welcome", true)?;

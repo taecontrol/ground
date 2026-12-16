@@ -7,7 +7,7 @@ use laravel::session::Session;
 use laravel::validation::invalid;
 use webauthn_rs::prelude::PublicKeyCredential;
 
-use crate::actions::sessions::{self, SIGNED_IN_COOKIE};
+use crate::actions::sessions::{self, SIGNED_IN_COOKIE, Through};
 use crate::http::handlers::communities;
 use crate::models::{Community, Person};
 use crate::services::Passkeys;
@@ -40,11 +40,11 @@ pub async fn store(
 
     let body = request.content().or_abort(400)?;
     let credential: PublicKeyCredential = serde_json::from_slice(body).ok().or_abort(422)?;
-    let Some(person) = passkeys.finish_sign_in(&session, &credential).await? else {
+    let Some((person, used)) = passkeys.finish_sign_in(&session, &credential).await? else {
         rate_limit::hit(&key, limit).await?;
         invalid!(passkey => "Sign-in did not work.");
     };
-    if !sessions::start(&auth, &session, &person).await? {
+    if !sessions::start(&auth, &session, &person, Through::Passkey(&used)).await? {
         rate_limit::hit(&key, limit).await?;
         invalid!(passkey => "Sign-in did not work.");
     }

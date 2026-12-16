@@ -1,10 +1,17 @@
 pub mod account;
 pub mod admins;
 pub mod communities;
+pub mod confirmation_options;
+pub mod confirmations;
 pub mod home;
 pub mod invites;
 pub mod join_passkey_options;
 pub mod joins;
+pub mod pairing_links;
+pub mod pairing_passkey_options;
+pub mod pairings;
+pub mod passkey_options;
+pub mod passkeys;
 pub mod people;
 pub mod sessions;
 pub mod setup_passkey_options;

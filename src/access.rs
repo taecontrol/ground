@@ -3,9 +3,10 @@ use std::marker::PhantomData;
 use laravel::db::{self, col};
 use laravel::errors::Status;
 use laravel::session::Session;
+use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
-use crate::actions::sessions;
+use crate::actions::{confirmations, sessions};
 use crate::config::session::SessionLimits;
 use crate::models::{Client, Community, Person};
 
@@ -14,6 +15,7 @@ pub enum Evidence {
         person: i64,
         session: String,
         started_at: Option<i64>,
+        confirmation: Option<Uuid>,
     },
 }
 
@@ -23,6 +25,7 @@ impl Evidence {
             person: person.member_id,
             session: session.id(),
             started_at: sessions::started_at(session),
+            confirmation: confirmations::held(session),
         }
     }
 }
@@ -33,11 +36,20 @@ pub enum Rule {
     Admins,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub enum Confirmation {
+    NotNeeded,
+    Checked,
+    Spent,
+}
+
 pub trait Operation: Sized + Send {
     type Output: Send;
 
     const RULE: Rule;
     const CHANGES_MEMBERSHIP: bool = false;
+    const CHANGES_SIGN_IN: bool = false;
+    const CONFIRMATION: Confirmation = Confirmation::NotNeeded;
 
     fn perform(self, permit: Permit<Self>) -> impl Future<Output = laravel::Result<Self::Output>> + Send;
 }
@@ -50,6 +62,14 @@ pub struct Stamp {
 }
 
 impl Stamp {
+    pub fn by(person: &Person, at: Timestamp) -> Self {
+        Self {
+            author: person.member_id,
+            client: Client::Web,
+            at,
+        }
+    }
+
     pub fn author(&self) -> i64 {
         self.author
     }
@@ -65,6 +85,7 @@ impl Stamp {
 
 pub struct Permit<O> {
     actor: Person,
+    session: String,
     stamp: Stamp,
     operation: PhantomData<O>,
 }
@@ -72,6 +93,10 @@ pub struct Permit<O> {
 impl<O> Permit<O> {
     pub fn actor(&self) -> &Person {
         &self.actor
+    }
+
+    pub fn session(&self) -> &str {
+        &self.session
     }
 
     pub fn stamp(&self) -> Stamp {
@@ -93,6 +118,12 @@ pub enum Refusal {
     #[error("The community needs at least one admin.")]
     #[status(409)]
     OnlyAdmin,
+    #[error("Confirm with a passkey to continue.")]
+    #[status(403)]
+    Unconfirmed,
+    #[error("A person keeps at least one passkey.")]
+    #[status(409)]
+    OnlyPasskey,
 }
 
 pub async fn execute<O: Operation>(evidence: Evidence, operation: O) -> laravel::Result<O::Output> {
@@ -100,6 +131,7 @@ pub async fn execute<O: Operation>(evidence: Evidence, operation: O) -> laravel:
         person,
         session,
         started_at,
+        confirmation,
     } = evidence;
     let limit = laravel::config().section::<SessionLimits>().absolute();
 
@@ -111,7 +143,7 @@ pub async fn execute<O: Operation>(evidence: Evidence, operation: O) -> laravel:
         let actor = Person::query()
             .with(Person::member)
             .filter(Person::member_id.eq(person) & Person::removed_at.is_null());
-        let actor = if O::CHANGES_MEMBERSHIP {
+        let actor = if O::CHANGES_MEMBERSHIP || O::CHANGES_SIGN_IN {
             actor.lock_for_update()
         } else {
             actor.shared_lock()
@@ -121,27 +153,32 @@ pub async fn execute<O: Operation>(evidence: Evidence, operation: O) -> laravel:
         };
 
         let live: Option<String> = db::table("sessions")
-            .filter(col("id").eq(session) & col("user_id").eq(person))
+            .filter(col("id").eq(session.as_str()) & col("user_id").eq(person))
             .shared_lock()
             .value("id")
             .await?;
-        if live.is_none() || sessions::has_outlived(started_at, limit) {
+        if live.is_none() || sessions::is_over(&actor, &session, started_at, limit) {
             return Err(Refusal::SignedOut.into());
         }
 
         if O::RULE == Rule::Admins && !actor.is_admin {
             return Err(Refusal::AdminsOnly.into());
         }
-
-        let stamp = Stamp {
-            author: actor.member_id,
-            client: Client::Web,
-            at: laravel::now().timestamp(),
+        let confirmed = match O::CONFIRMATION {
+            Confirmation::NotNeeded => true,
+            Confirmation::Checked => confirmations::check(&actor, confirmation).await?,
+            Confirmation::Spent => confirmations::spend(&actor, confirmation).await?,
         };
+        if !confirmed {
+            return Err(Refusal::Unconfirmed.into());
+        }
+
+        let stamp = Stamp::by(&actor, laravel::now().timestamp());
 
         operation
             .perform(Permit {
                 actor,
+                session,
                 stamp,
                 operation: PhantomData,
             })

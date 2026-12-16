@@ -19,6 +19,9 @@ pub struct Person {
     pub removed_at: Option<Timestamp>,
     pub removed_by: Option<i64>,
     pub removed_through: Option<Client>,
+    pub sessions_ended_at: Option<Timestamp>,
+    #[serde(skip)]
+    pub kept_session: Option<String>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 
