@@ -11,6 +11,7 @@ pub struct Passkey {
     pub credential_id: Vec<u8>,
     #[serde(skip)]
     pub credential: Json<webauthn_rs::prelude::Passkey>,
+    pub name: Option<String>,
     pub last_used_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

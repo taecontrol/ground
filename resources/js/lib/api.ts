@@ -49,6 +49,20 @@ export function reread(): Promise<boolean> {
     });
 }
 
+export function refresh<T>(only: string[]): Promise<T | null> {
+    return new Promise((resolve) => {
+        let props: T | null = null;
+        router.reload({
+            only,
+            onSuccess: (page) => {
+                props = page.props as T;
+            },
+            onNetworkError: () => false,
+            onFinish: () => resolve(props),
+        });
+    });
+}
+
 function loadWhereTheServerSent(): Promise<never> {
     window.location.reload();
     return new Promise(() => {});

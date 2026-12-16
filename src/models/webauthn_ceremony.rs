@@ -10,6 +10,10 @@ pub enum CeremonyPurpose {
     Setup,
     SignIn,
     Invite,
+    Confirm,
+    Confirmed,
+    Add,
+    Pair,
 }
 
 #[model]

@@ -16,7 +16,9 @@
 
 **Former member**: a person who left the community or was removed from it. Admins see who ended the membership and when. A former member who is invited again comes back as a new person.
 
-**Passkey**: the only way a person signs in. It is a key that their device or password manager keeps for one community and unlocks with Face ID, a fingerprint, or the device PIN. A person can have several.
+**Passkey**: the only way a person signs in. It is a key that their device or password manager keeps for one community and unlocks with Face ID, a fingerprint, or the device PIN. A person can have several, gives each one a name, and removes the ones they no longer need, down to the last one.
+
+**Pairing link**: a link that a person creates, after confirming with an existing passkey, to add a passkey on another device. Ground shows it once, with a QR code. It works once and expires after 15 minutes. A new pairing link cancels the earlier one, and the person can cancel it sooner.
 
 **Operator**: whoever runs a community's installation and its deployment console. The operator approves the creation of the first admin account and account recoveries, and can read everything in the community.
 

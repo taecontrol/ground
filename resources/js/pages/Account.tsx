@@ -3,20 +3,21 @@ import { useState } from 'react';
 import { Email } from '@/components/Email';
 import { Icon } from '@/components/Icon';
 import { Message } from '@/components/Message';
+import { Passkeys } from '@/components/Passkeys';
 import { Choices, Task } from '@/components/Task';
 import { fill, useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
 import { Outside } from '@/layouts/Outside';
 import { reread, send } from '@/lib/api';
-import type { SharedProps, Standing } from '@/types';
+import type { Keyring, SharedProps, Standing } from '@/types';
 
-interface Props extends SharedProps {
+interface Props extends SharedProps, Keyring {
     standing: Standing;
 }
 
 export default function Account() {
     const { copy } = useLocale();
-    const { community, person, standing } = usePage<Props>().props;
+    const { community, person, standing, passkeys, link } = usePage<Props>().props;
     const [confirming, setConfirming] = useState(false);
     const [problem, setProblem] = useState<'failure' | 'unconfirmed' | null>(null);
     const [left, setLeft] = useState<string | null>(null);
@@ -48,7 +49,7 @@ export default function Account() {
     return (
         <Inside admin={standing.is_admin}>
             <Head title={`${copy.account} · Ground`} />
-            <section className="about">
+            <section className="about keys-page">
                 <div className="heading">
                     <Link href="/" as="button" aria-label={name}>
                         <Icon name="back" />
@@ -67,26 +68,32 @@ export default function Account() {
                         <dd>{person && <Email address={person.email} />}</dd>
                     </div>
                 </dl>
+                <Passkeys passkeys={passkeys} link={link} />
                 {!standing.alone && (
-                    <div className="departure">
+                    <section className="way-out" aria-labelledby="way-out-title">
+                        <h2 id="way-out-title">
+                            <Icon name="exit" />
+                            {fill(copy.leave, { community: name })}
+                        </h2>
                         {standing.only_admin ? (
-                            <p>
+                            <p className="limit">
                                 <Icon name="info" />
                                 {copy.onlyAdmin}
                             </p>
                         ) : (
-                            <button
-                                type="button"
-                                className="leave"
-                                aria-haspopup="dialog"
-                                onClick={() => setConfirming(true)}
-                            >
-                                <Icon name="exit" />
-                                {fill(copy.leave, { community: name })}
-                                <Icon name="next" />
-                            </button>
+                            <div className="risk">
+                                <p>{fill(copy.leaveEffect, { community: name })}</p>
+                                <button
+                                    type="button"
+                                    className="action"
+                                    aria-haspopup="dialog"
+                                    onClick={() => setConfirming(true)}
+                                >
+                                    {fill(copy.leave, { community: name })}
+                                </button>
+                            </div>
                         )}
-                    </div>
+                    </section>
                 )}
                 {problem && <Message problem>{copy[problem]}</Message>}
                 {confirming && (
@@ -97,7 +104,7 @@ export default function Account() {
                         described
                         onClose={() => setConfirming(false)}
                     >
-                        <p id="effect">{fill(copy.leaveBody, { community: name })}</p>
+                        <p id="effect">{copy.leaveSure}</p>
                         <Choices
                             label={fill(copy.leave, { community: name })}
                             onConfirm={leave}

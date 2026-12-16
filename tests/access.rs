@@ -22,6 +22,7 @@ async fn a_request_without_a_live_session_gets_no_permit(app: Application) -> la
             person: admin.member_id,
             session: "signed-out".into(),
             started_at: Some(laravel::now().timestamp().as_second()),
+            confirmation: None,
         },
         CreateInvite,
     )
@@ -50,6 +51,7 @@ async fn a_session_that_outlives_its_limit_while_the_call_waits_gets_no_permit(
         person: admin.member_id,
         session: session.clone(),
         started_at: Some(now - seconds_ago),
+        confirmation: None,
     };
 
     assert!(access::execute(started(limit), CreateInvite).await.is_err());
@@ -98,6 +100,7 @@ async fn a_removed_person_gets_no_permit_even_with_a_session(app: Application) -
             person: other.member_id,
             session: "any".into(),
             started_at: Some(laravel::now().timestamp().as_second()),
+            confirmation: None,
         },
         CreateInvite,
     )

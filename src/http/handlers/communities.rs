@@ -7,8 +7,9 @@ use laravel::validation::invalid;
 use webauthn_rs::prelude::RegisterPublicKeyCredential;
 
 use crate::access::{self, Evidence};
+use crate::actions;
 use crate::actions::membership::OwnStanding;
-use crate::actions::{self, sessions};
+use crate::actions::sessions::{self, Through};
 use crate::models::Person;
 use crate::services::Passkeys;
 
@@ -34,7 +35,7 @@ pub async fn store(
         invalid!(passkey => "The passkey was not created.");
     };
 
-    if !sessions::start(&auth, &session, &person).await? {
+    if !sessions::start(&auth, &session, &person, Through::NewAccount).await? {
         invalid!(passkey => "The passkey was not created.");
     }
     inertia::flash("welcome", true)?;
