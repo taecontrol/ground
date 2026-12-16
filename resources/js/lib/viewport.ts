@@ -1,6 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
-const PHONE = '(max-width: 820px)';
+const PHONE = '(width < 821px)';
 
 function watchWidth(notify: () => void) {
     const phone = window.matchMedia(PHONE);
