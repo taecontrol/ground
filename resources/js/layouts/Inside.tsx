@@ -36,7 +36,7 @@ export function Inside({ admin, startsAtTop = false, children }: Props) {
             <aside
                 className={cn(
                     'z-1 flex flex-col gap-[22px] px-3.5 pt-4 pb-1.5',
-                    "before:order-1 before:-mx-3.5 before:flex-1 before:bg-dots before:content-['']",
+                    "before:order-1 before:-mx-3.5 before:flex-1 before:content-[''] before:bg-dots",
                     'before:[mask-image:linear-gradient(152deg,transparent_19%,#0009_74%,transparent_99%)]',
                     'max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-3 max-md:before:hidden',
                     long

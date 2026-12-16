@@ -48,7 +48,7 @@ export function Dialog({
         <dialog
             className={cn(
                 'm-auto max-h-[calc(100dvh-40px)] w-[428px] max-w-[calc(100%-40px)] rounded-pane border-0 bg-white p-0',
-                'text-ink wrap-anywhere shadow-[0_18px_58px_#152a5030,0_2px_6px_#182b4710]',
+                'wrap-anywhere text-ink shadow-[0_18px_58px_#152a5030,0_2px_6px_#182b4710]',
                 '[--color-focus:var(--color-ink)] [--inset:32px] backdrop:bg-[rgb(23_32_53/0.35)]',
                 'motion-safe:open:animate-[open_160ms_ease-out_both]',
                 'motion-safe:open:backdrop:animate-[veil_150ms_ease-out_both]',

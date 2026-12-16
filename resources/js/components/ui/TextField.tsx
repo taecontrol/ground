@@ -4,12 +4,12 @@ import { cn } from '@/lib/cn';
 
 const controls = {
     inside: cn(
-        'block w-full rounded-field border border-sub px-3.5 py-[11px] text-[17px] caret-blue scroll-my-[60px]',
+        'block w-full scroll-my-[60px] rounded-field border border-sub px-3.5 py-[11px] text-[17px] caret-blue',
         'focus:outline-[3px] focus:outline-offset-2 focus:outline-blue aria-invalid:border-red',
     ),
     outside: cn(
         'block w-full rounded-field border-2 border-[#c0d4ff] bg-field px-[17px] py-[13px]',
-        'text-[22px] font-[500] text-white caret-white shadow-[inset_0_2px_4px_#12247055] scroll-my-24',
+        'scroll-my-24 text-[22px] font-[500] text-white caret-white shadow-[inset_0_2px_4px_#12247055]',
         'focus:outline-[3px] focus:outline-offset-[3px] focus:outline-[#b7eaff]',
         'aria-invalid:border-[#ff8f9d] aria-invalid:shadow-[inset_0_-2px_#ff8f9d,inset_0_2px_4px_#12247055]',
         'max-md:text-[20px]',

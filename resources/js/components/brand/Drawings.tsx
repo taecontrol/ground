@@ -105,7 +105,7 @@ export function Drawing({
             className={cn(
                 'relative isolate mb-[22px] grid place-items-center',
                 dotted &&
-                    "before:absolute before:inset-x-0 before:-top-[54px] before:-bottom-5 before:-z-1 before:bg-dots before:content-['']",
+                    "before:absolute before:inset-x-0 before:-top-[54px] before:-bottom-5 before:-z-1 before:content-[''] before:bg-dots",
                 dotted &&
                     'before:[mask-image:radial-gradient(ellipse_closest-side,transparent_25%,#0008_52%,transparent_100%)]',
                 className,
