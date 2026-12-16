@@ -57,3 +57,33 @@ export interface NewLink {
     url: string;
     expires_at: string;
 }
+
+export interface ListedPasskey {
+    id: number;
+    name: string | null;
+    created_at: string;
+    last_used_at: string | null;
+}
+
+export interface PendingPairing {
+    id: number;
+    name: string;
+    expires_at: string;
+}
+
+export interface Keyring {
+    passkeys: ListedPasskey[];
+    link: PendingPairing | null;
+}
+
+export interface NewPairingLink {
+    id: number;
+    url: string;
+    expires_at: string;
+}
+
+export interface PairingOwner {
+    passkey: string;
+    name: string;
+    email: string;
+}
