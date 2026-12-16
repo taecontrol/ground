@@ -4,7 +4,7 @@ Ground is shared memory and visible work for a group of people and their agents.
 
 Each community runs its own Ground at its own URL, with its own MCP server.
 
-The product shape is in [docs/shape.md](docs/shape.md).
+The product shape is in [PRODUCT.md](PRODUCT.md).
 
 ## Install
 

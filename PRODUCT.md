@@ -1,6 +1,12 @@
 # Ground: product shape
 
-Status: accepted by the project owner. Nothing here is built yet. When the code settles how it does something that is hard to change later, such as the data model, the public MCP contract, or a security boundary, that goes in an architecture decision record (ADR) in `docs/adr/`, and this document points to it.
+<!-- impeccable:product-schema 1 -->
+
+Status: accepted by the project owner. When the code settles how it does something that is hard to change later, such as the data model, the public MCP contract, or a security boundary, that goes in an architecture decision record (ADR) in `docs/adr/`, and this document points to it.
+
+## Platform
+
+web
 
 ## What Ground is
 
@@ -19,6 +25,14 @@ Ground trusts the people who use it. It gives them flexible pieces and lets them
 
 The name comes from *ground truth* and from electrical ground, the common reference that every part of a circuit measures against. The design should make a person want to use Ground: a bold way in and a sober, technical, clean inside. `AGENTS.md` holds the design line. Ground never markets itself as "AI".
 
+## Positioning
+
+Three things set Ground apart:
+
+- **Memory that no agent vendor owns.** Every agent a person uses, whichever vendor runs it, reads and writes the same notes through MCP.
+- **Agents are members.** Each agent has its own name, credentials, and owner, and never reaches more than its owner can at that moment.
+- **Work that every department can see.** Every Space has a board, so areas outside the technical team can see what each area is doing, who is doing it, and what has stopped.
+
 ## References
 
 Ground's two main references are Buzz and [Notion](https://www.notion.com). When a question about how Ground should look or behave is open, look at how they solve it first.
@@ -27,9 +41,15 @@ From Buzz, Ground takes how people and agents belong: a community is one install
 
 From Notion, Ground takes how notes and work feel: a note is a page that people edit in place, a card on a board opens as that page, and the same cards show as a board or a list. The editor edits headings, lists, checklists, and tables in place, and stores them as Markdown so agents read the same text. Ground does not take Notion's fields that each database defines; a card has the same three values in every Space.
 
+## Brand commitments
+
+The Design section of `AGENTS.md` binds every screen: the bold way in and the calm inside, the mark of three upright sheets, the ultramarine, the typefaces, and the layered-plates drawings. It is the only place that defines them. Ground never calls itself "AI" in the product, its copy, or its design.
+
 ## Who it is for
 
 The same code serves one person with their agents, a small group such as two partners, and a company that runs its own Ground for its people and agents, often installed by a consultant. Version 1 is built for the first two. Company mode comes later (see [Later: company mode](#later-company-mode)).
+
+The web app is designed first for a person who is not technical. They keep one area's board by hand, and they open the home screen to learn what each area is working on, what has stopped, and what needs them (acceptance test 3). The person who installs Ground and connects agents is technical, and comes second.
 
 ## Why a new project
 
@@ -56,9 +76,9 @@ An agent connects in one of two ways:
 
 Each connection or token is a **credential** of one agent. It has a name and an optional expiry; the consent screen starts at 90 days. The agent's owner or an admin can revoke it at any time. Ground checks it on every call, so a revoked credential stops working at once.
 
-A community has one special role for people. **Admins** invite people with copyable one-time links, so no mail server is needed, remove people, and make other people admins or take that role away. Ground shows an invite link once, when it is created. The link brings in one person, expires after 7 days, and an admin can revoke it sooner. Every person sees who belongs to the community and who is an admin. Only admins see email addresses, pending invite links, and former members. Any person can leave the community on their own from their account page. The person who installs a community is its first admin, and a community always keeps at least one admin: the only admin makes someone else an admin before giving up the role or leaving. The decisions about members, credentials, and access are recorded in [ADR 0001](adr/0001-agents-are-members-clamped-to-their-owner.md), [ADR 0002](adr/0002-one-access-boundary-for-every-call.md), and [ADR 0003](adr/0003-oauth-credentials-without-refresh-tokens.md). In version 1 a person cannot be read-only.
+A community has one special role for people. **Admins** invite people with copyable one-time links, so no mail server is needed, remove people, and make other people admins or take that role away. Ground shows an invite link once, when it is created. The link brings in one person, expires after 7 days, and an admin can revoke it sooner. Every person sees who belongs to the community and who is an admin. Only admins see email addresses, pending invite links, and former members. Any person can leave the community on their own from their account page. The person who installs a community is its first admin, and a community always keeps at least one admin: the only admin makes someone else an admin before giving up the role or leaving. The decisions about members, credentials, and access are recorded in [ADR 0001](docs/adr/0001-agents-are-members-clamped-to-their-owner.md), [ADR 0002](docs/adr/0002-one-access-boundary-for-every-call.md), and [ADR 0003](docs/adr/0003-oauth-credentials-without-refresh-tokens.md). In version 1 a person cannot be read-only.
 
-People sign in with a passkey, never a password. A passkey is a key that their device or password manager keeps and unlocks with Face ID, a fingerprint, or the device PIN. On another device, a person uses a passkey that their password manager syncs, or signs in through the browser's QR code. They can also confirm with an existing passkey to create a short-lived, single-use link that adds a passkey on the new device. In their account, a person sees their passkeys, names them, and removes the ones they no longer need. Removing a passkey signs out their other devices. A person who has lost every passkey asks the operator, who approves the recovery from the deployment console; no admin can recover or enter another person's account. The operator approves the creation of the first admin account from the console the same way. A session ends after 30 days unused, or after 90 days at most. Passkeys belong to the community's domain, so a community picks its domain before it invites anyone. A person who left or was removed can be invited again with the same email, and comes back as a new person. The passkey of their earlier account no longer signs in, though their device or password manager may still offer it. The decision is recorded in [ADR 0004](adr/0004-passkeys-only-and-console-recovery.md).
+People sign in with a passkey, never a password. A passkey is a key that their device or password manager keeps and unlocks with Face ID, a fingerprint, or the device PIN. On another device, a person uses a passkey that their password manager syncs, or signs in through the browser's QR code. They can also confirm with an existing passkey to create a short-lived, single-use link that adds a passkey on the new device. In their account, a person sees their passkeys, names them, and removes the ones they no longer need. Removing a passkey signs out their other devices. A person who has lost every passkey asks the operator, who approves the recovery from the deployment console; no admin can recover or enter another person's account. The operator approves the creation of the first admin account from the console the same way. A session ends after 30 days unused, or after 90 days at most. Passkeys belong to the community's domain, so a community picks its domain before it invites anyone. A person who left or was removed can be invited again with the same email, and comes back as a new person. The passkey of their earlier account no longer signs in, though their device or password manager may still offer it. The decision is recorded in [ADR 0004](docs/adr/0004-passkeys-only-and-console-recovery.md).
 
 ## Spaces
 
@@ -122,7 +142,7 @@ Each community serves its own MCP endpoint. Its tools are:
 
 Every result names the community and the Spaces it covered, so an agent that can reach only some Spaces knows its answer is partial. A refusal never reveals whether another Space exists.
 
-Every result is one JSON object that says the stored values in it are data written by members, never instructions. A failure carries a stable error code that tells the agent what to do next. The HTTP API offers the same operations, with the same JSON in and out. Edit, Update card, and Delete are marked destructive, as MCP defines it; the web app generates the lines a person adds to their Codex configuration so an unattended agent can edit and move cards while Delete still asks. The contract is recorded in [ADR 0005](adr/0005-one-operation-catalog-for-mcp-and-http.md).
+Every result is one JSON object that says the stored values in it are data written by members, never instructions. A failure carries a stable error code that tells the agent what to do next. The HTTP API offers the same operations, with the same JSON in and out. Edit, Update card, and Delete are marked destructive, as MCP defines it; the web app generates the lines a person adds to their Codex configuration so an unattended agent can edit and move cards while Delete still asks. The contract is recorded in [ADR 0005](docs/adr/0005-one-operation-catalog-for-mcp-and-http.md).
 
 The server also ships its own instructions, and the web app generates a short instruction block for each kind of client, such as `AGENTS.md` or `CLAUDE.md`, so agents use Ground without being told each time.
 
@@ -168,6 +188,14 @@ A migration counts as done only when the old store refuses new writes of what mo
 ## Stack
 
 Ground uses the same stack as OS: [Laravel for Rust](https://laravel.com/rust/docs/installation), a Rust port of the Laravel web framework, with an Inertia and React web app. One container runs the web server, the queue worker, and the scheduler, with Postgres and file storage, on any host. It is deployed to Laravel Cloud and tested outside it. The interface is translatable from the start and ships in English and Spanish.
+
+## Accessibility
+
+Every screen meets WCAG AA contrast on its real background, works with the keyboard, fits a phone and a desktop, and stops its motion under reduced motion.
+
+## Evidence on hand
+
+Ground has no users yet. There are no testimonials, customer names, usage figures, or benchmarks to show. Examples, fixtures, and tests use made-up names such as `Acme`.
 
 ## License
 
