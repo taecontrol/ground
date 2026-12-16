@@ -145,6 +145,7 @@ export const es: Copy = {
     lostKeys: '¿Perdiste tus llaves de acceso?',
     recoverTitle: 'Recupera tu cuenta',
     recoverFailed: 'Ground no pudo empezar la recuperación. Inténtalo de nuevo.',
+    recoverEnded: 'Esta solicitud de recuperación ya no está activa.',
     recoverGive: 'Dale al operador tu correo y esta referencia.',
     recoverOperator: 'Solo quien opera el servidor puede aprobar la recuperación. Un admin no puede hacerlo.',
     recoverStay: 'Deja esta pestaña abierta. Se actualizará sola.',

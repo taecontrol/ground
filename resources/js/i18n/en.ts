@@ -143,6 +143,7 @@ export const en = {
     lostKeys: 'Lost your passkeys?',
     recoverTitle: 'Recover your account',
     recoverFailed: 'Ground could not start recovery. Try again.',
+    recoverEnded: 'This recovery request is no longer active.',
     recoverGive: 'Give the operator your email and this reference.',
     recoverOperator: 'Only the person who runs the server can approve recovery. An admin can’t do this.',
     recoverStay: 'Leave this tab open. It updates on its own.',

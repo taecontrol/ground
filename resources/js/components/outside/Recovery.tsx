@@ -10,9 +10,11 @@ import { createPasskey } from '@/lib/passkeys';
 import type { RecoveryStatus } from '@/types';
 import { RaisedButton } from './RaisedButton';
 
+export type RecoveryNotice = 'recoverEnded' | 'recoverUnconfirmed';
+
 interface Props {
     status: RecoveryStatus;
-    show: (next: RecoveryStatus | null) => void;
+    show: (next: RecoveryStatus | null, notice?: RecoveryNotice) => void;
     enter: () => Promise<void>;
 }
 
@@ -34,7 +36,7 @@ export function Recovery({ status, show, enter }: Props) {
             const reply = await send<RecoveryStatus>('get', '/recover/request');
             if (stopped) return;
             if (reply.status === 404) {
-                show(null);
+                show(null, 'recoverEnded');
             } else if (
                 reply.ok &&
                 reply.body &&
@@ -51,10 +53,10 @@ export function Recovery({ status, show, enter }: Props) {
         };
     }, [busy, waiting, reference, show]);
 
-    async function reconcile(failure: Problem) {
+    async function reconcile(failure: Problem, notice?: RecoveryNotice) {
         const current = await send<RecoveryStatus>('get', '/recover/request');
         if (current.status === 404) {
-            show(null);
+            show(null, notice);
         } else if (!current.ok || !current.body) {
             setProblem(failure === 'recoverRefused' ? 'recoverUnconfirmed' : 'unconfirmed');
         } else if (current.body.reference !== reference || current.body.state !== status.state) {
@@ -87,7 +89,7 @@ export function Recovery({ status, show, enter }: Props) {
                 { 'X-Ground-Reference': reference },
             );
             if (!options.ok || !options.body) {
-                await reconcile('failure');
+                await reconcile('failure', 'recoverEnded');
                 return;
             }
             const credential = await createPasskey(options.body).catch(() => null);
@@ -99,7 +101,7 @@ export function Recovery({ status, show, enter }: Props) {
             if (result.ok) {
                 await enter();
             } else {
-                await reconcile('recoverRefused');
+                await reconcile('recoverRefused', result.status === 0 ? 'recoverUnconfirmed' : 'recoverEnded');
             }
         } finally {
             setBusy(false);
@@ -158,7 +160,7 @@ export function Recovery({ status, show, enter }: Props) {
                     {copy[problem]}
                 </Message>
             )}
-            <Button variant="outside" onClick={cancel} disabled={busy} className="mt-4 -ml-3 px-3">
+            <Button variant="outside" onClick={cancel} disabled={busy} className="mt-4 -ml-[12px] px-[12px]">
                 <Icon name="back" className="size-[18px]" />
                 {copy.cancel}
             </Button>

@@ -2,7 +2,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Entrance, EntranceName, entranceAction } from '@/components/outside/Entrance';
 import { RaisedButton } from '@/components/outside/RaisedButton';
-import { Recovery } from '@/components/outside/Recovery';
+import { Recovery, type RecoveryNotice } from '@/components/outside/Recovery';
 import { Domain } from '@/components/outside/Title';
 import { Button } from '@/components/ui/Button';
 import { Message } from '@/components/ui/Message';
@@ -23,10 +23,10 @@ interface Props extends SharedProps {
 export default function SignIn() {
     const { copy } = useLocale();
     const { community, app_url, ended, status } = usePage<Props>().props;
-    const [problem, setProblem] = useState<'failed' | 'recoverFailed' | 'unconfirmed' | null>(null);
+    const [problem, setProblem] = useState<'failed' | 'recoverFailed' | 'unconfirmed' | RecoveryNotice | null>(null);
     const outside = useRef<HTMLDivElement>(null);
     const name = community ?? '';
-    const show = useRecoveryNavigation(status);
+    const show = useRecoveryNavigation(status, setProblem);
 
     async function requestRecovery() {
         setProblem(null);
@@ -81,7 +81,11 @@ export default function SignIn() {
                                 onPress={signIn}
                             />
                             {problem && (
-                                <Message problem id="sign-in-error" className={cn(entranceAction, 'mt-5')}>
+                                <Message
+                                    problem={problem !== 'recoverEnded'}
+                                    id="sign-in-error"
+                                    className={cn(entranceAction, 'mt-5')}
+                                >
                                     {copy[problem]}
                                 </Message>
                             )}
@@ -91,6 +95,7 @@ export default function SignIn() {
                             <Button
                                 variant="outside"
                                 id="lost-keys"
+                                aria-describedby={problem && problem !== 'failed' ? 'sign-in-error' : undefined}
                                 className="mx-auto mt-5 flex w-fit"
                                 onClick={requestRecovery}
                             >
@@ -112,7 +117,7 @@ export default function SignIn() {
     );
 }
 
-function useRecoveryNavigation(status: Props['status']) {
+function useRecoveryNavigation(status: Props['status'], setNotice: (notice: RecoveryNotice | null) => void) {
     const previous = useRef<DOMRect[] | null>(null);
     useLayoutEffect(() => {
         const before = previous.current;
@@ -156,14 +161,18 @@ function useRecoveryNavigation(status: Props['status']) {
         );
     }, [status]);
 
-    return useCallback((next: RecoveryStatus | null) => {
-        previous.current = Array.from(communityParts(), (part) => part.getBoundingClientRect());
-        router.replace({
-            url: next ? '/recover' : '/sign-in',
-            preserveState: true,
-            props: (props) => ({ ...props, status: next, ended: false }),
-        });
-    }, []);
+    return useCallback(
+        (next: RecoveryStatus | null, notice?: RecoveryNotice) => {
+            setNotice(notice ?? null);
+            previous.current = Array.from(communityParts(), (part) => part.getBoundingClientRect());
+            router.replace({
+                url: next ? '/recover' : '/sign-in',
+                preserveState: true,
+                props: (props) => ({ ...props, status: next, ended: false }),
+            });
+        },
+        [setNotice],
+    );
 }
 
 function communityParts() {
