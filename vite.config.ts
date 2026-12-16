@@ -10,14 +10,14 @@ const mergeThroughCn = {
 };
 
 const baseStyleStaysInComponents = {
-    name: '@/components/ui/Button',
+    group: ['**/components/ui/Button'],
     importNames: ['pressable'],
-    message: 'A page composes components. Build a new control in resources/js/components.',
+    message: 'Pages and layouts compose components. Build a new control in resources/js/components.',
 };
 
 const headlessPartsStayInComponents = {
     group: ['@ui-sdk/**'],
-    message: 'A page composes components. Wrap a headless part in resources/js/components/ui.',
+    message: 'Pages and layouts compose components. Wrap a headless part in resources/js/components/ui.',
 };
 
 const utilitiesNotInlineStyle = {
@@ -49,14 +49,14 @@ export default defineConfig({
                 rules: { 'react/forbid-dom-props': ['error', { forbid: [utilitiesNotInlineStyle] }] },
             },
             {
-                files: ['resources/js/pages/**'],
+                files: ['resources/js/pages/**', 'resources/js/layouts/**'],
                 rules: {
                     'react/forbid-elements': ['error', { forbid: sharedControls }],
                     'no-restricted-imports': [
                         'error',
                         {
-                            paths: [mergeThroughCn, baseStyleStaysInComponents],
-                            patterns: [headlessPartsStayInComponents],
+                            paths: [mergeThroughCn],
+                            patterns: [baseStyleStaysInComponents, headlessPartsStayInComponents],
                         },
                     ],
                 },
