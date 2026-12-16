@@ -99,6 +99,13 @@ jobs:
                       exit 1
                   fi
 
+            - name: Font weights come from the theme
+              run: |
+                  if git grep -nE "font-\[[0-9]+\]|font-weight: *[0-9]" -- 'resources/js' 'resources/css' | grep -vE "font-weight: [0-9]+ [0-9]+;"; then
+                      echo "Use font-normal, font-medium, font-semibold, font-bold, or font-extrabold. The theme in resources/css/app.css sets their weights."
+                      exit 1
+                  fi
+
     container:
         name: Container
         runs-on: ubuntu-latest

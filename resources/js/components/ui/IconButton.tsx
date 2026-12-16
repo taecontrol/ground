@@ -8,7 +8,7 @@ const variants = {
     ghost: 'text-sub hover:bg-tint',
     accent: 'text-sub hover:bg-tint hover:text-blue',
     danger: 'text-sub hover:bg-blush hover:text-red',
-    outline: 'border border-[#b9c4d5] hover:bg-[#e2e9f6]',
+    outline: 'border border-edge hover:bg-hover',
 };
 
 interface Props extends Omit<ButtonProps, 'className' | 'children' | 'render' | 'aria-label' | 'title'> {

@@ -244,7 +244,7 @@ export default function Setup() {
                     <h1
                         className={cn(
                             'flex items-center justify-center gap-[0.13em] pr-[0.06em]',
-                            'text-[min(13.6vw,22cqh,220px)] leading-none font-[655] tracking-[-0.033em]',
+                            'text-[min(13.6vw,22cqh,220px)] leading-none font-extrabold tracking-[-0.033em]',
                             'max-md:flex-col max-md:gap-[0.26em] max-md:p-0 max-md:text-[min(24vw,15cqh)]',
                         )}
                     >
@@ -384,7 +384,7 @@ function Waiting({ domain, reference, approved }: { domain: string; reference: s
                         </code>
                         <CopyButton
                             copied={copied}
-                            className="max-md:absolute max-md:top-0 max-md:right-0 max-md:bg-[#1534c3] max-md:text-white"
+                            className="max-md:absolute max-md:top-0 max-md:right-0 max-md:bg-field max-md:text-white"
                             onPress={() => void copyCommand()}
                         />
                     </dd>
@@ -392,7 +392,7 @@ function Waiting({ domain, reference, approved }: { domain: string; reference: s
             </dl>
             <div
                 className={cn(
-                    'mb-1.5 flex min-h-[27px] items-center justify-center gap-[13px] text-[18px] font-[585]',
+                    'mb-1.5 flex min-h-[27px] items-center justify-center gap-[13px] text-[18px] font-bold',
                     approved && 'gap-[7px]',
                     !approved &&
                         announced &&

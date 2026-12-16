@@ -24,7 +24,7 @@ export function Message({ children, problem = false, id, className }: Props) {
                 'flex items-start gap-[9px] rounded-field bg-field px-4 py-3.5 text-left text-[16px] leading-[1.45]',
                 'max-md:p-3 max-md:leading-[1.5] max-md:tracking-[0.01em]',
                 problem && 'bg-blush text-red',
-                problem && fresh.current && 'motion-safe:animate-[open_190ms_both]',
+                problem && fresh.current && 'motion-safe:animate-[open_200ms_both]',
                 className,
             )}
             role={problem ? 'alert' : undefined}

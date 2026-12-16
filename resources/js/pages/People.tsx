@@ -132,7 +132,6 @@ export default function People() {
                         <DialogActions className="mt-3.5">
                             <Button
                                 variant="plain"
-                                size="lg"
                                 className={decision}
                                 pendingAnnouncement={copy.role}
                                 onClick={() =>
@@ -145,7 +144,6 @@ export default function People() {
                             {!open.person.is_you && (
                                 <Button
                                     variant="plain"
-                                    size="lg"
                                     className={cn(decision, 'text-red hover:bg-blush')}
                                     onClick={() => setOpen({ kind: 'remove', person: open.person })}
                                 >
@@ -209,7 +207,9 @@ export default function People() {
                         onSelect={setSection}
                     />
                 )}
-                {alone && <h2 className="border-b border-rule pt-2.5 pb-3.5 text-[17px] font-[560]">{copy.pending}</h2>}
+                {alone && (
+                    <h2 className="border-b border-rule pt-2.5 pb-3.5 text-[17px] font-semibold">{copy.pending}</h2>
+                )}
                 <div
                     key={shown}
                     id="listing"
@@ -242,7 +242,7 @@ export default function People() {
                                         {person.is_admin && (
                                             <span
                                                 className={cn(
-                                                    'flex items-center gap-1.5 text-[14px] font-[520] text-blue',
+                                                    'flex items-center gap-1.5 text-[14px] font-medium text-blue',
                                                     'max-md:gap-1 max-md:text-[13px]',
                                                 )}
                                             >
@@ -273,7 +273,7 @@ export default function People() {
                                                     separatorClassName="before:mx-2"
                                                 />
                                             </RowText>
-                                            <span className="text-[14px] font-[500] text-sub max-md:text-[13px]">
+                                            <span className="text-[14px] font-medium text-sub max-md:text-[13px]">
                                                 {copy.revoke}
                                             </span>
                                         </Row>
@@ -327,7 +327,7 @@ function Nothing({ children }: { children: string }) {
             <Drawing dotted>
                 <Stack layers={1} />
             </Drawing>
-            <h2 className="text-[22px] font-[560] tracking-[-0.02em]">{children}</h2>
+            <h2 className="text-[22px] font-semibold tracking-[-0.02em]">{children}</h2>
         </div>
     );
 }

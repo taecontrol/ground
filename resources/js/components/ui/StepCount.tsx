@@ -7,7 +7,7 @@ export function StepCount({ number, total, className }: { number: number; total:
     return (
         <p
             data-slot="step-count"
-            className={cn('mb-3 font-mono text-[14px] leading-[1.45] font-[500] tracking-[0.045em]', className)}
+            className={cn('mb-3 font-mono text-[14px] leading-[1.45] font-medium tracking-[0.045em]', className)}
         >
             <span className="sr-only">{copy.step} </span>
             {fill(copy.count, { n: String(number), total: String(total) })}

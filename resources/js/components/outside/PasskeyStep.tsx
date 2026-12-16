@@ -44,7 +44,7 @@ export function PasskeyStep({ number, total, name, email, register, back }: Prop
                     {copy.keyTitle}
                 </Title>
                 <div className="mt-6 text-[17px] wrap-anywhere max-lg:mt-3.5">
-                    <strong className="text-[21px] font-[590]">{name}</strong>
+                    <strong className="text-[21px] font-bold">{name}</strong>
                     <Email address={email} className="block text-sky" />
                 </div>
             </div>

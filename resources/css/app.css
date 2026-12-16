@@ -26,19 +26,30 @@
     --font-sans: Outfit, ui-sans-serif, system-ui, sans-serif;
     --font-mono: 'Spline Sans Mono', ui-monospace, monospace;
 
+    --font-weight-*: initial;
+    --font-weight-normal: 400;
+    --font-weight-medium: 500;
+    --font-weight-semibold: 560;
+    --font-weight-bold: 600;
+    --font-weight-extrabold: 650;
+
     --color-*: initial;
     --color-white: #fff;
     --color-ink: #172035;
     --color-sub: #47556d;
     --color-blue: #214fda;
     --color-rule: #d2dae8;
+    --color-edge: #c3cfe1;
     --color-tint: #f3f6fc;
     --color-canvas: #edf1f8;
+    --color-hover: #e2e9f6;
+    --color-selected: #dce5f5;
     --color-ocean: #2146ed;
     --color-sky: #e2edff;
     --color-night: #122470;
     --color-deep: #10267f;
     --color-field: #1536c7;
+    --color-shade: #1231b8;
     --color-amber: #ffdb79;
     --color-mint: #adffd6;
     --color-red: #931a32;
@@ -103,7 +114,7 @@
     h1 {
         font-size: 30px;
         line-height: 1.18;
-        font-weight: 570;
+        font-weight: var(--font-weight-bold);
         letter-spacing: -0.024em;
         text-wrap: balance;
         overflow-wrap: anywhere;

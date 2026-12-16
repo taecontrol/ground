@@ -208,7 +208,7 @@ export function Passkeys({ passkeys, link }: Keyring) {
                                 id={`name-${passkey.id}`}
                                 variant="link"
                                 className={cn(
-                                    'min-h-9 flex-none gap-[7px] rounded-small px-[11px] font-[560]',
+                                    'min-h-9 flex-none gap-[7px] rounded-small px-[11px]',
                                     'max-md:min-h-11 max-md:gap-1 max-md:px-1 max-md:text-[14px]',
                                     hiddenWhileRenaming,
                                 )}
@@ -333,7 +333,7 @@ export function Passkeys({ passkeys, link }: Keyring) {
 }
 
 const keyText = 'mr-2 flex min-w-0 flex-1 flex-col items-start gap-px';
-const keyName = 'text-[16px] leading-[1.35] font-[560] tracking-[-0.01em] wrap-anywhere max-md:text-balance';
+const keyName = 'text-[16px] leading-[1.35] font-semibold tracking-[-0.01em] wrap-anywhere max-md:text-balance';
 const keyDetail = 'text-[14px] leading-[1.45] text-sub';
-const nameless = 'font-[500] text-sub';
+const nameless = 'font-medium text-sub';
 const hiddenWhileRenaming = 'group-has-[[data-rename]]/key:invisible';

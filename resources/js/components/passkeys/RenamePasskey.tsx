@@ -80,10 +80,10 @@ export function RenamePasskey({ passkey, onDone }: Props) {
                     onSubmit={save}
                 />
                 <DialogActions className="mt-[19px]">
-                    <Button variant="primary" size="lg" pendingAnnouncement={copy.save} onClick={save}>
+                    <Button variant="primary" pendingAnnouncement={copy.save} onClick={save}>
                         {copy.save}
                     </Button>
-                    <Button variant="ghost" size="lg" onClick={() => void onDone('kept')}>
+                    <Button variant="ghost" onClick={() => void onDone('kept')}>
                         {copy.cancel}
                     </Button>
                 </DialogActions>
@@ -106,7 +106,7 @@ export function RenamePasskey({ passkey, onDone }: Props) {
                 id={id}
                 className={cn(
                     'h-7 min-h-7 w-[calc(100%-8px)] min-w-0 rounded-small bg-sky px-[9px]',
-                    'text-[16px] font-[560] tracking-[-0.01em] caret-blue focus:outline-none',
+                    'text-[16px] font-semibold tracking-[-0.01em] caret-blue focus:outline-none',
                     'aria-invalid:outline aria-invalid:-outline-offset-1 aria-invalid:outline-red aria-invalid:outline-solid',
                 )}
                 autoComplete="off"
@@ -127,7 +127,7 @@ export function RenamePasskey({ passkey, onDone }: Props) {
             />
             {issue && (
                 <p
-                    className="absolute top-[31px] right-11 text-[14px] leading-[1.4] font-[510] text-red"
+                    className="absolute top-[31px] right-11 text-[14px] leading-[1.4] font-medium text-red"
                     role="alert"
                     id={`${id}-message`}
                 >

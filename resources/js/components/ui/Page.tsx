@@ -49,7 +49,7 @@ export function Facts({ facts }: { facts: Fact[] }) {
                     className="grid grid-cols-[20px_1fr] gap-x-3 gap-y-[5px] border-t border-rule py-5"
                 >
                     <Icon name={fact.icon} className="mt-0.5 text-sub" />
-                    <dt className="text-[15px] font-[590]">{fact.term}</dt>
+                    <dt className="text-[15px] font-bold">{fact.term}</dt>
                     <dd className="col-start-2 text-pretty wrap-anywhere text-sub max-md:text-[17px] max-md:tracking-[0.01em]">
                         {fact.detail}
                     </dd>
@@ -72,7 +72,7 @@ export function Section({ id, icon, title, className, children }: SectionProps) 
         <section className={cn('border-t border-rule pt-5', className)} aria-labelledby={id}>
             <h2
                 id={id}
-                className="grid grid-cols-[20px_minmax(0,1fr)] items-center gap-3 text-[15px] font-[590] wrap-anywhere"
+                className="grid grid-cols-[20px_minmax(0,1fr)] items-center gap-3 text-[15px] font-bold wrap-anywhere"
             >
                 <Icon name={icon} className="text-sub" />
                 {title}

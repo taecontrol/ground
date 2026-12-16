@@ -30,7 +30,7 @@ export default function Home() {
             <Head title={`${heading} · Ground`} />
             {welcome ? (
                 <EmptyState title={heading} layers={first ? 1 : 3}>
-                    {first && <p className={cn(emptyStateText, 'font-[500] text-ink')}>{copy.first}</p>}
+                    {first && <p className={cn(emptyStateText, 'font-medium text-ink')}>{copy.first}</p>}
                     {first && !failed ? (
                         <CreateLink
                             className="mt-6"

@@ -9,7 +9,7 @@ const controls = {
     ),
     outside: cn(
         'block w-full rounded-field border-2 border-[#c0d4ff] bg-field px-[17px] py-[13px]',
-        'scroll-my-24 text-[22px] font-[500] text-white caret-white shadow-[inset_0_2px_4px_#12247055]',
+        'scroll-my-24 text-[22px] font-medium text-white caret-white shadow-[inset_0_2px_4px_#12247055]',
         'focus:outline-[3px] focus:outline-offset-[3px] focus:outline-[#b7eaff]',
         'aria-invalid:border-[#ff8f9d] aria-invalid:shadow-[inset_0_-2px_#ff8f9d,inset_0_2px_4px_#12247055]',
         'max-md:text-[20px]',
@@ -56,7 +56,7 @@ export function TextField({
 }: Props) {
     return (
         <Field className={cn('text-left', className)} name={name} invalid={error !== null}>
-            {label && <FieldLabel className="mb-2 block font-[570]">{label}</FieldLabel>}
+            {label && <FieldLabel className="mb-2 block font-semibold">{label}</FieldLabel>}
             <FieldControl
                 id={name}
                 type={type}
@@ -77,9 +77,9 @@ export function TextField({
             {error !== null && (
                 <FieldError
                     className={cn(
-                        'mt-2.5 flex items-center gap-[9px] text-left font-[510]',
+                        'mt-2.5 flex items-center gap-[9px] text-left font-medium',
                         "before:size-5 before:flex-none before:rounded-full before:bg-[#d42a48] before:content-['!'_/_'']",
-                        'before:text-center before:text-[14px] before:leading-5 before:font-[700] before:text-white',
+                        'before:text-center before:text-[14px] before:leading-5 before:font-extrabold before:text-white',
                         errors[surface],
                         errorClassName,
                     )}

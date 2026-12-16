@@ -50,7 +50,7 @@ export function Dialog({
                 'm-auto max-h-[calc(100dvh-40px)] w-[428px] max-w-[calc(100%-40px)] rounded-pane border-0 bg-white p-0',
                 'wrap-anywhere text-ink shadow-[0_18px_58px_#152a5030,0_2px_6px_#182b4710]',
                 '[--color-focus:var(--color-ink)] [--inset:32px] backdrop:bg-[rgb(23_32_53/0.35)]',
-                'motion-safe:open:animate-[open_160ms_ease-out_both]',
+                'motion-safe:open:animate-[open_150ms_ease-out_both]',
                 'motion-safe:open:backdrop:animate-[veil_150ms_ease-out_both]',
                 'max-md:mt-auto max-md:mb-0 max-md:max-h-[calc(100dvh-14px)] max-md:w-[min(100%,510px)] max-md:max-w-full',
                 'max-md:rounded-b-none max-md:pb-[env(safe-area-inset-bottom)] max-md:[--inset:22px]',
@@ -81,7 +81,7 @@ export function Dialog({
                     id={DIALOG_TITLE}
                     tabIndex={-1}
                     className={cn(
-                        'text-[25px] leading-[1.2] font-[585] tracking-[-0.025em] text-balance outline-none max-md:text-[23px]',
+                        'text-[25px] leading-[1.2] font-bold tracking-[-0.025em] text-balance outline-none max-md:text-[23px]',
                         start && 'pr-9',
                         clearsClose && 'px-[35px]',
                     )}
@@ -112,7 +112,7 @@ export function DialogSubject({ className, children }: { className?: string; chi
     return <div className={cn('mt-2', className)}>{children}</div>;
 }
 
-export const dialogSubjectName = 'block text-[17px] leading-[1.32] font-[565] tracking-[-0.012em] text-balance';
+export const dialogSubjectName = 'block text-[17px] leading-[1.32] font-semibold tracking-[-0.012em] text-balance';
 
 export const dialogNote = 'mt-[7px] text-ink';
 
@@ -137,10 +137,10 @@ export function Choices({ label, onConfirm, onCancel }: ChoicesProps) {
 
     return (
         <DialogActions>
-            <Button variant="danger" size="lg" pendingAnnouncement={label} onClick={onConfirm}>
+            <Button variant="danger" pendingAnnouncement={label} onClick={onConfirm}>
                 {label}
             </Button>
-            <Button variant="ghost" size="lg" onClick={() => onCancel()}>
+            <Button variant="ghost" onClick={() => onCancel()}>
                 {copy.cancel}
             </Button>
         </DialogActions>

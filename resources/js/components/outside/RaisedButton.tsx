@@ -5,11 +5,11 @@ import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 
 const raised = cn(
-    'min-h-[58px] w-full rounded-button bg-white px-[22px] py-3 text-[18px] font-[600] tracking-[-0.012em] text-[#1232bb]',
-    'shadow-[0_5px_0_#1231b8,0_9px_17px_#0a288f38]',
-    'motion-safe:transition-[translate,box-shadow] motion-safe:duration-140',
-    'not-aria-busy:hover:-translate-y-[3px] not-aria-busy:hover:shadow-[0_8px_0_#1231b8,0_11px_18px_#0c29944d]',
-    'not-aria-busy:active:translate-y-[3px] not-aria-busy:active:shadow-[0_2px_0_#1231b8]',
+    'min-h-[58px] w-full rounded-button bg-white px-[22px] py-3 text-[18px] font-bold tracking-[-0.012em] text-field',
+    'shadow-[0_5px_0_var(--color-shade),0_9px_17px_#0a288f38]',
+    'motion-safe:transition-[translate,box-shadow] motion-safe:duration-150',
+    'not-aria-busy:hover:-translate-y-[3px] not-aria-busy:hover:shadow-[0_8px_0_var(--color-shade),0_11px_18px_#0c29944d]',
+    'not-aria-busy:active:translate-y-[3px] not-aria-busy:active:shadow-[0_2px_0_var(--color-shade)]',
     'aria-busy:cursor-wait aria-busy:bg-night aria-busy:text-white aria-busy:shadow-none',
     'max-md:min-h-14 max-md:px-[18px] max-md:text-[17px]',
 );
@@ -66,7 +66,7 @@ export function RaisedButton({
                             name={icon}
                             className={cn(
                                 'rotate-180 group-hover:translate-x-[5px]',
-                                'motion-safe:transition-[translate] motion-safe:duration-160',
+                                'motion-safe:transition-[translate] motion-safe:duration-150',
                                 size === 'xl' ? 'size-[26px]' : 'size-[23px]',
                             )}
                         />

@@ -10,7 +10,7 @@ export function Avatar({ name, icon, className, iconClassName }: Props) {
     return (
         <span
             className={cn(
-                'grid size-[42px] flex-none place-items-center rounded-full bg-sky text-[15px] font-[570] text-[#244dbe]',
+                'grid size-[42px] flex-none place-items-center rounded-full bg-sky text-[15px] font-semibold text-blue',
                 'max-md:size-9 max-md:text-[13px]',
                 className,
             )}
