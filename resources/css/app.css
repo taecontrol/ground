@@ -22,9 +22,12 @@
 }
 
 @theme {
+    --font-*: initial;
     --font-sans: Outfit, ui-sans-serif, system-ui, sans-serif;
     --font-mono: 'Spline Sans Mono', ui-monospace, monospace;
 
+    --color-*: initial;
+    --color-white: #fff;
     --color-ink: #172035;
     --color-sub: #47556d;
     --color-blue: #214fda;
@@ -42,6 +45,7 @@
     --color-blush: #fff0ed;
     --color-focus: #1841ba;
 
+    --radius-*: initial;
     --radius-small: 10px;
     --radius-button: 12px;
     --radius-field: 14px;
