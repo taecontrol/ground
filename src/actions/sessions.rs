@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use laravel::auth::Auth;
 use laravel::db::{self, col};
+use laravel::model::update;
 use laravel::session::Session;
 use serde_json::json;
 
@@ -16,6 +17,7 @@ const STARTED_AT: &str = "auth.started_at";
 pub enum Through<'a> {
     NewAccount,
     NewPasskey(i64),
+    Recovered(i64),
     Passkey(&'a UsedPasskey),
 }
 
@@ -25,12 +27,23 @@ pub async fn start(
     person: &Person,
     through: Through<'_>,
 ) -> laravel::Result<bool> {
+    let recovered = matches!(through, Through::Recovered(_));
     let Some(started_at) = admit(person, through).await? else {
         return Ok(false);
     };
 
     auth.login(person).await?;
     session.put(STARTED_AT, started_at);
+    if recovered {
+        update!(Person::query().filter(
+            Person::member_id.eq(person.member_id)
+                & Person::sessions_ended_at.is_not_null()
+                & Person::kept_session.is_null()
+        ) {
+            kept_session: session.id(),
+        })
+        .await?;
+    }
 
     Ok(true)
 }
@@ -48,7 +61,7 @@ pub async fn admit(person: &Person, through: Through<'_>) -> laravel::Result<Opt
 
         let (passkey, used) = match through {
             Through::NewAccount => (None, None),
-            Through::NewPasskey(id) => (Some(id), None),
+            Through::NewPasskey(id) | Through::Recovered(id) => (Some(id), None),
             Through::Passkey(used) => (Some(used.id), Some(&used.result)),
         };
         let mut detail = None;

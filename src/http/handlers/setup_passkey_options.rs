@@ -27,12 +27,14 @@ pub async fn store(
         .await?
         .or_abort(404)?;
 
+    let user_handle = grant.webauthn_user_handle.or_abort(404)?;
+
     let account = SetupAccount {
         grant_id: grant.id,
         community: account.community,
         name: account.name,
         email: account.email,
-        user_handle: grant.webauthn_user_handle,
+        user_handle,
     };
 
     Ok(Json(passkeys.begin_setup(&session, &account).await?))

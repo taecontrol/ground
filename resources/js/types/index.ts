@@ -16,6 +16,10 @@ export interface SharedProps {
 
 export type SetupStatus = { state: 'waiting'; reference: string } | { state: 'approved'; reference: string };
 
+export type RecoveryStatus =
+    | { state: 'waiting'; reference: string }
+    | { state: 'approved'; reference: string; name: string; email: string };
+
 export interface ListedPerson {
     id: number;
     name: string;
@@ -86,4 +90,27 @@ export interface PairingOwner {
     passkey: string;
     name: string;
     email: string;
+}
+
+export type SecurityEventKind =
+    | 'account_created'
+    | 'account_recovered'
+    | 'signed_in'
+    | 'signed_out'
+    | 'identity_confirmed'
+    | 'admin_granted'
+    | 'admin_revoked'
+    | 'passkey_added'
+    | 'passkey_renamed'
+    | 'passkey_removed'
+    | 'pairing_link_created'
+    | 'pairing_link_cancelled';
+
+export interface ListedSecurityEvent {
+    id: number;
+    kind: SecurityEventKind;
+    actor: 'person' | 'console';
+    actor_name: string | null;
+    subject: string | null;
+    created_at: string;
 }

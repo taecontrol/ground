@@ -1,6 +1,7 @@
 import { Head, usePage } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 import { Entrance, EntranceName, entranceAction } from '@/components/outside/Entrance';
+import { OutsideLink } from '@/components/outside/OutsideLink';
 import { RaisedButton } from '@/components/outside/RaisedButton';
 import { Domain } from '@/components/outside/Title';
 import { Message } from '@/components/ui/Message';
@@ -56,6 +57,7 @@ export default function SignIn() {
                     </Message>
                 )}
                 {ended && !failed && <Message className={cn(entranceAction, 'mt-5')}>{copy.ended}</Message>}
+                <OutsideLink href="/recover">{copy.lostKeys}</OutsideLink>
             </Entrance>
         </Outside>
     );

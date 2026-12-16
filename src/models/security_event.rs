@@ -19,6 +19,7 @@ pub enum SecurityEventKind {
     PasskeyRemoved,
     PairingLinkCreated,
     PairingLinkCancelled,
+    AccountRecovered,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
@@ -75,6 +76,14 @@ impl SecurityEvent {
 
     pub async fn by_console(person_id: i64, kind: SecurityEventKind) -> laravel::Result<()> {
         Self::record(person_id, kind, SecurityActor::Console, None, Client::Web, None).await
+    }
+
+    pub async fn by_console_about(
+        person_id: i64,
+        kind: SecurityEventKind,
+        detail: serde_json::Value,
+    ) -> laravel::Result<()> {
+        Self::record(person_id, kind, SecurityActor::Console, None, Client::Web, Some(detail)).await
     }
 
     async fn record(

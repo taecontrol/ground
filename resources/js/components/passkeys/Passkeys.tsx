@@ -17,7 +17,7 @@ import type { Keyring, ListedPasskey, NewPairingLink } from '@/types';
 import { AddPasskey } from './AddPasskey';
 import { RenamePasskey, type Renaming } from './RenamePasskey';
 
-const KEYRING = ['passkeys', 'link'];
+const KEYRING = ['passkeys', 'link', 'history'];
 const NOT_FOUND = 404;
 const WATCH_EVERY_MS = 4000;
 
