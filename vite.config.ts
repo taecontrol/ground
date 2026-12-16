@@ -5,7 +5,7 @@ import laravel from 'laravel-vite-plugin';
 import { defineConfig, lazyPlugins } from 'vite-plus';
 
 const mergeThroughCn = {
-    name: 'tailwind-merge',
+    group: ['tailwind-merge', 'tailwind-merge/**'],
     message: 'Merge classes with cn from @/lib/cn.',
 };
 
@@ -40,7 +40,8 @@ export default defineConfig({
             'react/button-has-type': 'error',
             'react/refs': 'off',
             'react/set-state-in-effect': 'off',
-            'no-restricted-imports': ['error', { paths: [mergeThroughCn] }],
+            'no-restricted-imports': ['error', { patterns: [mergeThroughCn] }],
+            'react/forbid-component-props': ['error', { forbid: [utilitiesNotInlineStyle] }],
         },
         overrides: [
             { files: ['resources/js/lib/cn.ts'], rules: { 'no-restricted-imports': 'off' } },
@@ -55,8 +56,7 @@ export default defineConfig({
                     'no-restricted-imports': [
                         'error',
                         {
-                            paths: [mergeThroughCn],
-                            patterns: [baseStyleStaysInComponents, headlessPartsStayInComponents],
+                            patterns: [mergeThroughCn, baseStyleStaysInComponents, headlessPartsStayInComponents],
                         },
                     ],
                 },
