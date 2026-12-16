@@ -22,7 +22,7 @@ The riskiest thing a pull request touches sets its level. When you are not sure,
 - Data that leaves: outbound webhooks and exports.
 - Production: its variables, secrets, domain, database, and the build, deploy, and start commands.
 - A check that gets looser: skipping, weakening, or removing a test, a lint, or a CI job.
-- The rules: this file, `AGENTS.md`, the ADRs, and `docs/shape.md`.
+- The rules: this file, `AGENTS.md`, the ADRs, and `PRODUCT.md`.
 
 A change inside one of these areas that cannot alter access or data, such as copy, a status code that grants nothing, or a test, takes the level of what it changes. Say in the pull request why it is not high.
 

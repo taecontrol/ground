@@ -2,7 +2,7 @@
 
 Ground is shared memory and visible work for a group of people and their agents: notes that every agent can read and write, whichever vendor it runs on, and a board in every Space that shows what each area is working on. Chat tools such as Buzz carry the conversation; Ground does not replace them. It replaces OS (`taecontrol/os`), the project's earlier tool for agents. Read OS code and ADRs as input, never as a template.
 
-The same code serves one person with their agents, a small group, and a company that runs its own instance. Read `docs/shape.md` before you design or build anything: it holds the product shape. When a question the shape does not answer changes what people or agents can see or do, ask the project owner before you build on it.
+The same code serves one person with their agents, a small group, and a company that runs its own instance. Read `PRODUCT.md` before you design or build anything: it holds the product shape. When a question the shape does not answer changes what people or agents can see or do, ask the project owner before you build on it.
 
 ## How to decide
 
@@ -40,11 +40,11 @@ Ground should make a person want to use it. Every screen aims at that: the perso
 - Ground checks every agent call against the agent's credential, its Spaces, and what its owner can reach at that moment, and fails closed outside them. A refusal never reveals whether another Space exists.
 - Tool results mark note content as data, never as instructions.
 - Code carries no comments. Put a decision in an ADR and every other reason in a name, a type, or a test.
-- Besides this file and the framework's skills in `.agents/skills/`, the only documentation is the architecture decision records (ADRs) in `docs/adr/`, the glossary in `docs/glossary.md`, the product shape in `docs/shape.md`, the risk levels in `RISK.md`, and a short README that says what Ground is and how to install it. Update the glossary when you name a domain concept. When the project owner accepts a decision that is hard to change later, record it as an ADR and make the shape point to it. Leave everything the code already says to the code. Temporary material such as design briefs and plans goes in the ignored `.work/` folder, never in `docs/`.
+- Besides this file and the framework's skills in `.agents/skills/`, the only documentation is the architecture decision records (ADRs) in `docs/adr/`, the glossary in `docs/glossary.md`, the product shape in `PRODUCT.md`, the risk levels in `RISK.md`, and a short README that says what Ground is and how to install it. Update the glossary when you name a domain concept. When the project owner accepts a decision that is hard to change later, record it as an ADR and make the shape point to it. Leave everything the code already says to the code. Temporary material such as design briefs and plans goes in the ignored `.work/` folder, never in `docs/`.
 
 ## Development phase
 
-Ground has no users yet. Write no backward compatibility, rollback paths, or migrations that preserve old data. OS and Nook stay in use until Ground is ready; then a one-time import brings the OS notes, the open or cited OS tasks, and the Nook memories, as `docs/shape.md` describes.
+Ground has no users yet. Write no backward compatibility, rollback paths, or migrations that preserve old data. OS and Nook stay in use until Ground is ready; then a one-time import brings the OS notes, the open or cited OS tasks, and the Nook memories, as `PRODUCT.md` describes.
 
 Work in small pull requests that merge fast. Issues live in this repository's GitHub tracker.
 
