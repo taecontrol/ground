@@ -2,7 +2,7 @@ import { usePoll } from '@inertiajs/react';
 import { Button } from '@ui-sdk/react/button';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { fill, useLocale } from '@/i18n/locale';
-import { refresh, reread, send } from '@/lib/api';
+import { refresh, send } from '@/lib/api';
 import { clock, day } from '@/lib/dates';
 import type { Keyring, ListedPasskey } from '@/types';
 import { AddPasskey } from './AddPasskey';
@@ -16,19 +16,42 @@ import { Choices, Task } from './Task';
 const NOT_FOUND = 404;
 const WATCH_EVERY_MS = 4000;
 
+interface Guide {
+    shows: number | null;
+}
+
+type Problem = 'failure' | 'unconfirmed' | null;
+
+function outcome(fresh: Keyring | null, done: boolean): Problem {
+    if (!fresh) {
+        return 'unconfirmed';
+    }
+    return done ? null : 'failure';
+}
+
 export function Passkeys({ passkeys, link }: Keyring) {
     const { copy, locale } = useLocale();
     const [editing, setEditing] = useState<number | null>(null);
     const [removing, setRemoving] = useState<ListedPasskey | null>(null);
-    const [guide, setGuide] = useState<'steps' | 'link' | null>(null);
-    const [problem, setProblem] = useState<'failure' | 'unconfirmed' | null>(null);
+    const [guide, setGuide] = useState<Guide | null>(null);
+    const [problem, setProblem] = useState<Problem>(null);
     const [focus, setFocus] = useState<string | null>(null);
-    const { start, stop } = usePoll(WATCH_EVERY_MS, { only: KEYRING }, { autoStart: false });
-    const shown = useRef(false);
+    const { start, stop } = usePoll(
+        WATCH_EVERY_MS,
+        () => ({ only: KEYRING, onSuccess: () => setProblem((known) => (known === 'unconfirmed' ? null : known)) }),
+        { autoStart: false },
+    );
+    const live = useRef(false);
     const only = passkeys.length === 1;
     const pending = link !== null;
-    const watching = pending && guide !== 'steps';
+    const shows = guide ? guide.shows : null;
+    const naming = guide !== null && shows === null;
+    const watching = (pending || shows !== null || problem === 'unconfirmed') && !naming;
     useKeepFocusedFieldVisible();
+
+    useEffect(() => {
+        void refresh<Keyring>(KEYRING).then((fresh) => setProblem(outcome(fresh, true)));
+    }, []);
 
     useEffect(() => {
         if (!watching) {
@@ -39,15 +62,15 @@ export function Passkeys({ passkeys, link }: Keyring) {
     }, [watching, start, stop]);
 
     useEffect(() => {
-        if (guide !== 'link') {
-            shown.current = false;
-        } else if (pending) {
-            shown.current = true;
-        } else if (shown.current) {
+        if (shows === null) {
+            live.current = false;
+        } else if (link?.id === shows) {
+            live.current = true;
+        } else if (live.current) {
             setGuide(null);
             setFocus('add-key');
         }
-    }, [guide, pending]);
+    }, [shows, link]);
 
     useLayoutEffect(() => {
         if (focus) {
@@ -58,21 +81,22 @@ export function Passkeys({ passkeys, link }: Keyring) {
         }
     }, [focus]);
 
-    async function settle(confirmed: boolean) {
-        if (!confirmed) {
-            setProblem((await reread()) ? 'failure' : 'unconfirmed');
-        }
+    async function settle(done: boolean) {
+        const fresh = await refresh<Keyring>(KEYRING);
+        setProblem(outcome(fresh, done));
     }
 
     function begin() {
-        setProblem(null);
+        setProblem((known) => (known === 'failure' ? null : known));
         setEditing(null);
     }
 
     async function renamed(id: number, outcome: Renaming) {
+        if (outcome !== 'kept') {
+            await settle(outcome === 'saved');
+        }
         setEditing(null);
         setFocus(`name-${id}`);
-        await settle(outcome !== 'failed');
     }
 
     async function remove() {
@@ -82,12 +106,9 @@ export function Passkeys({ passkeys, link }: Keyring) {
         const index = passkeys.findIndex((passkey) => passkey.id === removing.id);
         const neighbour = passkeys[index + 1] ?? passkeys[index - 1];
         const reply = await send('delete', `/account/passkeys/${removing.id}`);
-        if (reply.ok) {
-            await refresh(KEYRING);
-        }
+        await settle(reply.ok);
         setRemoving(null);
         setFocus(reply.ok && neighbour ? `name-${neighbour.id}` : 'add-key');
-        await settle(reply.ok);
     }
 
     function keep() {
@@ -99,26 +120,26 @@ export function Passkeys({ passkeys, link }: Keyring) {
         if (!link) {
             return;
         }
-        setProblem(null);
         const reply = await send('delete', `/account/pairing-links/${link.id}`);
-        const settled = reply.ok || reply.status === NOT_FOUND;
-        if (settled) {
-            await refresh(KEYRING);
+        const gone = reply.ok || reply.status === NOT_FOUND;
+        await settle(gone);
+        if (gone) {
             setFocus('add-key');
         }
-        await settle(settled);
     }
 
-    async function added(confirmed: boolean) {
-        const after = await refresh<Keyring>(KEYRING);
-        const newest = after?.passkeys.at(-1);
+    async function added(name: string) {
+        const earlier = new Set(passkeys.map((passkey) => passkey.id));
+        const fresh = await refresh<Keyring>(KEYRING);
+        const created = fresh?.passkeys.find((passkey) => !earlier.has(passkey.id) && passkey.name === name);
         setGuide(null);
-        if (after && newest && after.passkeys.length > passkeys.length) {
-            setFocus(`name-${newest.id}`);
-            return;
-        }
-        setFocus('add-key');
-        setProblem(after && !confirmed ? 'failure' : 'unconfirmed');
+        setFocus(created ? `name-${created.id}` : 'add-key');
+        setProblem(outcome(fresh, created !== undefined));
+    }
+
+    async function linked(id: number) {
+        setGuide((open) => open && { shows: id });
+        await settle(true);
     }
 
     async function unclear() {
@@ -127,9 +148,10 @@ export function Passkeys({ passkeys, link }: Keyring) {
         await settle(false);
     }
 
-    function closeGuide() {
-        setFocus(guide === 'link' ? 'pending' : 'add-key');
+    async function closeGuide() {
+        setFocus(shows === null ? 'add-key' : 'pending');
         setGuide(null);
+        await settle(true);
     }
 
     return (
@@ -204,7 +226,7 @@ export function Passkeys({ passkeys, link }: Keyring) {
                         )}
                     </li>
                 ))}
-                {link && guide !== 'link' && (
+                {link && shows === null && (
                     <li className="key waiting" id="pending" tabIndex={-1}>
                         <span className="slot">
                             <Icon name="link" />
@@ -235,7 +257,7 @@ export function Passkeys({ passkeys, link }: Keyring) {
                     aria-haspopup="dialog"
                     onClick={() => {
                         begin();
-                        setGuide('steps');
+                        setGuide({ shows: null });
                     }}
                 >
                     <Icon name="add" />
@@ -261,7 +283,7 @@ export function Passkeys({ passkeys, link }: Keyring) {
             {guide && (
                 <AddPasskey
                     replacing={pending}
-                    onLink={() => setGuide('link')}
+                    onLink={linked}
                     onAdded={added}
                     onUnclear={unclear}
                     onClose={closeGuide}

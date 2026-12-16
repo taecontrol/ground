@@ -1,10 +1,10 @@
 import { Button } from '@ui-sdk/react/button';
 import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useLocale } from '@/i18n/locale';
-import { refresh, send } from '@/lib/api';
+import { send } from '@/lib/api';
 import type { ListedPasskey } from '@/types';
 import { Icon } from './Icon';
-import { KEYRING, NAME_LIMIT, nameProblem } from './PasskeyName';
+import { NAME_LIMIT, nameProblem } from './PasskeyName';
 import { Task } from './Task';
 import { TextField } from './TextField';
 
@@ -20,7 +20,7 @@ export type Renaming = 'saved' | 'kept' | 'failed';
 
 interface Props {
     passkey: ListedPasskey;
-    onDone: (outcome: Renaming) => void;
+    onDone: (outcome: Renaming) => Promise<void>;
 }
 
 export function RenamePasskey({ passkey, onDone }: Props) {
@@ -63,15 +63,12 @@ export function RenamePasskey({ passkey, onDone }: Props) {
         }
         const name = value.trim();
         if (name === passkey.name) {
-            onDone('kept');
+            await onDone('kept');
             return;
         }
         saving.current = true;
         const reply = await send('put', `/account/passkeys/${passkey.id}`, { name });
-        if (reply.ok) {
-            await refresh(KEYRING);
-        }
-        onDone(reply.ok ? 'saved' : 'failed');
+        await onDone(reply.ok ? 'saved' : 'failed');
     }
 
     if (inDialog) {
@@ -105,7 +102,7 @@ export function RenamePasskey({ passkey, onDone }: Props) {
             onKeyDown={(event) => {
                 if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
                     event.preventDefault();
-                    onDone('kept');
+                    void onDone('kept');
                 }
             }}
         >

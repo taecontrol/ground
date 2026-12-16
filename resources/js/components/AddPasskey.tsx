@@ -2,13 +2,13 @@ import { Button } from '@ui-sdk/react/button';
 import qrcode from 'qrcode-generator';
 import { useRef, useState } from 'react';
 import { fill, useLocale } from '@/i18n/locale';
-import { refresh, send } from '@/lib/api';
+import { send } from '@/lib/api';
 import { clock } from '@/lib/dates';
 import { createPasskey, getPasskey } from '@/lib/passkeys';
 import type { NewPairingLink } from '@/types';
 import { Icon, type IconName } from './Icon';
 import { Message } from './Message';
-import { Back, KEYRING, NameField, useTaskFocus } from './PasskeyName';
+import { Back, NameField, useTaskFocus } from './PasskeyName';
 import { Position } from './Steps';
 import { Task } from './Task';
 
@@ -18,8 +18,8 @@ const UNCONFIRMED = 403;
 
 interface Props {
     replacing: boolean;
-    onLink: () => void;
-    onAdded: (confirmed: boolean) => Promise<void>;
+    onLink: (id: number) => Promise<void>;
+    onAdded: (name: string) => Promise<void>;
     onUnclear: () => void;
     onClose: () => void;
 }
@@ -79,10 +79,9 @@ export function AddPasskey({ replacing, onLink, onAdded, onUnclear, onClose }: P
             onUnclear();
             return;
         }
-        await refresh(KEYRING);
         setLink(reply.body);
-        onLink();
         go('link');
+        await onLink(reply.body.id);
     }
 
     async function create() {
@@ -108,7 +107,7 @@ export function AddPasskey({ replacing, onLink, onAdded, onUnclear, onClose }: P
             go('confirm');
             return;
         }
-        await onAdded(reply.ok);
+        await onAdded(named);
     }
 
     return (

@@ -2220,11 +2220,12 @@
     .keys > h2,
     .way-out > h2 {
         display: grid;
-        grid-template-columns: 20px 1fr;
+        grid-template-columns: 20px minmax(0, 1fr);
         gap: 12px;
         align-items: center;
         font-weight: 590;
         font-size: 15px;
+        overflow-wrap: anywhere;
     }
 
     .keys .icon,
@@ -2408,14 +2409,18 @@
 
     .risk p {
         flex: 1;
+        min-width: 0;
         color: var(--color-sub);
         font-size: 14.5px;
         line-height: 1.45;
+        overflow-wrap: anywhere;
     }
 
     .risk .action {
         flex: none;
+        max-width: 50%;
         padding-inline: 16px;
+        overflow-wrap: anywhere;
         color: var(--color-red);
         background: var(--color-blush);
     }
@@ -2603,6 +2608,8 @@
         display: inline-flex;
         align-items: center;
         gap: 7px;
+        max-width: 100%;
+        overflow-wrap: anywhere;
     }
 
     .whose-detail .icon {
@@ -2648,6 +2655,10 @@
             flex-direction: column;
             align-items: stretch;
             gap: 12px;
+        }
+
+        .risk .action {
+            max-width: none;
         }
 
         .key:not(.waiting) {
