@@ -42,7 +42,7 @@ export function NameField({ value, action, onChange, onSave, onBack }: Props) {
                 onSubmit={submit}
             />
             <DialogActions className="mt-[19px]">
-                <Button variant="primary" size="lg" pendingAnnouncement={action} onClick={submit}>
+                <Button variant="primary" pendingAnnouncement={action} onClick={submit}>
                     {action}
                 </Button>
                 <Back onPress={onBack} />
@@ -55,7 +55,7 @@ export function Back({ onPress }: { onPress: () => void }) {
     const { copy } = useLocale();
 
     return (
-        <Button variant="ghost" size="lg" onClick={() => onPress()}>
+        <Button variant="ghost" onClick={() => onPress()}>
             <Icon name="back" />
             {copy.back}
         </Button>

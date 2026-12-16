@@ -132,7 +132,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
                 />
                 {stage === 'confirm' && (
                     <DialogActions>
-                        <Button variant="primary" size="lg" pendingAnnouncement={copy.confirming} onClick={confirm}>
+                        <Button variant="primary" pendingAnnouncement={copy.confirming} onClick={confirm}>
                             {copy.useKey}
                         </Button>
                         {declined && (
@@ -140,7 +140,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
                                 {copy.nothingChanged}
                             </p>
                         )}
-                        <Button variant="ghost" size="lg" onClick={() => onClose()}>
+                        <Button variant="ghost" onClick={() => onClose()}>
                             {copy.cancel}
                         </Button>
                     </DialogActions>
@@ -150,12 +150,11 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
                         {(['here', 'there'] as const).map((place) => (
                             <Button
                                 key={place}
-                                size="lg"
                                 className="justify-start gap-3.5 p-4 text-left"
                                 onClick={() => go(place)}
                             >
                                 <Icon name={place === 'here' ? 'key' : 'link'} className="size-[23px] text-blue" />
-                                <strong className="flex-1 text-[17px] font-[575]">
+                                <strong className="flex-1 text-[17px] font-semibold">
                                     {place === 'here' ? copy.keyHere : copy.keyThere}
                                 </strong>
                                 <Icon name="next" />
@@ -191,7 +190,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
                             </Message>
                         )}
                         <DialogActions>
-                            <Button variant="primary" size="lg" pendingAnnouncement={copy.confirming} onClick={create}>
+                            <Button variant="primary" pendingAnnouncement={copy.confirming} onClick={create}>
                                 {copy.createKey}
                             </Button>
                             <Back onPress={() => go('here')} />

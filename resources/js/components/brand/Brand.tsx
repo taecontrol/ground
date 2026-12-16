@@ -28,7 +28,7 @@ export function Logo({ markClassName }: { markClassName?: string }) {
 }
 
 const wordmark = cn(
-    'flex items-center gap-[7px] text-[22px] leading-[1.3] font-[640] tracking-[-0.032em]',
+    'flex items-center gap-[7px] text-[22px] leading-[1.3] font-extrabold tracking-[-0.032em]',
     'max-md:gap-1.5 max-md:text-[19px]',
 );
 
@@ -40,7 +40,7 @@ export const Brand = forwardRef<HTMLDivElement, { shadowed?: boolean }>(function
             className={cn(
                 wordmark,
                 'select-none data-moving:relative data-moving:z-1 data-moving:*:absolute data-moving:*:[text-shadow:none]',
-                shadowed && 'max-md:[text-shadow:0_1px_3px_#1326ae]',
+                shadowed && 'max-md:[text-shadow:0_1px_3px_var(--color-shade)]',
             )}
             ref={ref}
         >

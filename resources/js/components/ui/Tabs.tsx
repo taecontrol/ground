@@ -47,9 +47,9 @@ export function Tabs<Id extends string>({ label, tabs, selected, controls, onSel
                     aria-selected={selected === tab.id}
                     className={cn(
                         pressable,
-                        'relative h-[46px] rounded-none text-[15px] font-[500] text-sub hover:text-blue',
+                        'relative h-[46px] rounded-none text-[15px] font-medium text-sub hover:text-blue',
                         'max-md:text-[14px] max-[375px]:text-[13px]',
-                        'aria-selected:font-[600] aria-selected:text-blue',
+                        'aria-selected:font-bold aria-selected:text-blue',
                         "aria-selected:after:absolute aria-selected:after:inset-x-0 aria-selected:after:-bottom-px aria-selected:after:content-['']",
                         'aria-selected:after:h-[3px] aria-selected:after:rounded-small aria-selected:after:bg-current',
                     )}

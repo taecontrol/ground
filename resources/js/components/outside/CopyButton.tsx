@@ -19,7 +19,7 @@ export function CopyButton({
             type="button"
             className={cn(
                 pressable,
-                'gap-1.5 bg-white px-[15px] py-2.5 text-[15px] font-[570] text-[#1435bb] md:hover:bg-sky',
+                'gap-1.5 bg-white px-[15px] py-2.5 text-[15px] text-field md:hover:bg-sky',
                 className,
             )}
             aria-live="polite"

@@ -41,10 +41,10 @@ export function Row({ opens, arrowClassName, children }: Props) {
 export function RowText({ title, children }: { title: ReactNode; children?: ReactNode }) {
     return (
         <span className="flex min-w-0 flex-1 flex-col gap-[3px]">
-            <strong className="text-[17px] font-[560] tracking-[-0.012em] max-md:text-[16px]">{title}</strong>
+            <strong className="text-[17px] font-semibold tracking-[-0.012em] max-md:text-[16px]">{title}</strong>
             {children}
         </span>
     );
 }
 
-export const rowDetail = 'text-[15px] font-[400] tracking-normal text-sub max-md:text-[14px]';
+export const rowDetail = 'text-[15px] font-normal tracking-normal text-sub max-md:text-[14px]';

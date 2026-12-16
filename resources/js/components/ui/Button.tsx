@@ -3,7 +3,8 @@ import { Button as Pressable, type ButtonProps } from '@ui-sdk/react/button';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
-export const pressable = 'inline-flex items-center justify-center gap-[9px] rounded-button font-[550] leading-[1.35]';
+export const pressable =
+    'inline-flex items-center justify-center gap-[9px] rounded-button font-semibold leading-[1.35]';
 
 const variants = {
     primary: 'border-transparent bg-blue text-white hover:bg-field',
@@ -12,13 +13,12 @@ const variants = {
     danger: 'border-transparent bg-red text-white hover:bg-red hover:brightness-90',
     ghost: 'border-transparent bg-transparent text-sub hover:bg-tint',
     plain: 'justify-start border-0 bg-white text-ink hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
-    link: 'border-0 px-3.5 py-0 font-[550] text-blue hover:bg-tint',
+    link: 'border-0 px-3.5 py-0 text-blue hover:bg-tint',
 };
 
 const sizes = {
     sm: 'min-h-10 px-[13px] py-2 text-[14px]',
     md: 'min-h-11 px-[17px] py-2.5 text-[15px]',
-    lg: 'min-h-[46px] px-[17px] py-2.5 text-[15px] leading-[1.25]',
 };
 
 interface Props extends Omit<ButtonProps, 'className' | 'children' | 'render'> {
@@ -30,7 +30,7 @@ interface Props extends Omit<ButtonProps, 'className' | 'children' | 'render'> {
 }
 
 export function Button({ variant = 'secondary', size = 'md', href, className, children, ...props }: Props) {
-    const classes = cn(pressable, 'border font-[560] aria-busy:opacity-75', sizes[size], variants[variant], className);
+    const classes = cn(pressable, 'border aria-busy:opacity-75', sizes[size], variants[variant], className);
 
     if (href !== undefined) {
         return (

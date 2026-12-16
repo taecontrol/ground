@@ -14,10 +14,7 @@ function MenuItem({
     return (
         <Link
             as="button"
-            className={cn(
-                pressable,
-                'w-full justify-start gap-[11px] p-[11px] text-[15px] font-[500] hover:bg-[#e2e9f6]',
-            )}
+            className={cn(pressable, 'w-full justify-start gap-[11px] p-[11px] text-[15px] font-medium hover:bg-hover')}
             {...link}
         >
             <Icon name={icon} className="text-sub" />
@@ -62,7 +59,7 @@ export function AccountMenu({ name, isAdmin, long }: { name: string; isAdmin: bo
             className={cn(
                 'relative order-2 border-t border-rule pt-2.5',
                 'max-md:mr-[-6px] max-md:ml-auto max-md:border-t-0 max-md:p-0',
-                long && 'max-md:border-l max-md:border-l-[#c3cfe1] max-md:pl-2',
+                long && 'max-md:border-l max-md:border-l-edge max-md:pl-2',
             )}
             ref={account}
         >
@@ -71,8 +68,8 @@ export function AccountMenu({ name, isAdmin, long }: { name: string; isAdmin: bo
                 type="button"
                 className={cn(
                     pressable,
-                    'group flex w-full gap-2.5 px-2.5 py-[9px] text-left text-[15px] font-[560] wrap-anywhere',
-                    'hover:bg-[#e2e9f6] aria-expanded:bg-[#dce5f5] aria-expanded:hover:bg-[#e2e9f6]',
+                    'group flex w-full gap-2.5 px-2.5 py-[9px] text-left text-[15px] wrap-anywhere',
+                    'hover:bg-hover aria-expanded:bg-selected aria-expanded:hover:bg-hover',
                     'max-md:gap-1.5 max-md:px-1.5 max-md:py-1',
                     long ? 'max-md:text-[13px]' : 'max-md:text-[14px]',
                 )}
@@ -84,14 +81,14 @@ export function AccountMenu({ name, isAdmin, long }: { name: string; isAdmin: bo
                 <Icon
                     name="user"
                     className={cn(
-                        'size-[34px] rounded-full bg-[#d9e3ff] p-[7px] text-[#244dbe]',
+                        'size-[34px] rounded-full bg-sky p-[7px] text-blue',
                         'group-aria-expanded:bg-white max-md:hidden',
                     )}
                 />
                 <span className="flex-1">
                     {name}
                     {isAdmin && (
-                        <small className="mt-px block text-[13px] font-[450] text-sub max-md:text-[12px]">
+                        <small className="mt-px block text-[13px] font-normal text-sub max-md:text-[12px]">
                             {copy.role}
                         </small>
                     )}
@@ -101,7 +98,7 @@ export function AccountMenu({ name, isAdmin, long }: { name: string; isAdmin: bo
             <div
                 id="account-menu"
                 className={cn(
-                    'absolute bottom-full left-0 z-2 w-[266px] rounded-[19px] border border-[#c5cede] bg-white p-1.5',
+                    'absolute bottom-full left-0 z-2 w-[266px] rounded-[19px] border border-edge bg-white p-1.5',
                     'shadow-[0_8px_26px_#152a501c,0_2px_4px_#182b4710]',
                     'max-md:top-[calc(100%+6px)] max-md:right-0 max-md:bottom-auto max-md:left-auto',
                     open && 'motion-safe:animate-[open_150ms_both]',
