@@ -1,18 +1,23 @@
 import { usePoll } from '@inertiajs/react';
-import { Button } from '@ui-sdk/react/button';
 import { useEffect, useLayoutEffect, useState } from 'react';
+import { Avatar } from '@/components/ui/Avatar';
+import { Button } from '@/components/ui/Button';
+import { Choices, Dialog, DialogEffect, DialogSubject, dialogDetail, dialogSubjectName } from '@/components/ui/Dialog';
+import { Dotted } from '@/components/ui/Dotted';
+import { Icon } from '@/components/ui/Icon';
+import { IconButton } from '@/components/ui/IconButton';
+import { Callout, Message } from '@/components/ui/Message';
+import { Section } from '@/components/ui/Page';
 import { fill, useLocale } from '@/i18n/locale';
 import { refresh, send } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { clock, day } from '@/lib/dates';
+import { useKeepFocusedFieldVisible } from '@/lib/viewport';
 import type { Keyring, ListedPasskey, NewPairingLink } from '@/types';
 import { AddPasskey } from './AddPasskey';
-import { Icon } from './Icon';
-import { Message } from './Message';
-import { KEYRING } from './PasskeyName';
 import { RenamePasskey, type Renaming } from './RenamePasskey';
-import { useKeepFocusedFieldVisible } from './Steps';
-import { Choices, Task } from './Task';
 
+const KEYRING = ['passkeys', 'link'];
 const NOT_FOUND = 404;
 const WATCH_EVERY_MS = 4000;
 
@@ -160,130 +165,150 @@ export function Passkeys({ passkeys, link }: Keyring) {
     }
 
     return (
-        <section className="keys" aria-labelledby="keys-title">
-            <h2 id="keys-title">
-                <Icon name="key" />
-                {copy.passkeys}
-            </h2>
-            <ul>
+        <Section id="keys-title" icon="key" title={copy.passkeys}>
+            <ul className="mt-1.5 ml-8">
                 {passkeys.map((passkey) => (
-                    <li key={passkey.id} className="key">
-                        <div className="key-info">
-                            <strong className={passkey.name ? undefined : 'nameless'}>
+                    <li
+                        key={passkey.id}
+                        className={cn(
+                            'group/key relative flex items-center gap-1 py-3 max-md:py-2.5',
+                            'border-[color-mix(in_srgb,var(--color-rule)_60%,white)] not-first:border-t',
+                        )}
+                    >
+                        <div className={keyText}>
+                            <strong className={cn(keyName, !passkey.name && nameless, hiddenWhileRenaming)}>
                                 {passkey.name ?? copy.keyUnnamed}
                             </strong>
-                            <span className="key-dates">
-                                <span>{created(passkey)}</span>
-                                <span>{used(passkey)}</span>
-                            </span>
+                            <Dotted
+                                items={[created(passkey), used(passkey)]}
+                                stacksOnPhone
+                                className={keyDetail}
+                                itemClassName="inline-block"
+                            />
                             {editing === passkey.id && (
                                 <RenamePasskey passkey={passkey} onDone={(outcome) => renamed(passkey.id, outcome)} />
                             )}
                         </div>
                         {passkey.name ? (
-                            <button
+                            <IconButton
                                 id={`name-${passkey.id}`}
-                                type="button"
-                                className="tool"
-                                aria-label={fill(copy.renameKeyOf, { name: passkey.name })}
-                                title={fill(copy.renameKeyOf, { name: passkey.name })}
+                                icon="pencil"
+                                label={fill(copy.renameKeyOf, { name: passkey.name })}
+                                hint
+                                variant="accent"
+                                className={hiddenWhileRenaming}
+                                iconClassName="size-[17px]"
                                 onClick={() => {
                                     begin();
                                     setEditing(passkey.id);
                                 }}
-                            >
-                                <Icon name="pencil" />
-                            </button>
+                            />
                         ) : (
-                            <button
+                            <Button
                                 id={`name-${passkey.id}`}
-                                type="button"
-                                className="name-it"
+                                variant="link"
+                                className={cn(
+                                    'min-h-9 flex-none gap-[7px] rounded-small px-[11px] font-[560]',
+                                    'max-md:min-h-11 max-md:gap-1 max-md:px-1 max-md:text-[14px]',
+                                    hiddenWhileRenaming,
+                                )}
                                 aria-label={fill(copy.nameKeyOf, { date: day(passkey.created_at, locale) })}
                                 onClick={() => {
                                     begin();
                                     setEditing(passkey.id);
                                 }}
                             >
-                                <Icon name="pencil" />
+                                <Icon name="pencil" className="size-[17px]" />
                                 {copy.nameKey}
-                            </button>
+                            </Button>
                         )}
                         {!only && (
-                            <button
+                            <IconButton
                                 id={`remove-${passkey.id}`}
-                                type="button"
-                                className="tool remove"
-                                aria-haspopup="dialog"
-                                aria-label={
+                                icon="trash"
+                                label={
                                     passkey.name
                                         ? fill(copy.removeKeyOf, { name: passkey.name })
                                         : fill(copy.removeUnnamedKey, { date: day(passkey.created_at, locale) })
                                 }
-                                title={passkey.name ? fill(copy.removeKeyOf, { name: passkey.name }) : undefined}
+                                hint={passkey.name !== null}
+                                variant="danger"
+                                className={hiddenWhileRenaming}
+                                iconClassName="size-[17px]"
+                                aria-haspopup="dialog"
                                 onClick={() => {
                                     begin();
                                     setRemoving(passkey);
                                 }}
-                            >
-                                <Icon name="trash" />
-                            </button>
+                            />
                         )}
                     </li>
                 ))}
                 {link && shown === null && (
-                    <li className="key waiting" id="pending" tabIndex={-1}>
-                        <span className="slot">
-                            <Icon name="link" />
-                        </span>
-                        <div className="key-info">
-                            <strong>{copy.linkWaiting}</strong>
-                            <time className="key-dates" dateTime={link.expires_at}>
+                    <li
+                        id="pending"
+                        tabIndex={-1}
+                        className={cn(
+                            'relative mt-2 flex items-center gap-3 rounded-field py-2.5 pr-2.5 pl-3 outline-offset-2',
+                            'border-[1.5px] border-dashed border-[color-mix(in_srgb,var(--color-sub)_45%,white)]',
+                            'motion-safe:animate-[open_200ms_ease-out_both] max-md:flex-wrap',
+                        )}
+                    >
+                        <Avatar icon="link" className="size-9 text-blue" iconClassName="size-[18px]" />
+                        <div className={cn(keyText, 'max-md:mr-0 max-md:basis-[calc(100%-60px)]')}>
+                            <strong className={keyName}>{copy.linkWaiting}</strong>
+                            <time className={keyDetail} dateTime={link.expires_at}>
                                 {fill(copy.linkExpires, { time: clock(link.expires_at) })}
                             </time>
                         </div>
-                        <Button className="action quiet" pendingAnnouncement={copy.cancelLink} onClick={cancelLink}>
+                        <Button
+                            variant="outline"
+                            size="sm"
+                            className="max-md:w-full"
+                            pendingAnnouncement={copy.cancelLink}
+                            onClick={cancelLink}
+                        >
                             {copy.cancelLink}
                         </Button>
                     </li>
                 )}
             </ul>
-            {only && (
-                <p className="limit">
-                    <Icon name="info" />
-                    {copy.onlyKey}
-                </p>
-            )}
-            <div className="ways">
-                <button
+            {only && <Callout className="mt-1.5 ml-8">{copy.onlyKey}</Callout>}
+            <div className="mt-3.5 ml-8 flex gap-2">
+                <Button
                     id="add-key"
-                    type="button"
-                    className="action"
+                    className="min-w-0 flex-[1_1_0] scroll-my-2.5 gap-2 px-3"
                     aria-haspopup="dialog"
                     onClick={() => {
                         begin();
                         setGuide({ link: null });
                     }}
                 >
-                    <Icon name="add" />
+                    <Icon name="add" className="size-[18px]" />
                     {copy.addKey}
-                </button>
+                </Button>
             </div>
-            {problem && <Message problem>{copy[problem]}</Message>}
+            {problem && (
+                <Message problem className="mt-4 ml-8">
+                    {copy[problem]}
+                </Message>
+            )}
             {removing && (
-                <Task kind="remove" title={copy.removeKeyTitle} icon="key" described onClose={keep}>
-                    <div className="subject">
-                        <strong className={removing.name ? undefined : 'nameless'}>
+                <Dialog title={copy.removeKeyTitle} icon="key" clearsClose described onClose={keep}>
+                    <DialogSubject>
+                        <strong className={cn(dialogSubjectName, !removing.name && nameless)}>
                             {removing.name ?? copy.keyUnnamed}
                         </strong>
-                        <p className="link-dates">
-                            <span>{created(removing)}</span>
-                            <span>{used(removing)}</span>
-                        </p>
-                    </div>
-                    <p id="effect">{copy.removeKeyBody}</p>
+                        <Dotted
+                            as="p"
+                            items={[created(removing), used(removing)]}
+                            className={dialogDetail}
+                            itemClassName="inline-block"
+                        />
+                    </DialogSubject>
+                    <DialogEffect>{copy.removeKeyBody}</DialogEffect>
                     <Choices label={copy.removeKey} onConfirm={remove} onCancel={keep} />
-                </Task>
+                </Dialog>
             )}
             {guide && (
                 <AddPasskey
@@ -295,7 +320,7 @@ export function Passkeys({ passkeys, link }: Keyring) {
                     onClose={closeGuide}
                 />
             )}
-        </section>
+        </Section>
     );
 
     function created(passkey: ListedPasskey) {
@@ -306,3 +331,9 @@ export function Passkeys({ passkeys, link }: Keyring) {
         return passkey.last_used_at ? fill(copy.keyUsed, { date: day(passkey.last_used_at, locale) }) : copy.keyUnused;
     }
 }
+
+const keyText = 'mr-2 flex min-w-0 flex-1 flex-col items-start gap-px';
+const keyName = 'text-[16px] leading-[1.35] font-[560] tracking-[-0.01em] wrap-anywhere max-md:text-balance';
+const keyDetail = 'text-[14px] leading-[1.45] text-sub';
+const nameless = 'font-[500] text-sub';
+const hiddenWhileRenaming = 'group-has-[[data-rename]]/key:invisible';

@@ -33,7 +33,7 @@ export function leave(element: HTMLElement | null): Promise<void> {
     if (!element || !prefersMotion()) {
         return Promise.resolve();
     }
-    element.classList.add('leaving');
+    element.dataset.leaving = '';
     return new Promise((resolve) => window.setTimeout(resolve, 150));
 }
 

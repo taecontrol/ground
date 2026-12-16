@@ -1,20 +1,14 @@
-import { Button } from '@ui-sdk/react/button';
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { Dialog, DialogActions } from '@/components/ui/Dialog';
+import { IconButton } from '@/components/ui/IconButton';
+import { TextField } from '@/components/ui/TextField';
 import { useLocale } from '@/i18n/locale';
 import { send } from '@/lib/api';
+import { cn } from '@/lib/cn';
+import { NAME_LIMIT, nameProblem } from '@/lib/passkeys';
+import { usePhoneWidth } from '@/lib/viewport';
 import type { ListedPasskey } from '@/types';
-import { Icon } from './Icon';
-import { NAME_LIMIT, nameProblem } from './PasskeyName';
-import { Task } from './Task';
-import { TextField } from './TextField';
-
-const PHONE = '(max-width: 820px)';
-
-function watchWidth(notify: () => void) {
-    const phone = window.matchMedia(PHONE);
-    phone.addEventListener('change', notify);
-    return () => phone.removeEventListener('change', notify);
-}
 
 export type Renaming = 'saved' | 'kept' | 'failed';
 
@@ -29,11 +23,7 @@ export function RenamePasskey({ passkey, onDone }: Props) {
     const [checked, setChecked] = useState(false);
     const saving = useRef(false);
     const opened = useRef(false);
-    const inDialog = useSyncExternalStore(
-        watchWidth,
-        () => window.matchMedia(PHONE).matches,
-        () => false,
-    );
+    const inDialog = usePhoneWidth();
     const issue = checked ? nameProblem(value) : null;
     const id = inDialog ? 'passkey-name' : `field-${passkey.id}`;
 
@@ -73,10 +63,15 @@ export function RenamePasskey({ passkey, onDone }: Props) {
 
     if (inDialog) {
         return (
-            <Task kind="manage" title={passkey.name ? copy.renameKey : copy.nameThisKey} onClose={() => onDone('kept')}>
+            <Dialog
+                title={passkey.name ? copy.renameKey : copy.nameThisKey}
+                align="start"
+                onClose={() => void onDone('kept')}
+            >
                 <TextField
                     name={id}
-                    label={<span className="sr">{copy.keyName}</span>}
+                    label={<span className="sr-only">{copy.keyName}</span>}
+                    className="mt-5"
                     autoComplete="off"
                     maxLength={2 * NAME_LIMIT}
                     value={value}
@@ -84,21 +79,22 @@ export function RenamePasskey({ passkey, onDone }: Props) {
                     onChange={setValue}
                     onSubmit={save}
                 />
-                <div className="choices">
-                    <Button className="action blue" pendingAnnouncement={copy.save} onClick={save}>
+                <DialogActions className="mt-[19px]">
+                    <Button variant="primary" size="lg" pendingAnnouncement={copy.save} onClick={save}>
                         {copy.save}
                     </Button>
-                    <button type="button" className="action cancel" onClick={() => onDone('kept')}>
+                    <Button variant="ghost" size="lg" onClick={() => void onDone('kept')}>
                         {copy.cancel}
-                    </button>
-                </div>
-            </Task>
+                    </Button>
+                </DialogActions>
+            </Dialog>
         );
     }
 
     return (
         <div
-            className="rename"
+            data-rename
+            className="absolute top-1.5 right-0 -left-[9px] grid grid-cols-[minmax(0,1fr)_36px_36px] items-center gap-1"
             onKeyDown={(event) => {
                 if (event.key === 'Escape' && !event.nativeEvent.isComposing) {
                     event.preventDefault();
@@ -108,6 +104,11 @@ export function RenamePasskey({ passkey, onDone }: Props) {
         >
             <input
                 id={id}
+                className={cn(
+                    'h-7 min-h-7 w-[calc(100%-8px)] min-w-0 rounded-small bg-sky px-[9px]',
+                    'text-[16px] font-[560] tracking-[-0.01em] caret-blue focus:outline-none',
+                    'aria-invalid:outline aria-invalid:-outline-offset-1 aria-invalid:outline-red aria-invalid:outline-solid',
+                )}
                 autoComplete="off"
                 type="text"
                 enterKeyHint="done"
@@ -125,22 +126,24 @@ export function RenamePasskey({ passkey, onDone }: Props) {
                 }}
             />
             {issue && (
-                <p className="rename-error" role="alert" id={`${id}-message`}>
+                <p
+                    className="absolute top-[31px] right-11 text-[14px] leading-[1.4] font-[510] text-red"
+                    role="alert"
+                    id={`${id}-message`}
+                >
                     {copy[issue]}
                 </p>
             )}
-            <Button className="action blue" aria-label={copy.save} title={copy.save} onClick={save}>
-                <Icon name="check" />
-            </Button>
-            <button
-                type="button"
-                className="action cancel"
-                aria-label={copy.cancel}
-                title={copy.cancel}
-                onClick={() => onDone('kept')}
-            >
-                <Icon name="close" />
-            </button>
+            <IconButton icon="check" label={copy.save} hint className={cn(inlineTool, 'text-blue')} onClick={save} />
+            <IconButton
+                icon="close"
+                label={copy.cancel}
+                hint
+                className={inlineTool}
+                onClick={() => void onDone('kept')}
+            />
         </div>
     );
 }
+
+const inlineTool = 'size-auto min-h-8 border border-transparent';

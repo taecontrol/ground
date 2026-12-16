@@ -1,0 +1,158 @@
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLocale } from '@/i18n/locale';
+import { cn } from '@/lib/cn';
+import { Avatar } from './Avatar';
+import { Button } from './Button';
+import { IconButton } from './IconButton';
+import type { IconName } from './Icon';
+
+interface Props {
+    title: string;
+    icon?: IconName;
+    align?: 'center' | 'start';
+    clearsClose?: boolean;
+    described?: boolean;
+    staysOpen?: boolean;
+    onClose: () => void;
+    children: ReactNode;
+}
+
+const DIALOG_TITLE = 'purpose';
+const DIALOG_EFFECT = 'effect';
+
+export function Dialog({
+    title,
+    icon,
+    align = 'center',
+    clearsClose = false,
+    described = false,
+    staysOpen = false,
+    onClose,
+    children,
+}: Props) {
+    const { copy } = useLocale();
+    const dialog = useRef<HTMLDialogElement>(null);
+    const start = align === 'start';
+
+    useLayoutEffect(() => {
+        const node = dialog.current;
+        node?.showModal();
+        return () => node?.close();
+    }, []);
+
+    useLayoutEffect(() => {
+        dialog.current?.querySelector('h2')?.focus({ preventScroll: true });
+    }, [title]);
+
+    return (
+        <dialog
+            className={cn(
+                'm-auto max-h-[calc(100dvh-40px)] w-[428px] max-w-[calc(100%-40px)] rounded-pane border-0 bg-white p-0',
+                'text-ink wrap-anywhere shadow-[0_18px_58px_#152a5030,0_2px_6px_#182b4710]',
+                '[--color-focus:var(--color-ink)] [--inset:32px] backdrop:bg-[rgb(23_32_53/0.35)]',
+                'motion-safe:open:animate-[open_160ms_ease-out_both]',
+                'motion-safe:open:backdrop:animate-[veil_150ms_ease-out_both]',
+                'max-md:mt-auto max-md:mb-0 max-md:max-h-[calc(100dvh-14px)] max-md:w-[min(100%,510px)] max-md:max-w-full',
+                'max-md:rounded-b-none max-md:pb-[env(safe-area-inset-bottom)] max-md:[--inset:22px]',
+                start ? 'text-left' : 'text-center',
+            )}
+            ref={dialog}
+            aria-labelledby={DIALOG_TITLE}
+            aria-describedby={described ? DIALOG_EFFECT : undefined}
+            onCancel={(event) => {
+                event.preventDefault();
+                onClose();
+            }}
+            onClick={(event) => {
+                if (event.target === dialog.current && !staysOpen) {
+                    onClose();
+                }
+            }}
+        >
+            <div className="relative px-(--inset) pt-(--inset) pb-[18px] max-md:pt-[26px]">
+                {icon && (
+                    <Avatar
+                        icon={icon}
+                        className="mx-auto mb-[15px] size-[62px] text-[21px] max-md:size-[62px] max-md:text-[21px]"
+                        iconClassName="size-[29px]"
+                    />
+                )}
+                <h2
+                    id={DIALOG_TITLE}
+                    tabIndex={-1}
+                    className={cn(
+                        'text-[25px] leading-[1.2] font-[585] tracking-[-0.025em] text-balance outline-none max-md:text-[23px]',
+                        start && 'pr-9',
+                        clearsClose && 'px-[35px]',
+                    )}
+                >
+                    {title}
+                </h2>
+                <IconButton
+                    icon="close"
+                    label={copy.close}
+                    className={cn(
+                        'absolute top-[25px] right-4 size-11 rounded-button max-md:top-[18px] max-md:right-2.5',
+                        start && 'hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
+                    )}
+                    iconClassName="size-[22px]"
+                    onClick={() => onClose()}
+                />
+                {children}
+            </div>
+        </dialog>
+    );
+}
+
+export function DialogActions({ className, children }: { className?: string; children: ReactNode }) {
+    return <div className={cn('mt-[23px] flex flex-col gap-[5px]', className)}>{children}</div>;
+}
+
+export function DialogSubject({ className, children }: { className?: string; children: ReactNode }) {
+    return <div className={cn('mt-2', className)}>{children}</div>;
+}
+
+export const dialogSubjectName = 'block text-[17px] leading-[1.32] font-[565] tracking-[-0.012em] text-balance';
+
+export const dialogNote = 'mt-[7px] text-ink';
+
+export const dialogDetail = 'mt-[5px] text-[15px] max-md:text-[14px]';
+
+export function DialogEffect({ className, children }: { className?: string; children: string }) {
+    return (
+        <p id={DIALOG_EFFECT} className={cn('mt-[19px] leading-[1.45] text-balance max-md:text-[15px]', className)}>
+            {children}
+        </p>
+    );
+}
+
+interface ChoicesProps {
+    label: string;
+    onConfirm: () => Promise<void>;
+    onCancel: () => void;
+}
+
+export function Choices({ label, onConfirm, onCancel }: ChoicesProps) {
+    const { copy } = useLocale();
+
+    return (
+        <DialogActions>
+            <Button variant="danger" size="lg" pendingAnnouncement={label} onClick={onConfirm}>
+                {label}
+            </Button>
+            <Button variant="ghost" size="lg" onClick={() => onCancel()}>
+                {copy.cancel}
+            </Button>
+        </DialogActions>
+    );
+}
+
+export function useDialogFocus(view: string) {
+    useLayoutEffect(() => {
+        const field = document.querySelector<HTMLInputElement>('dialog input');
+        const target = field ?? document.getElementById(DIALOG_TITLE);
+        target?.focus({ preventScroll: true });
+        field?.select();
+        target?.closest('dialog')?.scrollTo(0, 0);
+    }, [view]);
+}

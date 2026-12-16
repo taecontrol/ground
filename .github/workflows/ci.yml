@@ -92,6 +92,13 @@ jobs:
                       exit 1
                   fi
 
+            - name: Stylesheets hold no classes
+              run: |
+                  if git grep -nE "^([^'\"]|'[^']*'|\"[^\"]*\")*\.[a-zA-Z_-]" -- 'resources/css/*.css' | grep -v '::view-transition-'; then
+                      echo "Style an element with Tailwind utilities in its component. A stylesheet holds tokens, element defaults, and keyframes."
+                      exit 1
+                  fi
+
     container:
         name: Container
         runs-on: ubuntu-latest

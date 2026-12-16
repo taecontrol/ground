@@ -1,15 +1,18 @@
 import { Head, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
-import { Stack } from '@/components/Drawings';
-import { PrimaryButton } from '@/components/PrimaryButton';
-import { BackLink, PasskeyStep, Position, useKeepFocusedFieldVisible } from '@/components/Steps';
-import { TextField } from '@/components/TextField';
+import { Entrance, EntranceName, entranceAction } from '@/components/outside/Entrance';
+import { PasskeyStep } from '@/components/outside/PasskeyStep';
+import { PersonQuestion } from '@/components/outside/Question';
+import { RaisedButton } from '@/components/outside/RaisedButton';
+import { Standstill } from '@/components/outside/Standstill';
+import { Domain } from '@/components/outside/Title';
 import { fill, useLocale } from '@/i18n/locale';
 import { Outside } from '@/layouts/Outside';
 import { hostOf, isEmail } from '@/lib/address';
 import { send } from '@/lib/api';
 import { enterHome, move, type Direction } from '@/lib/motion';
 import { createPasskey } from '@/lib/passkeys';
+import { useKeepFocusedFieldVisible } from '@/lib/viewport';
 import type { SharedProps } from '@/types';
 
 type Step = 'invitation' | 'person' | 'passkey';
@@ -162,70 +165,49 @@ export default function Join() {
         return (
             <Outside scene="steps" ref={outside}>
                 <Head title={`${message ?? name} · Ground`} />
-                {message && (
-                    <section className="failure">
-                        <h1>{message}</h1>
-                        {link === 'unconfirmed' && (
-                            <a className="primary" href="/">
-                                {copy.goHome}
-                            </a>
-                        )}
-                    </section>
-                )}
+                {message && <Standstill title={message} leadsHome={link === 'unconfirmed'} />}
             </Outside>
         );
     }
 
     return (
-        <Outside scene={step === 'invitation' ? 'return' : 'steps'} ref={outside}>
+        <Outside
+            scene={step === 'invitation' ? 'return' : 'steps'}
+            sunk={step === 'person' ? 1 : step === 'passkey' ? 3 : 0}
+            ref={outside}
+        >
             <Head title={`${name} · Ground`} />
             {step === 'invitation' && (
-                <section className="sign-in invitation">
-                    <div className="drawing">
-                        <Stack />
-                    </div>
-                    <p className="invite-intro">{copy.invitation}</p>
-                    <h1 className={name.length > 14 ? 'multi' : undefined}>{name}</h1>
-                    <p className="domain">{hostOf(app_url)}</p>
-                    <PrimaryButton
+                <Entrance compact>
+                    <p className="mb-0.5 text-[clamp(21px,2vw,28px)] tracking-[-0.02em] text-white">
+                        {copy.invitation}
+                    </p>
+                    <EntranceName>{name}</EntranceName>
+                    <Domain className="mt-4 mb-2.5 text-[19px] max-md:text-[16px]">{hostOf(app_url)}</Domain>
+                    <RaisedButton
                         label={copy.start}
                         icon="back"
                         trailing
                         pendingLabel={copy.start}
+                        className={entranceAction}
                         onPress={() => go('person', 'forward')}
                     />
-                </section>
+                </Entrance>
             )}
             {step === 'person' && (
-                <section className="question step-1">
-                    <Position number={1} total={2} />
-                    <p className="context">{fill(copy.joining, { community: name })}</p>
-                    <h1>{copy.who}</h1>
-                    <TextField
-                        name="person"
-                        label={copy.person}
-                        autoComplete="name"
-                        maxLength={120}
-                        value={details.person}
-                        error={personError}
-                        onChange={(value) => setDetails({ ...details, person: value })}
-                        onSubmit={advance}
-                    />
-                    <TextField
-                        name="email"
-                        type="email"
-                        label={copy.email}
-                        autoComplete="email"
-                        maxLength={254}
-                        value={details.email}
-                        error={emailError}
-                        help={copy.help}
-                        onChange={(value) => setDetails({ ...details, email: value })}
-                        onSubmit={advance}
-                    />
-                    <PrimaryButton label={copy.next} icon="back" trailing onPress={advance} />
-                    <BackLink onPress={() => go('invitation', 'back')} />
-                </section>
+                <PersonQuestion
+                    number={1}
+                    total={2}
+                    context={fill(copy.joining, { community: name })}
+                    person={details.person}
+                    email={details.email}
+                    personError={personError}
+                    emailError={emailError}
+                    onPerson={(value) => setDetails({ ...details, person: value })}
+                    onEmail={(value) => setDetails({ ...details, email: value })}
+                    onNext={advance}
+                    onBack={() => go('invitation', 'back')}
+                />
             )}
             {step === 'passkey' && (
                 <PasskeyStep

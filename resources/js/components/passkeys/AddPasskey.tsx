@@ -1,16 +1,26 @@
-import { Button } from '@ui-sdk/react/button';
 import qrcode from 'qrcode-generator';
-import { useRef, useState } from 'react';
+import { useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { CopyableLink } from '@/components/ui/CopyableLink';
+import {
+    Dialog,
+    DialogActions,
+    DialogSubject,
+    dialogDetail,
+    dialogNote,
+    dialogSubjectName,
+    useDialogFocus,
+} from '@/components/ui/Dialog';
+import { Icon, type IconName } from '@/components/ui/Icon';
+import { Message } from '@/components/ui/Message';
+import { StepCount } from '@/components/ui/StepCount';
 import { fill, useLocale } from '@/i18n/locale';
 import { send } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { clock } from '@/lib/dates';
 import { createPasskey, getPasskey } from '@/lib/passkeys';
 import type { NewPairingLink } from '@/types';
-import { Icon, type IconName } from './Icon';
-import { Message } from './Message';
-import { Back, NameField, useTaskFocus } from './PasskeyName';
-import { Position } from './Steps';
-import { Task } from './Task';
+import { Back, NameField } from './NameField';
 
 type Stage = 'confirm' | 'where' | 'here' | 'there' | 'create' | 'link';
 
@@ -40,7 +50,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
         link: [4, fill(copy.linkFor, { name: named }), 'link'],
     };
     const [step, title, icon] = steps[stage];
-    useTaskFocus(stage);
+    useDialogFocus(stage);
 
     function go(next: Stage) {
         setDeclined(false);
@@ -110,43 +120,57 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
     }
 
     return (
-        <Task kind="invite" title={title} icon={icon} staysOpen={stage === 'link'} onClose={onClose}>
-            <div className="key-step" key={stage}>
-                <Position number={step} total={4} />
+        <Dialog title={title} icon={icon} clearsClose staysOpen={stage === 'link'} onClose={onClose}>
+            <div
+                key={stage}
+                className="motion-safe:*:not-data-[slot=message]:not-data-[slot=step-count]:animate-[open_150ms_ease-out]"
+            >
+                <StepCount
+                    number={step}
+                    total={4}
+                    className="absolute top-(--inset) left-(--inset) m-0 max-md:top-[30px]"
+                />
                 {stage === 'confirm' && (
-                    <div className="choices">
-                        <Button className="action blue" pendingAnnouncement={copy.confirming} onClick={confirm}>
+                    <DialogActions>
+                        <Button variant="primary" size="lg" pendingAnnouncement={copy.confirming} onClick={confirm}>
                             {copy.useKey}
                         </Button>
                         {declined && (
-                            <p className="stopped" role="status">
+                            <p className="mt-2 text-[15px] max-md:text-[14px]" role="status">
                                 {copy.nothingChanged}
                             </p>
                         )}
-                        <button type="button" className="action cancel" onClick={onClose}>
+                        <Button variant="ghost" size="lg" onClick={() => onClose()}>
                             {copy.cancel}
-                        </button>
-                    </div>
+                        </Button>
+                    </DialogActions>
                 )}
                 {stage === 'where' && (
-                    <div className="paths">
+                    <div className="mt-[23px] mb-3 grid gap-2.5">
                         {(['here', 'there'] as const).map((place) => (
-                            <button type="button" className="action" key={place} onClick={() => go(place)}>
-                                <Icon name={place === 'here' ? 'key' : 'link'} />
-                                <strong>{place === 'here' ? copy.keyHere : copy.keyThere}</strong>
+                            <Button
+                                key={place}
+                                size="lg"
+                                className="justify-start gap-3.5 p-4 text-left"
+                                onClick={() => go(place)}
+                            >
+                                <Icon name={place === 'here' ? 'key' : 'link'} className="size-[23px] text-blue" />
+                                <strong className="flex-1 text-[17px] font-[575]">
+                                    {place === 'here' ? copy.keyHere : copy.keyThere}
+                                </strong>
                                 <Icon name="next" />
-                            </button>
+                            </Button>
                         ))}
                     </div>
                 )}
                 {(stage === 'here' || stage === 'there') && (
                     <>
-                        <p className="only">
+                        <p className={cn(dialogNote, 'text-balance')}>
                             {fill(copy.keyHint, {
                                 example: stage === 'here' ? copy.keyExampleHere : copy.keyExampleThere,
                             })}
                         </p>
-                        {stage === 'there' && replacing && <p className="replacement">{copy.linkReplaces}</p>}
+                        {stage === 'there' && replacing && <p className="mt-3">{copy.linkReplaces}</p>}
                         <NameField
                             value={name}
                             action={stage === 'here' ? copy.next : copy.createPairingLink}
@@ -158,72 +182,39 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
                 )}
                 {stage === 'create' && (
                     <>
-                        <div className="subject">
-                            <strong>{named}</strong>
-                        </div>
-                        {declined && <Message problem>{copy.cancelled}</Message>}
-                        <div className="choices">
-                            <Button className="action blue" pendingAnnouncement={copy.confirming} onClick={create}>
+                        <DialogSubject className="text-blue">
+                            <strong className={dialogSubjectName}>{named}</strong>
+                        </DialogSubject>
+                        {declined && (
+                            <Message problem className="mt-[18px]">
+                                {copy.cancelled}
+                            </Message>
+                        )}
+                        <DialogActions>
+                            <Button variant="primary" size="lg" pendingAnnouncement={copy.confirming} onClick={create}>
                                 {copy.createKey}
                             </Button>
                             <Back onPress={() => go('here')} />
-                        </div>
+                        </DialogActions>
                     </>
                 )}
                 {stage === 'link' && link && <Handoff link={link} onClose={onClose} />}
             </div>
-        </Task>
+        </Dialog>
     );
 }
 
 function Handoff({ link, onClose }: { link: NewPairingLink; onClose: () => void }) {
     const { copy } = useLocale();
-    const address = useRef<HTMLElement>(null);
-    const [result, setResult] = useState<'idle' | 'copied' | 'failed'>('idle');
-
-    async function copyLink() {
-        try {
-            await navigator.clipboard.writeText(link.url);
-        } catch {
-            const selection = window.getSelection();
-            if (!address.current || !selection) {
-                setResult('failed');
-                return;
-            }
-            selection.selectAllChildren(address.current);
-            if (!document.execCommand('copy')) {
-                setResult('failed');
-                return;
-            }
-            selection.removeAllRanges();
-        }
-        setResult('copied');
-    }
 
     return (
         <>
-            <p className="only">{copy.linkPrivate}</p>
-            <p className="link-dates">
+            <p className={cn(dialogNote, 'text-balance')}>{copy.linkPrivate}</p>
+            <p className={dialogDetail}>
                 <time dateTime={link.expires_at}>{fill(copy.linkExpires, { time: clock(link.expires_at) })}</time>
             </p>
             <Code text={link.url} />
-            <code ref={address} className="address">
-                {link.url}
-            </code>
-            {result === 'failed' && (
-                <p className="warning" role="alert">
-                    {copy.copyFallback}
-                </p>
-            )}
-            <div className="choices">
-                <button type="button" className="action blue" onClick={copyLink} aria-live="polite">
-                    <Icon name={result === 'copied' ? 'check' : 'copy'} />
-                    {result === 'copied' ? copy.copied : copy.copyLink}
-                </button>
-                <button type="button" className="action cancel" onClick={onClose}>
-                    {copy.done}
-                </button>
-            </div>
+            <CopyableLink url={link.url} className="mt-0.5" onDone={onClose} />
         </>
     );
 }
@@ -250,7 +241,7 @@ function Code({ text }: { text: string }) {
         <svg
             role="img"
             aria-label={copy.linkScan}
-            className="pair-code"
+            className="mx-auto mt-1 h-auto max-w-full"
             width={size * 4}
             height={size * 4}
             viewBox={`${-QUIET_ZONE} ${-QUIET_ZONE} ${size} ${size}`}

@@ -1,11 +1,13 @@
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
-import { Stack } from '@/components/Drawings';
-import { Icon } from '@/components/Icon';
-import { CreateLink, InviteDialog } from '@/components/Invite';
-import { Message } from '@/components/Message';
+import { CreateLink, InviteDialog } from '@/components/people/Invite';
+import { Button } from '@/components/ui/Button';
+import { EmptyState, emptyStateText } from '@/components/ui/EmptyState';
+import { Icon } from '@/components/ui/Icon';
+import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
+import { cn } from '@/lib/cn';
 import type { NewLink, SharedProps } from '@/types';
 
 interface Props extends SharedProps {
@@ -27,30 +29,28 @@ export default function Home() {
         <Inside admin={admin}>
             <Head title={`${heading} · Ground`} />
             {welcome ? (
-                <section className="empty people-home">
-                    <div className="drawing">
-                        <Stack layers={first ? 1 : 3} />
-                    </div>
-                    <h1>{heading}</h1>
-                    {first && <p className="first">{copy.first}</p>}
+                <EmptyState title={heading} layers={first ? 1 : 3}>
+                    {first && <p className={cn(emptyStateText, 'font-[500] text-ink')}>{copy.first}</p>}
                     {first && !failed ? (
                         <CreateLink
+                            className="mt-6"
                             onCreated={(created) => {
                                 setLink(created);
                                 setFailed(!created);
                             }}
                         />
                     ) : (
-                        <Link href="/people" className="action blue" as="button">
+                        <Button href="/people" variant="primary" className="mt-6">
                             <Icon name="people" />
                             {copy.people}
-                        </Link>
+                        </Button>
                     )}
-                    {failed && <Message problem>{copy.createFailed}</Message>}
-                    <Link href="/about" className="about-link" as="button">
-                        <Icon name="info" />
-                        {copy.about}
-                    </Link>
+                    {failed && (
+                        <Message problem className="mt-4">
+                            {copy.createFailed}
+                        </Message>
+                    )}
+                    <AboutLink className="mt-2" />
                     {link && (
                         <InviteDialog
                             link={link}
@@ -60,20 +60,24 @@ export default function Home() {
                             }}
                         />
                     )}
-                </section>
+                </EmptyState>
             ) : (
-                <section className="empty">
-                    <div className="drawing">
-                        <Stack layers={1} />
-                    </div>
-                    <h1>{heading}</h1>
-                    <p>{copy.orient}</p>
-                    <Link href="/about" className="about-link" as="button">
-                        <Icon name="info" />
-                        {copy.about}
-                    </Link>
-                </section>
+                <EmptyState title={heading} layers={1}>
+                    <p className={emptyStateText}>{copy.orient}</p>
+                    <AboutLink className="mt-4" />
+                </EmptyState>
             )}
         </Inside>
+    );
+}
+
+function AboutLink({ className }: { className: string }) {
+    const { copy } = useLocale();
+
+    return (
+        <Button href="/about" variant="link" className={cn('mx-auto flex', className)}>
+            <Icon name="info" />
+            {copy.about}
+        </Button>
     );
 }

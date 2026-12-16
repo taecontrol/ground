@@ -1,0 +1,184 @@
+@layer components {
+    [data-plates] {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+    }
+
+    [data-corner] {
+        --face: #416aff;
+        --shade: #193ac9;
+        position: absolute;
+        color: #adcfff;
+    }
+
+    [data-corner] svg {
+        width: 100%;
+        overflow: visible;
+    }
+
+    [data-corner] svg > g {
+        clip-path: inset(-8% -24%);
+    }
+
+    [data-corner] [data-plate='middle'] {
+        --face: #5686ff;
+    }
+
+    [data-corner] [data-plate='upper'] {
+        --face: #7aa8ff;
+        --shade: #4370ff;
+        color: #dbeaff;
+    }
+
+    [data-corner='nw'] {
+        width: min(27vw, 41cqh);
+        left: -7%;
+        top: -13%;
+    }
+
+    [data-corner='se'] {
+        width: min(33vw, 53cqh);
+        right: -8%;
+        bottom: -16%;
+    }
+
+    [data-corner='ne'] {
+        width: min(11vw, 16cqh);
+        right: 9%;
+        top: 14%;
+        opacity: 0.65;
+    }
+
+    [data-corner='sw'] {
+        width: min(15vw, 23cqh);
+        left: 9%;
+        bottom: 7%;
+        opacity: 0.84;
+    }
+
+    [data-scene='steps'] [data-corner='nw'],
+    [data-scene='return'] [data-corner='nw'] {
+        translate: -28% 65%;
+    }
+
+    [data-scene='steps'] [data-corner='se'],
+    [data-scene='return'] [data-corner='se'] {
+        translate: 16% 0;
+    }
+
+    [data-scene='steps'] [data-corner] {
+        opacity: 0.38;
+    }
+
+    [data-scene='steps'] [data-corner='sw'],
+    [data-scene='steps'] [data-corner='ne'] {
+        opacity: 0.24;
+    }
+
+    [data-scene='return'] [data-corner='nw'] {
+        opacity: 0.6;
+    }
+
+    @media (width < 821px) {
+        [data-corner='nw'] {
+            width: 48vw;
+            left: -15%;
+            top: -8%;
+        }
+
+        [data-corner='se'] {
+            width: 62vw;
+            right: -17%;
+            bottom: -13%;
+        }
+
+        [data-corner='ne'] {
+            width: 19vw;
+            right: -5%;
+            top: 16%;
+        }
+
+        [data-corner='sw'] {
+            width: 24vw;
+            left: -6%;
+            bottom: 7%;
+        }
+
+        [data-scene='return'] [data-corner='nw'] {
+            translate: -36% 81%;
+        }
+
+        [data-scene='steps'] [data-corner='se'],
+        [data-scene='return'] [data-corner='se'] {
+            translate: 14% 0;
+        }
+
+        [data-scene='steps'] [data-corner='ne'],
+        [data-scene='steps'] [data-corner='sw'] {
+            opacity: 0;
+        }
+
+        [data-scene='steps'] [data-plates] {
+            mask-image: linear-gradient(#000 40px, #0005 72px, #0005 74%, #000 90%);
+        }
+
+        [data-scene='steps'] [data-corner] {
+            opacity: 0.27;
+        }
+
+        [data-scene='steps'] [data-corner='nw'] {
+            translate: -32% 60%;
+        }
+    }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    [data-corner] {
+        transition:
+            opacity 520ms,
+            translate 650ms cubic-bezier(0.2, 0.68, 0.26, 1);
+    }
+
+    [data-corner] [data-plate] {
+        animation: lift 3.4s ease-in-out infinite alternate;
+    }
+
+    [data-corner] [data-plate='middle'] {
+        animation-name: drift;
+    }
+
+    [data-corner='ne'] use,
+    [data-corner='sw'] use {
+        animation-delay: -3s;
+    }
+
+    [data-corner='se'] use {
+        animation-delay: -1.4s;
+    }
+
+    [data-scene='steps'] [data-corner] use {
+        animation-play-state: paused;
+    }
+
+    [data-corner] use {
+        transition: translate 550ms cubic-bezier(0.2, 0.68, 0.26, 1);
+    }
+
+    [data-scene='steps'] [data-plate='upper'] {
+        translate: 0 var(--sunk, 0px);
+    }
+
+    [data-scene='steps'] [data-plate='middle'] {
+        translate: 0 calc(var(--sunk, 0px) / 2);
+    }
+
+    [data-scene='start']:has(main button:is(:hover, :focus-visible)) [data-plate='upper'] {
+        translate: 0 -22px;
+    }
+
+    [data-scene='start']:has(main button:is(:hover, :focus-visible)) [data-plate='middle'] {
+        translate: 0 -11px;
+    }
+}

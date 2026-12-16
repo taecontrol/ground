@@ -1,10 +1,11 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
+import { cn } from '@/lib/cn';
 
 const corners = ['nw', 'se', 'sw', 'ne'] as const;
 
 export function Plates() {
     return (
-        <div className="plates" aria-hidden="true">
+        <div data-plates aria-hidden="true">
             <svg width="0" height="0">
                 <defs>
                     <pattern id="stripes" width="5" height="5" patternUnits="userSpaceOnUse">
@@ -22,7 +23,7 @@ export function Plates() {
                 </defs>
             </svg>
             {corners.map((corner) => (
-                <div key={corner} className={`corner ${corner}`}>
+                <div key={corner} data-corner={corner}>
                     <svg viewBox="0 0 300 320" fill="none">
                         <g stroke="currentColor" strokeWidth="1.1" opacity=".75">
                             <path
@@ -33,8 +34,8 @@ export function Plates() {
                             <path d="M-7 80H7M-7 230H7M143 1H157M143 327H157M293 80H307M293 230H307" />
                         </g>
                         <use href="#slab" y="230" />
-                        <use href="#slab" y="155" className="middle" />
-                        <use href="#slab" y="80" className="upper" />
+                        <use href="#slab" y="155" data-plate="middle" />
+                        <use href="#slab" y="80" data-plate="upper" />
                     </svg>
                 </div>
             ))}
@@ -52,12 +53,12 @@ function Plate({ y, fill, face }: { y: number; fill: string; face: string }) {
     );
 }
 
-export function Stack({ layers = 3 }: { layers?: 1 | 3 }) {
+export function Stack({ layers = 3, className }: { layers?: 1 | 3; className?: string }) {
     const guides = useId();
 
     return (
         <svg
-            className="stack"
+            className={cn('w-[132px] text-blue max-md:w-[118px]', className)}
             viewBox="0 0 120 100"
             stroke="currentColor"
             strokeWidth="1.6"
@@ -87,5 +88,30 @@ export function Stack({ layers = 3 }: { layers?: 1 | 3 }) {
                 </>
             )}
         </svg>
+    );
+}
+
+export function Drawing({
+    dotted = false,
+    className,
+    children,
+}: {
+    dotted?: boolean;
+    className?: string;
+    children: ReactNode;
+}) {
+    return (
+        <div
+            className={cn(
+                'relative isolate mb-[22px] grid place-items-center',
+                dotted &&
+                    "before:absolute before:inset-x-0 before:-top-[54px] before:-bottom-5 before:-z-1 before:bg-dots before:content-['']",
+                dotted &&
+                    'before:[mask-image:radial-gradient(ellipse_closest-side,transparent_25%,#0008_52%,transparent_100%)]',
+                className,
+            )}
+        >
+            {children}
+        </div>
     );
 }

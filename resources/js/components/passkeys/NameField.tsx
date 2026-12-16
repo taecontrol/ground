@@ -1,20 +1,10 @@
-import { Button } from '@ui-sdk/react/button';
-import { useLayoutEffect, useState } from 'react';
+import { useState } from 'react';
+import { Button } from '@/components/ui/Button';
+import { DialogActions } from '@/components/ui/Dialog';
+import { Icon } from '@/components/ui/Icon';
+import { TextField } from '@/components/ui/TextField';
 import { useLocale } from '@/i18n/locale';
-import { Icon } from './Icon';
-import { TextField } from './TextField';
-
-export const NAME_LIMIT = 60;
-
-export const KEYRING = ['passkeys', 'link'];
-
-export function nameProblem(value: string): 'keyNameRequired' | 'keyNameLimit' | null {
-    const name = value.trim();
-    if (!name) {
-        return 'keyNameRequired';
-    }
-    return Array.from(name).length > NAME_LIMIT ? 'keyNameLimit' : null;
-}
+import { NAME_LIMIT, nameProblem } from '@/lib/passkeys';
 
 interface Props {
     value: string;
@@ -42,7 +32,8 @@ export function NameField({ value, action, onChange, onSave, onBack }: Props) {
         <>
             <TextField
                 name="passkey-name"
-                label={<span className="sr">{copy.keyName}</span>}
+                label={<span className="sr-only">{copy.keyName}</span>}
+                className="mt-5"
                 autoComplete="off"
                 maxLength={2 * NAME_LIMIT}
                 value={value}
@@ -50,12 +41,12 @@ export function NameField({ value, action, onChange, onSave, onBack }: Props) {
                 onChange={onChange}
                 onSubmit={submit}
             />
-            <div className="choices">
-                <Button className="action blue" pendingAnnouncement={action} onClick={submit}>
+            <DialogActions className="mt-[19px]">
+                <Button variant="primary" size="lg" pendingAnnouncement={action} onClick={submit}>
                     {action}
                 </Button>
                 <Back onPress={onBack} />
-            </div>
+            </DialogActions>
         </>
     );
 }
@@ -64,19 +55,9 @@ export function Back({ onPress }: { onPress: () => void }) {
     const { copy } = useLocale();
 
     return (
-        <button type="button" className="action cancel" onClick={onPress}>
+        <Button variant="ghost" size="lg" onClick={() => onPress()}>
             <Icon name="back" />
             {copy.back}
-        </button>
+        </Button>
     );
-}
-
-export function useTaskFocus(view: string) {
-    useLayoutEffect(() => {
-        const field = document.querySelector<HTMLInputElement>('.task input');
-        const target = field ?? document.getElementById('purpose');
-        target?.focus({ preventScroll: true });
-        field?.select();
-        target?.closest('dialog')?.scrollTo(0, 0);
-    }, [view]);
 }

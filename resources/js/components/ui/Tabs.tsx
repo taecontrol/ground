@@ -1,0 +1,64 @@
+import type { KeyboardEvent } from 'react';
+import { cn } from '@/lib/cn';
+import { pressable } from './Button';
+
+interface Props<Id extends string> {
+    label: string;
+    tabs: { id: Id; label: string }[];
+    selected: Id;
+    controls: string;
+    onSelect: (id: Id) => void;
+}
+
+export function Tabs<Id extends string>({ label, tabs, selected, controls, onSelect }: Props<Id>) {
+    function choose(id: Id) {
+        onSelect(id);
+        document.getElementById(id)?.focus();
+    }
+
+    function move(event: KeyboardEvent, index: number) {
+        const last = tabs.length - 1;
+        const next = {
+            ArrowLeft: index === 0 ? last : index - 1,
+            ArrowRight: index === last ? 0 : index + 1,
+            Home: 0,
+            End: last,
+        }[event.key];
+        if (next !== undefined) {
+            event.preventDefault();
+            choose(tabs[next].id);
+        }
+    }
+
+    return (
+        <div
+            className="flex gap-[30px] border-b border-rule max-md:justify-between max-md:gap-0"
+            role="tablist"
+            aria-label={label}
+        >
+            {tabs.map((tab, index) => (
+                <button
+                    key={tab.id}
+                    type="button"
+                    id={tab.id}
+                    role="tab"
+                    aria-controls={controls}
+                    tabIndex={selected === tab.id ? 0 : -1}
+                    aria-selected={selected === tab.id}
+                    className={cn(
+                        pressable,
+                        'relative h-[46px] rounded-none text-[15px] font-[500] text-sub hover:text-blue',
+                        'max-md:text-[14px] max-[375px]:text-[13px]',
+                        'aria-selected:font-[600] aria-selected:text-blue',
+                        "aria-selected:after:absolute aria-selected:after:inset-x-0 aria-selected:after:-bottom-px aria-selected:after:content-['']",
+                        'aria-selected:after:h-[3px] aria-selected:after:rounded-small aria-selected:after:bg-current',
+                    )}
+                    onClick={() => choose(tab.id)}
+                    onKeyDown={(event) => move(event, index)}
+                >
+                    {tab.label}
+                </button>
+            ))}
+        </div>
+    );
+}

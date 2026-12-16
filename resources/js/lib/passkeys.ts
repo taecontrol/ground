@@ -1,5 +1,15 @@
 type Json = Record<string, unknown>;
 
+export const NAME_LIMIT = 60;
+
+export function nameProblem(value: string): 'keyNameRequired' | 'keyNameLimit' | null {
+    const name = value.trim();
+    if (!name) {
+        return 'keyNameRequired';
+    }
+    return Array.from(name).length > NAME_LIMIT ? 'keyNameLimit' : null;
+}
+
 interface CreationOptions {
     publicKey: Json & { challenge: string; user: Json & { id: string }; excludeCredentials?: Json[] };
 }
