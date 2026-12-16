@@ -140,12 +140,7 @@ impl Operation for RemovePasskey {
             return Err(Refusal::OnlyPasskey.into());
         }
 
-        let detail = json!({
-            "passkey": removed.id,
-            "name": removed.name,
-            "created_at": removed.created_at,
-            "last_used_at": removed.last_used_at,
-        });
+        let detail = removed.removal_detail();
         removed.delete().await?;
         sessions::end_others(&mut actor, permit.session(), stamp.at()).await?;
         pairing::cancel(actor.member_id, stamp).await?;

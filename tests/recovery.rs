@@ -217,7 +217,11 @@ async fn completing_recovery_replaces_passkeys_ends_sessions_cancels_links_and_o
     let ana = support::community().await?;
     let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
     let ana_first = support::passkey(&ana, Some("Old laptop"), "ana-old-1").await?;
-    support::passkey(&ana, Some("Old phone"), "ana-old-2").await?;
+    let mut phone = support::passkey(&ana, Some("Old phone"), "ana-old-2").await?;
+    update!(phone {
+        last_used_at: phone.created_at
+    })
+    .await?;
     let marta_key = support::passkey(&marta, Some("Marta laptop"), "marta-key").await?;
 
     let ana_old_session = support::sign_in(&app, &ana).await;
@@ -303,12 +307,24 @@ async fn completing_recovery_replaces_passkeys_ends_sessions_cancels_links_and_o
     assert_eq!(recovered_events[0].actor, SecurityActor::Console);
     assert_eq!(recovered_events[0].actor_id, None);
     assert_eq!(
-        recovered_events[0]
-            .detail
-            .as_ref()
-            .and_then(|d| d["replaced"].as_array())
-            .map(Vec::len),
-        Some(2)
+        recovered_events[0].detail,
+        Some(json!({
+            "passkey": ana_passkeys[0].id,
+            "replaced": [
+                {
+                    "passkey": ana_first.id,
+                    "name": "Old laptop",
+                    "created_at": ana_first.created_at,
+                    "last_used_at": null,
+                },
+                {
+                    "passkey": phone.id,
+                    "name": "Old phone",
+                    "created_at": phone.created_at,
+                    "last_used_at": phone.last_used_at,
+                }
+            ]
+        }))
     );
 
     let cancelled_links = support::events(&ana, SecurityEventKind::PairingLinkCancelled).await?;

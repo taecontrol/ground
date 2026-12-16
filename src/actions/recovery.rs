@@ -187,8 +187,8 @@ pub async fn complete(
             .order_by(Passkey::id.asc())
             .get()
             .await?
-            .into_iter()
-            .map(|passkey| json!({ "passkey": passkey.id, "name": passkey.name }))
+            .iter()
+            .map(Passkey::removal_detail)
             .collect();
 
         Passkey::query()
