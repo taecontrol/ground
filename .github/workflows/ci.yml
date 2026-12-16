@@ -94,7 +94,7 @@ jobs:
 
             - name: Stylesheets hold no classes
               run: |
-                  if git grep -nE '^\s*\.[a-zA-Z]' -- 'resources/css/*.css'; then
+                  if git grep -nE "^([^'\"]|'[^']*'|\"[^\"]*\")*\.[a-zA-Z_-]" -- 'resources/css/*.css' | grep -v '::view-transition-'; then
                       echo "Style an element with Tailwind utilities in its component. A stylesheet holds tokens, element defaults, and keyframes."
                       exit 1
                   fi
