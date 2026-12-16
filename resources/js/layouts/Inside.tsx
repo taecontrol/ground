@@ -1,9 +1,9 @@
 import { Link, usePage } from '@inertiajs/react';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { BrandLink } from '@/components/brand/Brand';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { pressable } from '@/components/ui/Button';
-import { Icon } from '@/components/ui/Icon';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import { useHistoryOf } from '@/lib/history';
@@ -97,7 +97,25 @@ export function Inside({ admin, startsAtTop = false, children }: Props) {
     );
 }
 
-const menuItem = cn(pressable, 'w-full justify-start gap-[11px] p-[11px] text-[15px] font-[500] hover:bg-[#e2e9f6]');
+function MenuItem({
+    icon,
+    children,
+    ...link
+}: { icon: IconName; children: ReactNode } & Omit<ComponentProps<typeof Link>, 'as' | 'className' | 'children'>) {
+    return (
+        <Link
+            as="button"
+            className={cn(
+                pressable,
+                'w-full justify-start gap-[11px] p-[11px] text-[15px] font-[500] hover:bg-[#e2e9f6]',
+            )}
+            {...link}
+        >
+            <Icon name={icon} className="text-sub" />
+            {children}
+        </Link>
+    );
+}
 
 function Account({ name, isAdmin, long }: { name: string; isAdmin: boolean; long: boolean }) {
     const { copy } = useLocale();
@@ -181,25 +199,16 @@ function Account({ name, isAdmin, long }: { name: string; isAdmin: boolean; long
                 )}
                 hidden={!open}
             >
-                <Link href="/account" as="button" className={menuItem} onClick={() => setOpen(false)}>
-                    <Icon name="user" className="text-sub" />
+                <MenuItem icon="user" href="/account" onClick={() => setOpen(false)}>
                     {copy.account}
-                </Link>
-                <Link href="/about" as="button" className={menuItem} onClick={() => setOpen(false)}>
-                    <Icon name="info" className="text-sub" />
+                </MenuItem>
+                <MenuItem icon="info" href="/about" onClick={() => setOpen(false)}>
                     {copy.about}
-                </Link>
+                </MenuItem>
                 <LanguageSwitch surface="inside" />
-                <Link
-                    href="/sign-out"
-                    method="post"
-                    as="button"
-                    className={menuItem}
-                    onNetworkError={() => window.location.assign('/')}
-                >
-                    <Icon name="exit" className="text-sub" />
+                <MenuItem icon="exit" href="/sign-out" method="post" onNetworkError={() => window.location.assign('/')}>
                     {copy.signOut}
-                </Link>
+                </MenuItem>
             </div>
         </div>
     );

@@ -1,11 +1,11 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Logo } from '@/components/brand/Brand';
+import { CopyButton } from '@/components/outside/CopyButton';
 import { PasskeyStep } from '@/components/outside/PasskeyStep';
 import { PersonQuestion, Question, questionLead } from '@/components/outside/Question';
 import { RaisedButton } from '@/components/outside/RaisedButton';
 import { Domain, Title } from '@/components/outside/Title';
-import { pressable } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
 import { Page } from '@/components/ui/Page';
@@ -382,19 +382,11 @@ function Waiting({ domain, reference, approved }: { domain: string; reference: s
                         <code ref={line} className="text-[17px] wrap-anywhere select-all max-md:text-[min(4.1vw,17px)]">
                             {reference ? command : ''}
                         </code>
-                        <button
-                            type="button"
-                            className={cn(
-                                pressable,
-                                'gap-1.5 bg-white px-[15px] py-2.5 text-[15px] font-[570] text-[#1435bb] md:hover:bg-sky',
-                                'max-md:absolute max-md:top-0 max-md:right-0 max-md:bg-[#1534c3] max-md:text-white',
-                            )}
-                            aria-live="polite"
-                            onClick={() => void copyCommand()}
-                        >
-                            <Icon name={copied ? 'check' : 'copy'} />
-                            {copied ? copy.copied : copy.copy}
-                        </button>
+                        <CopyButton
+                            copied={copied}
+                            className="max-md:absolute max-md:top-0 max-md:right-0 max-md:bg-[#1534c3] max-md:text-white"
+                            onPress={() => void copyCommand()}
+                        />
                     </dd>
                 </div>
             </dl>
