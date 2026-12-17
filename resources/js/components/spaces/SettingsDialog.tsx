@@ -7,7 +7,7 @@ import { Message } from '@/components/ui/Message';
 import { TextField } from '@/components/ui/TextField';
 import { fill, useLocale } from '@/i18n/locale';
 import { land, problemOf, reread, send, type Problem, type Word } from '@/lib/api';
-import { openPanel, stepBack } from '@/lib/overlay';
+import { showSpace, stepBack } from '@/lib/overlay';
 import type { ShownSpace, SpacePanel } from '@/types';
 import { Access } from './Access';
 
@@ -41,7 +41,7 @@ export function SettingsDialog({ space, review, community, onClose }: Props) {
             {copy[problem]}
         </Message>
     );
-    const reviewing = (step: Review) => openPanel(base, steps[step]);
+    const reviewing = (step: Review) => showSpace(base, steps[step]);
     const cancel = () => stepBack(settings);
 
     async function save() {

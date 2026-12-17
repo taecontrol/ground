@@ -1,5 +1,5 @@
 import { Head, router, usePage, usePoll } from '@inertiajs/react';
-import { createElement, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createElement, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { NoteList } from '@/components/notes/NoteList';
 import { saveNow, uuid } from '@/components/notes/saving';
 import { HistoryList } from '@/components/spaces/HistoryList';
@@ -16,7 +16,7 @@ import { useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
 import { change, changeAndLand, type Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { closePanels, openPanel, showNow, stepBack } from '@/lib/overlay';
+import { closePanels, showSpace, stepBack } from '@/lib/overlay';
 import type { NoteRow, SharedProps, ShownNote, ShownSpace, SpacePanel, SpacePerson } from '@/types';
 
 interface Props extends SharedProps {
@@ -33,23 +33,34 @@ type Reader = typeof import('@/components/notes/NoteReader').NoteReader;
 
 let loadedReader: Reader | null = null;
 
-function useNoteReader(): Reader | null {
+function useNoteReader(opened: string | null, onMissing: () => void): Reader | null {
     const [reader, setReader] = useState(() => loadedReader);
+    const missing = useEffectEvent(onMissing);
 
     useEffect(() => {
-        let mounted = true;
-        void import('@/components/notes/NoteReader').then((module) => {
-            loadedReader = module.NoteReader;
-            if (mounted) {
-                setReader(() => module.NoteReader);
-            }
-        });
+        if (loadedReader) {
+            return;
+        }
+        let current = true;
+        import('@/components/notes/NoteReader').then(
+            (module) => {
+                loadedReader = module.NoteReader;
+                if (current) {
+                    setReader(() => module.NoteReader);
+                }
+            },
+            () => {
+                if (current && opened !== null) {
+                    missing();
+                }
+            },
+        );
         return () => {
-            mounted = false;
+            current = false;
         };
-    }, []);
+    }, [opened]);
 
-    return reader;
+    return reader ?? loadedReader;
 }
 
 let shown: { space: string; panel: SpacePanel | null } | null = null;
@@ -73,8 +84,12 @@ export default function Space() {
     const [problem, setProblem] = useState<Problem | null>(null);
     const alertBox = useRef<HTMLDivElement>(null);
     const [left, setLeft] = useState(false);
-    const NoteReader = useNoteReader();
     const base = `/spaces/${space.id}`;
+    const opened = note !== null || creating !== undefined ? (creating ?? `note-${note?.number}`) : null;
+    const NoteReader = useNoteReader(opened, () => {
+        showSpace(base, null);
+        setProblem('unanswered');
+    });
     usePoll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' });
     const name = community ?? '';
     const open = space.visibility === 'open';
@@ -147,7 +162,7 @@ export default function Space() {
         await (on ? act('put', `${base}/guide`, { note: number }) : act('delete', `${base}/guide/${number}`));
     }
 
-    const reading = note !== null || creating !== undefined;
+    const reading = opened !== null;
     const member = space.on_list;
 
     function newNote() {
@@ -161,9 +176,7 @@ export default function Space() {
 
     function closeNote() {
         const number = note?.number;
-        showNow(base, { note: null, creating: undefined }, ['space', 'notes'], () =>
-            focusSoon(number ? `[data-row="${number}"]` : '[data-new]'),
-        );
+        showSpace(base, null, () => focusSoon(number ? `[data-row="${number}"]` : '[data-new]'));
     }
 
     const newNoteButton = (size: 'sm' | 'md') => (
@@ -176,7 +189,7 @@ export default function Space() {
     const adds = (person: SpacePerson) => act('post', `${base}/people`, { person: person.id });
     const removes = (person: SpacePerson) => act('delete', `${base}/people/${person.id}`);
     const close = () => closePanels(base);
-    const show = (next: SpacePanel) => openPanel(base, next);
+    const show = (next: SpacePanel) => showSpace(base, next);
 
     return (
         <Inside admin={space.is_admin} fills>
@@ -260,7 +273,7 @@ export default function Space() {
                 {reading &&
                     (NoteReader ? (
                         createElement(NoteReader, {
-                            key: creating ?? `note-${note?.number}`,
+                            key: opened,
                             space: space.id,
                             note,
                             tagChoices: notes.flatMap((row) => row.tags),
