@@ -1,0 +1,123 @@
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { pressable } from '@/components/ui/Button';
+import { useLocale } from '@/i18n/locale';
+import { cn } from '@/lib/cn';
+import type { NoteRow } from '@/types';
+import { AgentBadge, clientName, fullTime, shortTime } from './Attribution';
+import { useFailing } from './saving';
+
+interface Props {
+    rows: NoteRow[];
+    active: number | null;
+    split: boolean;
+    action: ReactNode;
+    notice: ReactNode;
+    onOpen: (number: number) => void;
+}
+
+export function NoteList({ rows, active, split, action, notice, onOpen }: Props) {
+    const { copy } = useLocale();
+    const pane = useRef<HTMLElement>(null);
+    const failing = useFailing();
+
+    useLayoutEffect(() => {
+        if (active !== null) {
+            pane.current?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' });
+        }
+    }, [active]);
+
+    return (
+        <section
+            ref={pane}
+            aria-label={copy.notes}
+            className={cn(
+                '@container flex min-h-0 min-w-0 flex-1 flex-col',
+                split && 'w-[clamp(310px,31%,410px)] flex-none border-r border-rule max-[1090px]:hidden',
+            )}
+        >
+            <div className="flex flex-none items-center justify-between gap-2 px-7 py-4 @max-[780px]:px-5 @max-[780px]:py-3">
+                <h2 className="flex items-baseline gap-2 text-[21px] font-bold tracking-[-0.025em]">
+                    {copy.notes}
+                    <span className="text-[15px] font-medium tracking-normal text-sub">{rows.length}</span>
+                </h2>
+                {action}
+            </div>
+            {notice}
+            <ol className="min-h-0 flex-1 overflow-y-auto px-4 pb-3 @max-[780px]:px-2">
+                {rows.map((row) => (
+                    <li key={row.number}>
+                        <Row
+                            row={row}
+                            active={active === row.number}
+                            failing={failing.includes(row.number)}
+                            onOpen={onOpen}
+                        />
+                    </li>
+                ))}
+            </ol>
+        </section>
+    );
+}
+
+function Row({
+    row,
+    active,
+    failing,
+    onOpen,
+}: {
+    row: NoteRow;
+    active: boolean;
+    failing: boolean;
+    onOpen: (number: number) => void;
+}) {
+    const { copy, locale } = useLocale();
+    const title = row.title.trim() || copy.untitled;
+
+    return (
+        <button
+            type="button"
+            data-row={row.number}
+            aria-current={active ? 'page' : undefined}
+            className={cn(
+                pressable,
+                'group relative grid min-h-[50px] w-full grid-cols-[64px_1fr_190px_74px] items-center gap-3 px-3 text-left text-[15px] font-normal hover:bg-tint focus-visible:-outline-offset-3',
+                'after:pointer-events-none after:absolute after:inset-x-3 after:bottom-0 after:border-b after:border-rule/65',
+                '@max-[958px]:grid-cols-[56px_1fr_68px] @max-[780px]:min-h-[68px] @max-[780px]:grid-cols-[auto_1fr_auto] @max-[780px]:gap-x-2 @max-[780px]:gap-y-1 @max-[780px]:py-2.5',
+                active && 'bg-sky after:border-transparent hover:bg-sky',
+            )}
+            onClick={() => onOpen(row.number)}
+        >
+            <code className={cn('text-[13px] text-sub @max-[780px]:row-start-2', active && 'text-blue')}>
+                {row.number}
+            </code>
+            <span
+                className={cn(
+                    'min-w-0 truncate text-[16px] font-semibold tracking-[-0.012em] group-hover:text-blue @max-[780px]:col-span-full @max-[780px]:row-start-1',
+                    active && 'text-blue',
+                )}
+            >
+                {title}
+            </span>
+            <span
+                title={`${row.by.name} · ${clientName(row.by, copy)}`}
+                className="flex min-w-0 items-center gap-1.5 text-[14px] text-sub @max-[958px]:hidden @max-[780px]:row-start-2 @max-[780px]:flex @max-[780px]:text-[13px]"
+            >
+                {failing ? (
+                    <span className="truncate font-medium text-red">{copy.notSavedRetrying}</span>
+                ) : (
+                    <>
+                        <span className="truncate">{row.by.name}</span>
+                        <AgentBadge writer={row.by} />
+                    </>
+                )}
+            </span>
+            <time
+                title={fullTime(row.at, locale)}
+                dateTime={row.at}
+                className="text-right text-[14px] whitespace-nowrap text-sub @max-[780px]:row-start-2 @max-[780px]:text-[13px]"
+            >
+                {shortTime(row.at, locale)}
+            </time>
+        </button>
+    );
+}

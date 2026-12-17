@@ -1,0 +1,61 @@
+import { fill, useLocale } from '@/i18n/locale';
+import type { Copy } from '@/i18n/en';
+import { clock, day } from '@/lib/dates';
+import type { Locale, NoteWriter } from '@/types';
+
+export const clientName = (writer: NoteWriter, copy: Copy) => (writer.client === 'web' ? copy.webClient : '');
+
+export const fullTime = (at: string, locale: Locale) => `${day(at, locale)} · ${clock(at)}`;
+
+export function shortTime(at: string, locale: Locale): string {
+    const date = new Date(at);
+    const now = new Date();
+    if (date.toDateString() === now.toDateString()) {
+        return clock(at);
+    }
+
+    return date.toLocaleDateString(locale === 'es' ? 'es' : 'en-GB', {
+        day: 'numeric',
+        month: 'short',
+        year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
+    });
+}
+
+export function AgentBadge({ writer }: { writer: NoteWriter }) {
+    const { copy } = useLocale();
+    if (writer.kind !== 'agent') {
+        return null;
+    }
+
+    return (
+        <span className="shrink-0 rounded-small bg-sky px-1.5 py-0.5 text-[12px] leading-[1.25] font-semibold text-deep">
+            {copy.agentBadge}
+        </span>
+    );
+}
+
+export function Byline({ origin }: { origin: NoteWriter }) {
+    const { copy } = useLocale();
+
+    return (
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[14px] text-sub">
+            <span className="min-w-0 wrap-anywhere">{fill(copy.byWriter, { name: origin.name })}</span>
+            <AgentBadge writer={origin} />
+        </span>
+    );
+}
+
+export function EditLine({ by, at, edited }: { by: NoteWriter; at: string; edited: boolean }) {
+    const { copy, locale } = useLocale();
+
+    return (
+        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[14px] leading-snug text-sub">
+            <span className="wrap-anywhere">{edited ? fill(copy.editedBy, { name: by.name }) : copy.noteCreated}</span>
+            {edited && <AgentBadge writer={by} />}
+            <span aria-hidden="true">·</span>
+            <span>{clientName(by, copy)}</span>
+            <span aria-hidden="true">·</span>
+            <time dateTime={at}>{fullTime(at, locale)}</time>
+        </div>
+    );
+}

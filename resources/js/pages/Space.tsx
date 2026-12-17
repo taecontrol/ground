@@ -1,5 +1,8 @@
-import { Head, usePage } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import { useLayoutEffect, useState } from 'react';
+import { NoteList } from '@/components/notes/NoteList';
+import { NoteReader } from '@/components/notes/NoteReader';
+import { saveNow, uuid } from '@/components/notes/saving';
 import { HistoryList } from '@/components/spaces/HistoryList';
 import { PeoplePanel } from '@/components/spaces/PeoplePanel';
 import { SettingsDialog, type Review } from '@/components/spaces/SettingsDialog';
@@ -13,12 +16,16 @@ import { Panel } from '@/components/ui/Panel';
 import { useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
 import { change, changeAndLand, type Problem } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import { closePanels, openOver, stepBack } from '@/lib/overlay';
-import type { SharedProps, ShownSpace, SpacePanel, SpacePerson } from '@/types';
+import type { NoteRow, SharedProps, ShownNote, ShownSpace, SpacePanel, SpacePerson } from '@/types';
 
 interface Props extends SharedProps {
     space: ShownSpace;
     panel: SpacePanel | null;
+    notes: NoteRow[];
+    note: ShownNote | null;
+    creating?: string;
 }
 
 let shown: { space: string; panel: SpacePanel | null } | null = null;
@@ -37,7 +44,7 @@ function focusSoon(selector: string) {
 }
 
 export default function Space() {
-    const { space, panel, community } = usePage<Props>().props;
+    const { space, panel, community, notes, note, creating } = usePage<Props>().props;
     const { copy } = useLocale();
     const [problem, setProblem] = useState<Problem | null>(null);
     const [left, setLeft] = useState(false);
@@ -97,6 +104,44 @@ export default function Space() {
 
     const leaveForGood = async () => setProblem(await changeAndLand('delete', `${base}/membership`, '/spaces', 'land'));
 
+    const reading = note !== null || creating !== undefined;
+    const member = space.on_list;
+
+    async function openNote(number: number) {
+        if (number === note?.number) {
+            return;
+        }
+        await saveNow();
+        router.visit(`/notes/${number}`, { preserveState: true, preserveScroll: true });
+    }
+
+    async function newNote() {
+        await saveNow();
+        router.push({
+            url: base,
+            preserveState: true,
+            preserveScroll: true,
+            props: (props) => ({ ...props, note: null, creating: uuid() }),
+        });
+    }
+
+    async function closeNote() {
+        const number = note?.number;
+        await saveNow();
+        router.visit(base, {
+            preserveState: true,
+            preserveScroll: true,
+            onSuccess: () => focusSoon(number ? `[data-row="${number}"]` : '[data-new]'),
+        });
+    }
+
+    const newNoteButton = (size: 'sm' | 'md') => (
+        <Button variant="primary" size={size} data-new="" className="shrink-0" onClick={newNote}>
+            <Icon name="add" />
+            {copy.newNote}
+        </Button>
+    );
+
     const adds = (person: SpacePerson) => act('post', `${base}/people`, { person: person.id });
     const removes = (person: SpacePerson) => act('delete', `${base}/people/${person.id}`);
     const close = () => closePanels(base);
@@ -105,51 +150,98 @@ export default function Space() {
     return (
         <Inside admin={space.is_admin} fills>
             <Head title={`${space.name} · Ground`} />
-            <SpaceHeader
-                space={space}
-                panel={panel}
-                last={last}
-                onPeople={() => (docked === 'people' || docked === 'adding' ? close() : over(`${base}/people`))}
-                onSettings={() => over(`${base}/settings`)}
-                onHistory={() => over(`${base}/history`)}
-                onJoin={join}
-                onLeave={leave}
-            />
+            <div className={cn('flex-none', reading && 'max-[1090px]:hidden')}>
+                <SpaceHeader
+                    space={space}
+                    panel={panel}
+                    last={last}
+                    onPeople={() => (docked === 'people' || docked === 'adding' ? close() : over(`${base}/people`))}
+                    onSettings={() => over(`${base}/settings`)}
+                    onHistory={() => over(`${base}/history`)}
+                    onJoin={join}
+                    onLeave={leave}
+                />
+            </div>
             <div className="flex min-h-0 flex-1 max-md:min-h-80">
-                <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                <div className={cn('flex min-h-0 min-w-0 flex-col', reading ? 'contents' : 'flex-1')}>
                     {!docked && !leaving && alert && <div className="mx-7 mt-4 flex-none max-md:mx-4">{alert}</div>}
-                    <PaneEmptyState
-                        title={alone ? copy.onlyOneHere : copy.noNotes}
-                        sheets={Math.max(1, space.people.length)}
-                    >
-                        {!space.on_list && (
-                            <>
-                                <p className={emptyStateText}>{left ? copy.leftSpace : copy.visitor}</p>
-                                <Button
-                                    variant="primary"
-                                    className="mt-5"
-                                    data-empty-action=""
-                                    pendingAnnouncement={left ? copy.joinAgain : copy.joinSpace}
-                                    onClick={join}
-                                >
-                                    <Icon name="add" />
-                                    {left ? copy.joinAgain : copy.joinSpace}
-                                </Button>
-                            </>
-                        )}
-                        {alone && (
-                            <Button
-                                variant="primary"
-                                className="mt-5"
-                                data-opens="adding"
-                                onClick={() => over(`${base}/people/new`)}
-                            >
-                                <Icon name="addPerson" />
-                                {copy.addPeople}
-                            </Button>
-                        )}
-                    </PaneEmptyState>
+                    {notes.length > 0 || reading ? (
+                        <NoteList
+                            rows={notes}
+                            active={note?.number ?? null}
+                            split={reading}
+                            onOpen={openNote}
+                            action={
+                                member ? (
+                                    newNoteButton('sm')
+                                ) : (
+                                    <Button variant="primary" size="sm" className="shrink-0" onClick={join}>
+                                        <Icon name="add" />
+                                        {copy.joinSpace}
+                                    </Button>
+                                )
+                            }
+                            notice={
+                                !member && (
+                                    <p className="px-7 pb-3 text-[15px] @max-[780px]:px-5">
+                                        {left ? copy.leftSpace : copy.visitor}
+                                    </p>
+                                )
+                            }
+                        />
+                    ) : (
+                        <PaneEmptyState
+                            title={alone ? copy.onlyOneHere : copy.noNotes}
+                            sheets={Math.max(1, space.people.length)}
+                        >
+                            {!member && (
+                                <>
+                                    <p className={emptyStateText}>{left ? copy.leftSpace : copy.visitor}</p>
+                                    <Button
+                                        variant="primary"
+                                        className="mt-5"
+                                        data-empty-action=""
+                                        pendingAnnouncement={left ? copy.joinAgain : copy.joinSpace}
+                                        onClick={join}
+                                    >
+                                        <Icon name="add" />
+                                        {left ? copy.joinAgain : copy.joinSpace}
+                                    </Button>
+                                </>
+                            )}
+                            {member && (
+                                <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+                                    {newNoteButton('md')}
+                                    {alone && (
+                                        <Button data-opens="adding" onClick={() => over(`${base}/people/new`)}>
+                                            <Icon name="addPerson" />
+                                            {copy.addPeople}
+                                        </Button>
+                                    )}
+                                </div>
+                            )}
+                        </PaneEmptyState>
+                    )}
                 </div>
+                {reading && (
+                    <NoteReader
+                        key={creating ?? `note-${note?.number}`}
+                        space={space.id}
+                        note={note}
+                        writable={note ? note.can_write : member}
+                        onClose={closeNote}
+                        joinPrompt={
+                            !member && (
+                                <div className="mb-4 flex items-center justify-between gap-2 min-[1090px]:hidden">
+                                    <p className="text-[15px]">{copy.joinToEdit}</p>
+                                    <Button variant="primary" size="sm" className="shrink-0" onClick={join}>
+                                        {copy.joinSpace}
+                                    </Button>
+                                </div>
+                            )
+                        }
+                    />
+                )}
                 {docked && (
                     <Panel
                         title={

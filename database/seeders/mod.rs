@@ -4,8 +4,11 @@ use laravel::prelude::*;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
+use laravel::db::{self, Json, col};
+
 use crate::models::{
-    Client, Community, Invite, Member, MemberKind, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, Visibility,
+    Client, Community, Invite, Member, MemberKind, Note, NoteVersion, Person, Space, SpaceEvent, SpaceEventKind,
+    SpaceMember, Visibility,
 };
 use crate::support::secrets;
 
@@ -47,7 +50,7 @@ pub async fn database() -> laravel::Result<()> {
 
     let open = Visibility::Open;
     let members_only = Visibility::MembersOnly;
-    space(
+    let operations = space(
         "Operations",
         Some("Suppliers, packaging, and deliveries."),
         open,
@@ -55,7 +58,7 @@ pub async fn database() -> laravel::Result<()> {
         None,
     )
     .await?;
-    space(
+    let billing = space(
         "Billing",
         Some("How Acme bills and collects."),
         open,
@@ -116,6 +119,53 @@ pub async fn database() -> laravel::Result<()> {
     .await?;
     space("Trip planning", None, members_only, &[marta, maria], Some((maria, 1))).await?;
 
+    let notes = [
+        (operations, marta, 240, None, "Supplier contacts", SUPPLIERS),
+        (
+            operations,
+            chidi,
+            200,
+            Some((marta, 30)),
+            "Packaging checklist",
+            PACKAGING,
+        ),
+        (
+            operations,
+            maria,
+            170,
+            None,
+            "Delivery windows for the north route",
+            DELIVERIES,
+        ),
+        (
+            operations,
+            li,
+            120,
+            Some((marta, 4)),
+            "Returns: what to check first",
+            RETURNS,
+        ),
+        (operations, marta, 90, None, "Weekly stock count", STOCK),
+        (operations, chidi, 60, None, "Carrier rates for next year", CARRIERS),
+        (operations, li, 26, None, "Warehouse access", ACCESS),
+        (billing, ana, 48, None, "Invoice reminders", REMINDERS),
+        (
+            billing,
+            bruno.member_id,
+            20,
+            Some((ana, 2)),
+            "Payment terms by customer size",
+            TERMS,
+        ),
+    ];
+    for (number, (space, by, hours_ago, edited, title, body)) in (1..).zip(notes) {
+        note(number, space, by, hours_ago, edited, title, body).await?;
+    }
+    db::table("note_counter")
+        .filter(col("id").eq(1))
+        .increment("last", 9)
+        .await?;
+
     for (creator, days_ago) in [(admin.member_id, 1), (bruno.member_id, 4)] {
         let created = laravel::now() - (days_ago * 24).hours();
         create!(Invite {
@@ -136,7 +186,7 @@ async fn space(
     visibility: Visibility,
     people: &[i64],
     deleted: Option<(i64, i64)>,
-) -> laravel::Result<()> {
+) -> laravel::Result<Uuid> {
     let creator = people[0];
     let started = Timestamp::from(laravel::now() - (40 * 24).hours());
     let ended = deleted.map(|(by, days_ago)| (by, Timestamp::from(laravel::now() - (days_ago * 24).hours())));
@@ -165,8 +215,116 @@ async fn space(
         happened(space.id, SpaceEventKind::Deleted, by, None, at).await?;
     }
 
+    Ok(space.id)
+}
+
+async fn note(
+    number: i64,
+    space_id: Uuid,
+    by: i64,
+    hours_ago: i64,
+    edited: Option<(i64, i64)>,
+    title: &str,
+    body: &str,
+) -> laravel::Result<()> {
+    let created = Timestamp::from(laravel::now() - hours_ago.hours());
+    let first = body.split("\n\n").next().unwrap_or_default();
+    let (text_by, text_at, text_version, earlier) = match edited {
+        Some((editor, edited_ago)) => (
+            editor,
+            Timestamp::from(laravel::now() - edited_ago.hours()),
+            2,
+            Some(first),
+        ),
+        None => (by, created, 1, None),
+    };
+    let note = create!(Note {
+        number,
+        space_id,
+        created_by: by,
+        created_client: Client::Web,
+        title,
+        body,
+        tags: Json(Vec::<String>::new()),
+        text_version,
+        text_group: text_version,
+        text_by,
+        text_client: Client::Web,
+        text_at,
+        created_at: created,
+    })
+    .await?;
+    if let Some(earlier) = earlier {
+        create!(NoteVersion {
+            note_id: note.id,
+            title,
+            body: earlier,
+            tags: Json(Vec::<String>::new()),
+            text_version: 1,
+            text_group: 1,
+            text_by: by,
+            text_client: Client::Web,
+            text_at: created,
+        })
+        .await?;
+    }
+
     Ok(())
 }
+
+const SUPPLIERS: &str = "Who to call for each supply, and the backup when they can't deliver.
+
+| Supply | Supplier | Contact | Backup |
+| --- | --- | --- | --- |
+| Boxes | Lumen Paper Co. | orders@lumenpaper.example | Brightbox |
+| Tape and labels | Brightbox | sales@brightbox.example | Lumen Paper Co. |
+| Pallets | Ridgeway Timber | +1 555 0142 | none yet |
+
+Lumen closes for two weeks in August. Order boxes in July.";
+
+const PACKAGING: &str = "Before a box leaves the warehouse:
+
+- [x] Weigh it and print the label from the order
+- [x] Use the small box for anything under 2 kg
+- [ ] Add the returns slip to every order outside the city
+- [ ] Photograph fragile items before sealing";
+
+const DELIVERIES: &str = "## Weekdays
+
+The north route leaves at 7:30 and is back by 15:00. Customers can choose a morning or an afternoon window.
+
+## Saturdays
+
+Only the morning window. Ask Chidi before promising a Saturday delivery in December.";
+
+const RETURNS: &str = "Check these in order, and stop at the first one that applies:
+
+1. Did the item arrive damaged? Refund without asking for it back.
+2. Is it within 30 days? Send a returns label.
+3. Is it a custom order? Offer a repair instead.
+
+Write the reason in the order so Billing can see it.";
+
+const STOCK: &str = "Every Friday before noon. Count boxes, tape, and labels, and write the totals in the stock sheet.
+
+If any supply is below two weeks of use, order it the same day.";
+
+const CARRIERS: &str = "| Carrier | Up to 2 kg | Up to 10 kg | Notes |
+| --- | --- | --- | --- |
+| Swift Parcel | 4.90 | 8.70 | Picks up daily |
+| Cargo Lane | 5.20 | 7.95 | Cheaper over 5 kg |
+
+We renew both contracts in February.";
+
+const ACCESS: &str =
+    "The warehouse opens at 7:00. The code for the side door changes on the first Monday of each month; ask Li for it.";
+
+const REMINDERS: &str =
+    "Send the first reminder 3 days after the due date, and the second after 10 days. After that, call.";
+
+const TERMS: &str = "Small customers pay on order. Customers with more than 20 orders a month can pay in 30 days.
+
+Ask Ana before offering 60 days.";
 
 async fn happened(
     space_id: Uuid,
