@@ -51,6 +51,7 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
     const [title, setTitle] = useState(start.text.title);
     const editor = useNoteEditor({
         markdown: start.text.body,
+        stored: session?.acked.body ?? start.text.body,
         editable: writable,
         copy,
         onChange: (body) => edit(opening, { body }),

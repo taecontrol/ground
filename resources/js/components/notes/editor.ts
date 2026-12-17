@@ -126,14 +126,26 @@ export function deleteRow(editor: Editor) {
 
 interface Options {
     markdown: string;
+    stored: string;
     editable: boolean;
     copy: Copy;
     onChange?: (markdown: string) => void;
 }
 
-export function useNoteEditor({ markdown, editable, copy, onChange }: Options): Editor | null {
-    const current = useRef({ copy, onChange });
-    current.current = { copy, onChange };
+export function useNoteEditor({ markdown, stored, editable, copy, onChange }: Options): Editor | null {
+    const current = useRef({ copy, onChange, stored });
+    current.current = { copy, onChange, stored };
+    const rendering = useRef({ of: '', as: '' });
+
+    function asWritten(editor: Editor): string {
+        const shown = editor.getMarkdown();
+        const { stored } = current.current;
+        if (rendering.current.of !== stored) {
+            const parsed = editor.markdown?.parse(stored);
+            rendering.current = { of: stored, as: parsed ? (editor.markdown?.serialize(parsed) ?? '') : '' };
+        }
+        return shown.trimEnd() === rendering.current.as.trimEnd() ? stored : shown;
+    }
 
     const SlashCommand = Extension.create({
         name: 'slashCommand',
@@ -219,7 +231,7 @@ export function useNoteEditor({ markdown, editable, copy, onChange }: Options): 
             },
             onUpdate: ({ editor, transaction }) => {
                 if (transaction.docChanged) {
-                    current.current.onChange?.(editor.getMarkdown());
+                    current.current.onChange?.(asWritten(editor));
                 }
             },
         },
