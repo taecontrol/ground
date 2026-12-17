@@ -282,6 +282,34 @@ impl NoteOperation for SaveNote {
     }
 }
 
+pub struct LeaveNote {
+    pub number: i64,
+    pub opening: Uuid,
+}
+
+impl NoteOperation for LeaveNote {
+    type Output = ();
+
+    const RULE: SpaceRule = SpaceRule::Write;
+
+    fn number(&self) -> i64 {
+        self.number
+    }
+
+    async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<()> {
+        let author = permit.stamp().author();
+        let mut note = permit.into_note();
+        if note.text_by == author && note.text_opening == Some(self.opening) {
+            update!(note {
+                text_opening: None::<Uuid>
+            })
+            .await?;
+        }
+
+        Ok(())
+    }
+}
+
 async fn receipt(key_digest: &[u8], input_digest: &[u8]) -> laravel::Result<Option<Receipt>> {
     let Some(receipt) = Receipt::query()
         .filter(Receipt::key_digest.eq(key_digest.to_vec()))

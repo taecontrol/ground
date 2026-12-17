@@ -46,8 +46,8 @@ interface Props {
 export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props) {
     const { copy } = useLocale();
     const [start] = useState(() => resume(note));
-    const { key } = start;
-    const session = useSession(key);
+    const { opening } = start;
+    const session = useSession(opening);
     const [title, setTitle] = useState(start.text.title);
     const titleRef = useRef(title);
     titleRef.current = title;
@@ -55,7 +55,7 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
         markdown: start.text.body,
         editable: writable,
         copy,
-        onChange: (body) => edit(key, { title: titleRef.current, body }),
+        onChange: (body) => edit(opening, { title: titleRef.current, body }),
     });
     const titleField = useRef<HTMLTextAreaElement>(null);
     const header = useRef<HTMLDivElement>(null);
@@ -66,14 +66,14 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
 
     useLayoutEffect(() => {
         if (editor) {
-            begin(key, space, note?.number ?? null, start.seen, {
+            begin(opening, space, note?.number ?? null, start.seen, {
                 title: start.text.title,
                 body: editor.getMarkdown(),
             });
         }
-    }, [editor, key, space, note?.number, start]);
+    }, [editor, opening, space, note?.number, start]);
 
-    useEffect(() => () => release(key), [key]);
+    useEffect(() => () => release(opening), [opening]);
 
     const shownNumber = useRef(note?.number);
     shownNumber.current = note?.number;
@@ -223,7 +223,7 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
                                 onChange={(event) => {
                                     const next = event.target.value.replace(/\p{Cc}+/gu, ' ');
                                     setTitle(next);
-                                    edit(key, { title: next, body: editor?.getMarkdown() ?? note?.body ?? '' });
+                                    edit(opening, { title: next, body: editor?.getMarkdown() ?? note?.body ?? '' });
                                 }}
                                 onKeyDown={(event) => {
                                     if (event.key === 'Enter' && !event.nativeEvent.isComposing) {

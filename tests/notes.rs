@@ -233,6 +233,43 @@ async fn one_editing_session_is_one_version_and_every_save_keeps_the_text_it_rep
 }
 
 #[laravel::test]
+async fn a_save_that_arrives_after_its_writer_left_the_note_starts_a_new_version(
+    app: Application,
+) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    join(&app, &acme.li, &acme.billing).await;
+    let (number, opening) = create(&app, &acme.marta, &acme.billing, "Terms", "Friday").await;
+
+    app.delete(format!("/notes/{number}/openings/{opening}"))
+        .with_cookies_from(&acme.li)
+        .await
+        .assert_no_content();
+    let kept = save(
+        &app,
+        &acme.marta,
+        number,
+        opening,
+        Uuid::new_v4(),
+        1,
+        "Friday, then Monday",
+    )
+    .await;
+    assert_eq!(kept.json()["new_version"], false);
+
+    app.delete(format!("/notes/{number}/openings/{opening}"))
+        .with_cookies_from(&acme.marta)
+        .await
+        .assert_no_content();
+    let late = save(&app, &acme.marta, number, opening, Uuid::new_v4(), 2, "Tuesday").await;
+    assert_eq!(late.json()["new_version"], true);
+
+    let note = note(number).await?;
+    assert_eq!((note.text_version, note.text_group), (3, 3));
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_web_save_after_another_writer_wins_starts_a_new_version_and_names_that_writer(
     app: Application,
 ) -> laravel::Result<()> {
