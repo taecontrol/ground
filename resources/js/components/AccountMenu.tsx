@@ -23,7 +23,7 @@ function MenuItem({
     );
 }
 
-export function AccountMenu({ name, isAdmin, long }: { name: string; isAdmin: boolean; long: boolean }) {
+export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean }) {
     const { copy } = useLocale();
     const [open, setOpen] = useState(false);
     const account = useRef<HTMLDivElement>(null);
@@ -59,7 +59,6 @@ export function AccountMenu({ name, isAdmin, long }: { name: string; isAdmin: bo
             className={cn(
                 'relative order-2 border-t border-rule pt-2.5',
                 'max-md:mr-[-6px] max-md:ml-auto max-md:border-t-0 max-md:p-0',
-                long && 'max-md:border-l max-md:border-l-edge max-md:pl-2',
             )}
             ref={account}
         >
@@ -71,21 +70,19 @@ export function AccountMenu({ name, isAdmin, long }: { name: string; isAdmin: bo
                     'group flex w-full gap-2.5 px-2.5 py-[9px] text-left text-[15px] wrap-anywhere',
                     'hover:bg-hover aria-expanded:bg-selected aria-expanded:hover:bg-hover',
                     'max-md:gap-1.5 max-md:px-1.5 max-md:py-1',
-                    long ? 'max-md:text-[13px]' : 'max-md:text-[14px]',
+                    'max-md:min-h-11 max-md:min-w-11',
                 )}
                 aria-label={name}
+                aria-description={isAdmin ? copy.role : undefined}
                 aria-expanded={open}
                 aria-controls="account-menu"
                 onClick={() => setOpen(!open)}
             >
                 <Icon
                     name="user"
-                    className={cn(
-                        'size-[34px] rounded-full bg-sky p-[7px] text-blue',
-                        'group-aria-expanded:bg-white max-md:hidden',
-                    )}
+                    className={cn('size-[34px] rounded-full bg-sky p-[7px] text-blue', 'group-aria-expanded:bg-white')}
                 />
-                <span className="flex-1">
+                <span className="flex-1 max-md:hidden">
                     {name}
                     {isAdmin && (
                         <small className="mt-px block text-[13px] font-normal text-sub max-md:text-[12px]">
@@ -93,7 +90,7 @@ export function AccountMenu({ name, isAdmin, long }: { name: string; isAdmin: bo
                         </small>
                     )}
                 </span>
-                <Icon name="arrows" className="text-sub" />
+                <Icon name="arrows" className="text-sub max-xs:hidden" />
             </button>
             <div
                 id="account-menu"

@@ -7,13 +7,16 @@ export const pressable =
     'inline-flex items-center justify-center gap-[9px] rounded-button font-semibold leading-[1.35]';
 
 const variants = {
+    outsideOutline:
+        'border-sky bg-transparent text-white enabled:hover:bg-field disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
     primary: 'border-transparent bg-blue text-white hover:bg-field',
     secondary: 'border-rule bg-tint text-ink hover:bg-canvas',
     outline: 'border-rule bg-white text-ink hover:bg-tint',
     danger: 'border-transparent bg-red text-white hover:bg-red hover:brightness-90',
     ghost: 'border-transparent bg-transparent text-sub hover:bg-tint',
     plain: 'justify-start border-0 bg-white text-ink hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
-    outside: 'border-0 px-3.5 py-0 text-[16px] text-sky hover:bg-field hover:text-white',
+    outside:
+        'border-0 px-3.5 py-0 text-[16px] text-sky enabled:hover:bg-field enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
     link: 'border-0 px-3.5 py-0 text-blue hover:bg-tint',
 };
 

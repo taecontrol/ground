@@ -13,7 +13,7 @@ export function EmptyState({ title, layers, children }: { title: string; layers:
             <Drawing dotted>
                 <Stack layers={layers} className="w-[146px] max-md:w-[132px]" />
             </Drawing>
-            <h1>{title}</h1>
+            <h1 className="outline-none">{title}</h1>
             {children}
         </section>
     );

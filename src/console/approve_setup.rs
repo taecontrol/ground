@@ -12,8 +12,12 @@ pub async fn approve_setup(reference: String, console: &mut Console) -> laravel:
             console.success("Approved. The browser that shows this reference can now finish the setup.");
             Ok(0)
         }
+        Approval::AlreadyApproved => {
+            console.success("Already approved. Continue setup in the browser that shows this reference.");
+            Ok(0)
+        }
         Approval::NotFound => {
-            console.error("No waiting request has this reference. It may have expired after 60 minutes.");
+            console.error("No waiting request has this reference. It may have expired or been replaced.");
             Ok(1)
         }
         Approval::AlreadySetUp => {

@@ -2,6 +2,7 @@ use laravel::db::{self, Json};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
+use laravel::time::Timestamp;
 use serde::Serialize;
 use webauthn_rs::prelude::Passkey as Credential;
 
@@ -17,17 +18,19 @@ pub const GRANT_MINUTES: i64 = 60;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "state", rename_all = "snake_case")]
 pub enum Status {
-    Waiting { reference: String },
-    Approved { reference: String },
+    Waiting { reference: String, expires_at: Timestamp },
+    Approved { reference: String, expires_at: Timestamp },
 }
 
 pub struct NewRequest {
     pub secret: String,
     pub reference: String,
+    pub expires_at: Timestamp,
 }
 
 pub enum Approval {
     Approved,
+    AlreadyApproved,
     NotFound,
     AlreadySetUp,
 }
@@ -37,21 +40,52 @@ pub async fn request() -> laravel::Result<NewRequest> {
         let secret = secrets::random();
         let reference = EnrolmentGrant::new_reference();
 
-        let created = create!(EnrolmentGrant {
-            kind: GrantKind::Setup,
-            secret_digest: secrets::digest(&secret),
-            reference: &reference,
-            webauthn_user_handle: Some(Uuid::new_v4()),
-            expires_at: laravel::now() + GRANT_MINUTES.minutes(),
+        let created = db::transaction(async |_| {
+            create!(EnrolmentGrant {
+                kind: GrantKind::Setup,
+                secret_digest: secrets::digest(&secret),
+                reference: &reference,
+                webauthn_user_handle: Some(Uuid::new_v4()),
+                expires_at: laravel::now() + GRANT_MINUTES.minutes(),
+            })
+            .await
         })
         .await;
 
         match created {
-            Ok(_) => return Ok(NewRequest { secret, reference }),
+            Ok(grant) => {
+                return Ok(NewRequest {
+                    secret,
+                    reference,
+                    expires_at: grant.expires_at,
+                });
+            }
             Err(error) if db::is_unique_violation(&error) => continue,
             Err(error) => return Err(error),
         }
     }
+}
+
+pub async fn replace(secret: &str, reference: &str) -> laravel::Result<Option<NewRequest>> {
+    db::transaction(async |_| {
+        let expired = update!(EnrolmentGrant::query().filter(
+            EnrolmentGrant::kind.eq(GrantKind::Setup)
+                & EnrolmentGrant::secret_digest.eq(secrets::digest(secret))
+                & EnrolmentGrant::reference.eq(reference)
+                & EnrolmentGrant::approved_at.is_null()
+                & EnrolmentGrant::used_at.is_null()
+                & EnrolmentGrant::expires_at.gt(laravel::now())
+        ) {
+            expires_at: laravel::now(),
+        })
+        .await?;
+        if expired == 0 {
+            return Ok(None);
+        }
+
+        Ok(Some(request().await?))
+    })
+    .await
 }
 
 pub async fn status(secret: Option<&str>) -> laravel::Result<Option<Status>> {
@@ -61,8 +95,14 @@ pub async fn status(secret: Option<&str>) -> laravel::Result<Option<Status>> {
     let reference = grant.reference.unwrap_or_default();
 
     Ok(Some(match grant.approved_at {
-        Some(_) => Status::Approved { reference },
-        None => Status::Waiting { reference },
+        Some(_) => Status::Approved {
+            reference,
+            expires_at: grant.expires_at,
+        },
+        None => Status::Waiting {
+            reference,
+            expires_at: grant.expires_at,
+        },
     }))
 }
 
@@ -75,22 +115,31 @@ pub async fn approve(reference: &str) -> laravel::Result<Approval> {
         return Ok(Approval::AlreadySetUp);
     }
 
-    let approved = update!(EnrolmentGrant::query().filter(
-        EnrolmentGrant::kind.eq(GrantKind::Setup)
-            & EnrolmentGrant::reference.eq(EnrolmentGrant::normalize_reference(reference))
-            & EnrolmentGrant::approved_at.is_null()
-            & EnrolmentGrant::used_at.is_null()
-            & EnrolmentGrant::expires_at.gt(laravel::now())
-    ) {
-        approved_at: laravel::now(),
-    })
-    .await?;
+    db::transaction(async |_| {
+        let Some(mut grant) = EnrolmentGrant::query()
+            .filter(
+                EnrolmentGrant::kind.eq(GrantKind::Setup)
+                    & EnrolmentGrant::reference.eq(EnrolmentGrant::normalize_reference(reference))
+                    & EnrolmentGrant::used_at.is_null(),
+            )
+            .lock_for_update()
+            .first()
+            .await?
+        else {
+            return Ok(Approval::NotFound);
+        };
+        let now = Timestamp::from(laravel::now());
+        if grant.expires_at <= now {
+            return Ok(Approval::NotFound);
+        }
+        if grant.approved_at.is_some() {
+            return Ok(Approval::AlreadyApproved);
+        }
 
-    Ok(if approved == 1 {
-        Approval::Approved
-    } else {
-        Approval::NotFound
+        update!(grant { approved_at: now }).await?;
+        Ok(Approval::Approved)
     })
+    .await
 }
 
 pub async fn complete(

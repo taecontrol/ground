@@ -10,6 +10,16 @@ export function nameProblem(value: string): 'keyNameRequired' | 'keyNameLimit' |
     return Array.from(name).length > NAME_LIMIT ? 'keyNameLimit' : null;
 }
 
+export function passkeyIssue(address: string) {
+    if (window.location.origin !== new URL(address).origin) {
+        return 'wrongAddress';
+    }
+    if (!window.isSecureContext || !window.PublicKeyCredential || !navigator.credentials) {
+        return 'noPasskeys';
+    }
+    return null;
+}
+
 interface CreationOptions {
     publicKey: Json & { challenge: string; user: Json & { id: string }; excludeCredentials?: Json[] };
 }

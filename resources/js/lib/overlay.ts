@@ -1,20 +1,9 @@
 import { router, usePage } from '@inertiajs/react';
+import { earlierPaths } from '@/lib/history';
 import type { Browsing, SharedProps } from '@/types';
 
 const DIALOG = /^\/spaces(\/(new|unattended|deleted(\/[^/]+)?))?$/;
 const SPACE = /^\/spaces\/([^/]+)/;
-
-interface Visited {
-    entries(): NavigationHistoryEntry[];
-    currentEntry: NavigationHistoryEntry | null;
-}
-
-function earlier(): string[] {
-    const held = (window as { navigation?: Visited }).navigation;
-    const before = held?.entries().slice(0, Math.max(held.currentEntry?.index ?? 0, 0)) ?? [];
-
-    return before.reverse().map((entry) => (entry.url ? new URL(entry.url).pathname : ''));
-}
 
 function replace(url: string): void {
     router.visit(url, { replace: true, preserveScroll: true, preserveState: true });
@@ -25,7 +14,7 @@ export function openOver(url: string): void {
 }
 
 export function stepBack(...parents: [string, ...string[]]): void {
-    if (parents.includes(earlier()[0])) {
+    if (parents.includes(earlierPaths()[0])) {
         window.history.back();
     } else {
         replace(parents[0]);
@@ -33,7 +22,7 @@ export function stepBack(...parents: [string, ...string[]]): void {
 }
 
 export function closePanels(space: string): void {
-    const paths = earlier();
+    const paths = earlierPaths();
     const steps = paths.findIndex((path) => !path.startsWith(`${space}/`));
     if (paths[steps] === space) {
         window.history.go(-steps - 1);
@@ -46,7 +35,7 @@ export function useCloseDialogs(): () => void {
     const readable = usePage<SharedProps & { browsing: Browsing }>().props.browsing.spaces;
 
     return () => {
-        const paths = earlier();
+        const paths = earlierPaths();
         const steps = paths.findIndex((path) => !DIALOG.test(path));
         const space = SPACE.exec(paths[steps] ?? '')?.[1];
         if (steps >= 0 && (!space || readable.some((found) => found.id === space))) {

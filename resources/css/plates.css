@@ -69,16 +69,18 @@
     }
 
     [data-scene='steps'] [data-corner] {
-        opacity: 0.38;
-    }
-
-    [data-scene='steps'] [data-corner='sw'],
-    [data-scene='steps'] [data-corner='ne'] {
-        opacity: 0.24;
+        opacity: 0.1;
     }
 
     [data-scene='return'] [data-corner='nw'] {
         opacity: 0.6;
+    }
+
+    @container (height < 760px) or ((width < 821px) and (aspect-ratio > 3/5)) {
+        [data-scene='start'] [data-plates],
+        [data-scene='return'] [data-plates] {
+            opacity: 0.14;
+        }
     }
 
     @media (width < 821px) {
@@ -122,10 +124,6 @@
 
         [data-scene='steps'] [data-plates] {
             mask-image: linear-gradient(#000 40px, #0005 72px, #0005 74%, #000 90%);
-        }
-
-        [data-scene='steps'] [data-corner] {
-            opacity: 0.27;
         }
 
         [data-scene='steps'] [data-corner='nw'] {

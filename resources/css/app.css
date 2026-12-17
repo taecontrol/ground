@@ -72,6 +72,7 @@
 }
 
 @custom-variant short (@container (height < 760px));
+@custom-variant shallow (@container (height < 510px) and (width >= 540px));
 
 @utility bg-dots {
     background: radial-gradient(circle, #adbfdb 0.85px, transparent 1.15px) center / 16px 16px;
@@ -166,9 +167,9 @@
     }
 }
 
-@keyframes pulse {
+@keyframes approval-halo {
     50% {
-        box-shadow: 0 0 0 9px #ffdb791a;
+        box-shadow: 0 0 0 9px --alpha(var(--color-amber) / 10%);
     }
 }
 

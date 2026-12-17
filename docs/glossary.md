@@ -22,7 +22,7 @@
 
 **Operator**: whoever runs a community's installation and its deployment console. The operator approves the creation of the first admin account and account recoveries, and can read everything in the community.
 
-**Enrolment grant**: a one-time permission for one browser to create the first admin account or recover an existing account. It expires after 60 minutes. Starting setup or recovery creates a grant with a short reference, such as `7KQ-M4P`. The operator approves it from the console (`ground setup:approve` or `ground recovery:approve`), and only the browser that asked for it can continue.
+**Enrolment grant**: a one-time permission for one browser to create the first admin account or recover an existing account. It expires after 60 minutes. Starting setup or recovery creates a grant with a short reference, such as `7KQ-M4P`. The operator approves the request from the console (`ground setup:approve` or `ground recovery:approve`), and only the browser that asked for it can continue. That browser can replace a pending setup request. The previous reference then expires.
 
 **Space**: a flat area of work inside one community, with a member list. An open Space can be found and read by every person in the community; a members-only Space is known only to its members. Admins see how many members-only Spaces there are, and the names of those with no person left on the list.
 

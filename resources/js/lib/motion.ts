@@ -37,12 +37,8 @@ export function leave(element: HTMLElement | null): Promise<void> {
     return new Promise((resolve) => window.setTimeout(resolve, 150));
 }
 
-export function reopen(): void {
-    router.visit('/', { replace: true, onNetworkError: () => window.location.assign('/') });
-}
-
-export async function enterHome(element: HTMLElement | null): Promise<void> {
+export async function enterHome(element: HTMLElement | null, destination = '/'): Promise<void> {
     await leave(element);
     announceArrival();
-    reopen();
+    router.visit(destination, { replace: true, onNetworkError: () => window.location.assign(destination) });
 }

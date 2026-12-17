@@ -3,7 +3,7 @@ import { Drawing, Stack } from '@/components/brand/Drawings';
 import { cn } from '@/lib/cn';
 
 const names = {
-    short: 'text-[clamp(76px,9.2vw,138px)] leading-none tracking-[-0.035em]',
+    short: 'text-[clamp(76px,9.2vw,138px)] max-xs:text-[20vw] leading-none tracking-[-0.035em]',
     long: 'text-[clamp(30px,4.2vw,48px)] leading-[1.1] tracking-[-0.04em]',
     person: 'text-[clamp(44px,6vw,76px)] leading-[1.04] tracking-[-0.04em] max-md:text-[44px]',
 };
@@ -31,7 +31,7 @@ export function Entrance({
                 <Stack
                     className={cn(
                         'text-field',
-                        compact ? 'w-[140px] max-md:w-[140px]' : 'w-[156px] max-md:w-[138px]',
+                        compact ? 'w-[140px]' : 'w-[156px] max-md:w-[138px] short:w-[94px] shallow:w-[78px]',
                         beside && 'max-md:w-[80px]',
                     )}
                 />
