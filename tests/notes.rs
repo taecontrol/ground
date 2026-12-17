@@ -546,7 +546,6 @@ async fn a_person_on_the_list_points_the_space_to_a_guide_note_and_a_stale_remov
         app.delete(format!("/spaces/{}/guide/{note}", acme.billing))
             .with_cookies_from(&acme.marta)
             .await
-            .assert_no_content();
     };
     let events = async || -> laravel::Result<Vec<(String, Option<serde_json::Value>)>> {
         db::table("space_events")
@@ -576,12 +575,14 @@ async fn a_person_on_the_list_points_the_space_to_a_guide_note_and_a_stale_remov
     set(&acme.marta, json!(elsewhere)).await.assert_not_found();
     set(&acme.marta, json!(elsewhere + 100)).await.assert_not_found();
     set(&acme.marta, json!(null)).await.assert_unprocessable();
+    clear(elsewhere).await.assert_not_found();
+    clear(elsewhere + 100).await.assert_not_found();
     guide_is(Some(first)).await?;
 
     set(&acme.marta, json!(second)).await.assert_no_content();
-    clear(first).await;
+    clear(first).await.assert_no_content();
     guide_is(Some(second)).await?;
-    clear(second).await;
+    clear(second).await.assert_no_content();
     guide_is(None).await?;
 
     assert_eq!(

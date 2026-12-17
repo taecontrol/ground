@@ -394,13 +394,7 @@ impl SpaceOperation for SetGuide {
     async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<()> {
         let stamp = permit.stamp();
         let mut space = permit.into_space();
-        let found = Note::query()
-            .filter(Note::number.eq(self.note) & Note::space_id.eq(space.id))
-            .exists()
-            .await?;
-        if !found {
-            return Err(Refusal::NotFound.into());
-        }
+        note_in(&space, self.note).await?;
         if space.guide_note == Some(self.note) {
             return Ok(());
         }
@@ -412,6 +406,14 @@ impl SpaceOperation for SetGuide {
         update!(space { guide_note: self.note }).await?;
         record(space.id, SpaceEventKind::GuideSet, stamp, None, Some(change)).await
     }
+}
+
+async fn note_in(space: &Space, number: i64) -> laravel::Result<()> {
+    let found = Note::query()
+        .filter(Note::number.eq(number) & Note::space_id.eq(space.id))
+        .exists()
+        .await?;
+    if found { Ok(()) } else { Err(Refusal::NotFound.into()) }
 }
 
 pub struct ClearGuide {
@@ -432,6 +434,7 @@ impl SpaceOperation for ClearGuide {
     async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<()> {
         let stamp = permit.stamp();
         let mut space = permit.into_space();
+        note_in(&space, self.note).await?;
         if space.guide_note != Some(self.note) {
             return Ok(());
         }

@@ -26,7 +26,7 @@ export function SpaceHeader({ space, panel, last, onPeople, ...menu }: Props) {
     const showing = panel === 'people' || panel === 'adding';
 
     return (
-        <header className="relative z-1 flex-none border-b border-rule px-7 pt-5 pb-[18px] max-md:px-4 max-md:py-3">
+        <header className="relative z-3 flex-none border-b border-rule px-7 pt-5 pb-[18px] max-md:px-4 max-md:py-3">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 max-md:gap-x-1">
                 <div className="flex min-w-[min(100%,9rem)] flex-1 items-center gap-3 max-md:gap-1">
                     <span className="inline-flex items-center border-r border-rule pr-3.5 text-[14px] font-medium text-sub max-md:hidden">

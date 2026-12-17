@@ -220,7 +220,11 @@ export function NoteReader({ space, note, tagChoices, writable, joinPrompt, guid
                     {onGuide && number !== null && (
                         <Menu id="note-menu" label={copy.noteMenu}>
                             {(choose) => (
-                                <MenuAction icon="guide" onClick={choose(() => onGuide(number, !guide))}>
+                                <MenuAction
+                                    key={guide ? 'clear' : 'set'}
+                                    icon="guide"
+                                    onClick={choose(() => onGuide(number, !guide))}
+                                >
                                     {guide ? copy.clearGuide : copy.setGuide}
                                 </MenuAction>
                             )}
