@@ -30,6 +30,10 @@ export async function send<T>(
     } catch (error) {
         const response = (error as { response?: { status: number; data: string } }).response;
         return { ok: false, status: response?.status ?? 0, body: response ? parse<T>(response.data) : null };
+    } finally {
+        if (method !== 'get') {
+            router.flushAll();
+        }
     }
 }
 

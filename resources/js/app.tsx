@@ -9,6 +9,9 @@ void createInertiaApp<SharedProps>({
     progress: {
         color: '#214fda',
     },
+    defaults: {
+        prefetch: { cacheFor: '5s' },
+    },
     withApp: (app, { page }) => <LocaleProvider initial={page.props.locale}>{app}</LocaleProvider>,
 }).then(() => {
     if (typeof document !== 'undefined') {

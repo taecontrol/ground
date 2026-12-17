@@ -25,6 +25,7 @@ function byName(one: SpacePerson, other: SpacePerson) {
 export function PeoplePanel({ space, adding, last, community, onAdding, onAdd, onRemove, onJoin, onLeave }: Props) {
     const { copy } = useLocale();
     const [undone, setUndone] = useState<SpacePerson[]>([]);
+    const awaited = adding && space.candidates === null;
     const listed = adding ? (space.candidates ?? []) : space.people;
     const kept = undone.filter((person) => !listed.some((other) => other.id === person.id));
     const rows = [...listed, ...kept].sort(byName);
@@ -95,7 +96,7 @@ export function PeoplePanel({ space, adding, last, community, onAdding, onAdd, o
                     })}
                 </ul>
             )}
-            {rows.length === 0 && (
+            {rows.length === 0 && !awaited && (
                 <p className="mt-2">{adding ? fill(copy.everyoneHere, { community }) : copy.nobodyHere}</p>
             )}
             {!adding &&

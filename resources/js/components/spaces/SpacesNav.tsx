@@ -4,7 +4,6 @@ import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
-import { openOver } from '@/lib/overlay';
 import type { SharedProps } from '@/types';
 import { Access } from './Access';
 
@@ -21,13 +20,6 @@ export function SpacesNav({ onLeave }: { onLeave?: () => void }) {
     const path = page.url.split(/[?#]/)[0];
     const browsing = path === '/spaces';
 
-    function over(url: string) {
-        onLeave?.();
-        if (path !== url) {
-            openOver(url);
-        }
-    }
-
     return (
         <>
             <div className="flex flex-none items-center justify-between pl-2.5 text-[14px] font-semibold text-sub">
@@ -38,7 +30,9 @@ export function SpacesNav({ onLeave }: { onLeave?: () => void }) {
                     variant="accent"
                     className="size-10 max-md:size-11"
                     label={copy.createSpace}
-                    onClick={() => over('/spaces/new')}
+                    href="/spaces/new"
+                    over
+                    onVisit={onLeave}
                 />
             </div>
             {spaces.length > 0 && (
@@ -51,6 +45,7 @@ export function SpacesNav({ onLeave }: { onLeave?: () => void }) {
                             <Link
                                 key={space.id}
                                 href={`/spaces/${space.id}`}
+                                prefetch
                                 className={cn(
                                     navRow,
                                     'items-start',
@@ -75,15 +70,19 @@ export function SpacesNav({ onLeave }: { onLeave?: () => void }) {
                     })}
                 </nav>
             )}
-            <button
-                type="button"
+            <Link
+                href="/spaces"
+                as="button"
+                prefetch
+                preserveState
+                preserveScroll
                 className={cn(navRow, 'mt-1 text-blue', browsing && 'bg-selected hover:bg-selected')}
                 aria-current={browsing ? 'page' : undefined}
-                onClick={() => over('/spaces')}
+                onClick={onLeave}
             >
                 <Icon name="find" />
                 {copy.browseSpaces}
-            </button>
+            </Link>
         </>
     );
 }

@@ -7,13 +7,13 @@ import { Message } from '@/components/ui/Message';
 import { TextField } from '@/components/ui/TextField';
 import { fill, useLocale } from '@/i18n/locale';
 import { land, problemOf, reread, send, type Problem, type Word } from '@/lib/api';
-import { openOver, stepBack } from '@/lib/overlay';
-import type { ShownSpace } from '@/types';
+import { showSpace, stepBack } from '@/lib/overlay';
+import type { ShownSpace, SpacePanel } from '@/types';
 import { Access } from './Access';
 
 export type Review = 'open' | 'close' | 'delete';
 
-const steps = { open: 'open', close: 'members-only', delete: 'delete' };
+const steps: Record<Review, SpacePanel> = { open: 'opening', close: 'closing', delete: 'deleting' };
 
 interface Props {
     space: ShownSpace;
@@ -41,7 +41,7 @@ export function SettingsDialog({ space, review, community, onClose }: Props) {
             {copy[problem]}
         </Message>
     );
-    const reviewing = (step: Review) => openOver(`${settings}/${steps[step]}`);
+    const reviewing = (step: Review) => showSpace(base, steps[step]);
     const cancel = () => stepBack(settings);
 
     async function save() {

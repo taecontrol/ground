@@ -7,7 +7,6 @@ import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
-import { openOver } from '@/lib/overlay';
 import type { NewLink, SharedProps } from '@/types';
 
 interface Props extends SharedProps {
@@ -65,11 +64,7 @@ export default function Home() {
             ) : (
                 <EmptyState title={heading} layers={found ? 3 : 1}>
                     {!found && <p className={emptyStateText}>{copy.orient}</p>}
-                    <Button
-                        variant="primary"
-                        className="mt-6"
-                        onClick={() => openOver(found ? '/spaces' : '/spaces/new')}
-                    >
+                    <Button variant="primary" className="mt-6" href={found ? '/spaces' : '/spaces/new'} over>
                         <Icon name={found ? 'find' : 'add'} />
                         {found ? copy.browseSpaces : copy.createSpace}
                     </Button>

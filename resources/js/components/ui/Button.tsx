@@ -29,16 +29,17 @@ interface Props extends Omit<ButtonProps, 'className' | 'children' | 'render'> {
     variant?: keyof typeof variants;
     size?: keyof typeof sizes;
     href?: string;
+    over?: boolean;
     className?: string;
     children: ReactNode;
 }
 
-export function Button({ variant = 'secondary', size = 'md', href, className, children, ...props }: Props) {
+export function Button({ variant = 'secondary', size = 'md', href, over, className, children, ...props }: Props) {
     const classes = cn(pressable, 'border aria-busy:opacity-75', sizes[size], variants[variant], className);
 
     if (href !== undefined) {
         return (
-            <Link href={href} as="button" className={classes}>
+            <Link href={href} as="button" prefetch preserveState={over} preserveScroll={over} className={classes}>
                 {children}
             </Link>
         );

@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { pressable } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -15,10 +16,9 @@ interface Props {
     split: boolean;
     action: ReactNode;
     notice: ReactNode;
-    onOpen: (number: number) => void;
 }
 
-export function NoteList({ rows, active, split, action, notice, onOpen }: Props) {
+export function NoteList({ rows, active, split, action, notice }: Props) {
     const { copy } = useLocale();
     const pane = useRef<HTMLElement>(null);
     const failing = useFailing();
@@ -49,12 +49,7 @@ export function NoteList({ rows, active, split, action, notice, onOpen }: Props)
             <ol className="min-h-0 flex-1 overflow-y-auto px-4 pb-3 @max-[780px]:px-2">
                 {rows.map((row) => (
                     <li key={row.number}>
-                        <Row
-                            row={row}
-                            active={active === row.number}
-                            failing={failing.includes(row.number)}
-                            onOpen={onOpen}
-                        />
+                        <Row row={row} active={active === row.number} failing={failing.includes(row.number)} />
                     </li>
                 ))}
             </ol>
@@ -62,25 +57,19 @@ export function NoteList({ rows, active, split, action, notice, onOpen }: Props)
     );
 }
 
-function Row({
-    row,
-    active,
-    failing,
-    onOpen,
-}: {
-    row: NoteRow;
-    active: boolean;
-    failing: boolean;
-    onOpen: (number: number) => void;
-}) {
+function Row({ row, active, failing }: { row: NoteRow; active: boolean; failing: boolean }) {
     const { copy, locale } = useLocale();
     const title = row.title.trim() || copy.untitled;
     const fresh = row.fresh && !failing;
     const shownTags = row.tags.slice(0, ROW_TAGS);
 
     return (
-        <button
-            type="button"
+        <Link
+            href={`/notes/${row.number}`}
+            as="button"
+            prefetch
+            preserveState
+            preserveScroll
             data-row={row.number}
             aria-current={active ? 'page' : undefined}
             className={cn(
@@ -90,7 +79,11 @@ function Row({
                 '@max-[958px]:grid-cols-[56px_1fr_minmax(0,150px)_minmax(68px,auto)] @max-[780px]:min-h-[68px] @max-[780px]:grid-cols-[auto_1fr_auto] @max-[780px]:gap-x-2 @max-[780px]:gap-y-1 @max-[780px]:py-2.5',
                 active && 'bg-sky after:border-transparent hover:bg-sky',
             )}
-            onClick={() => onOpen(row.number)}
+            onClick={(event) => {
+                if (active) {
+                    event.preventDefault();
+                }
+            }}
         >
             <code className={cn('text-[13px] text-sub @max-[780px]:row-start-2', active && 'text-blue')}>
                 {row.number}
@@ -149,6 +142,6 @@ function Row({
                     {shortTime(row.at, locale)}
                 </time>
             )}
-        </button>
+        </Link>
     );
 }

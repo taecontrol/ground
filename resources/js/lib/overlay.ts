@@ -1,6 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { earlierPaths } from '@/lib/history';
-import type { Browsing, SharedProps } from '@/types';
+import type { Browsing, SharedProps, SpacePanel } from '@/types';
 
 const DIALOG = /^\/spaces(\/(new|unattended|deleted(\/[^/]+)?))?$/;
 const SPACE = /^\/spaces\/([^/]+)/;
@@ -11,6 +11,31 @@ function replace(url: string): void {
 
 export function openOver(url: string): void {
     router.visit(url, { preserveScroll: true, preserveState: true });
+}
+
+const PANEL_PATHS: Record<SpacePanel, string> = {
+    people: 'people',
+    adding: 'people/new',
+    history: 'history',
+    settings: 'settings',
+    opening: 'settings/open',
+    closing: 'settings/members-only',
+    deleting: 'settings/delete',
+    leaving: 'leave',
+};
+
+export function showSpace(base: string, panel: SpacePanel | null, shown?: () => void): void {
+    router.cancelAll({ async: false });
+    router.push({
+        url: panel ? `${base}/${PANEL_PATHS[panel]}` : base,
+        preserveScroll: true,
+        preserveState: true,
+        props: (props) => ({ ...props, panel, note: null, creating: undefined }),
+        onSuccess: () => {
+            shown?.();
+            router.reload({ only: ['space', 'notes', 'panel'], async: true });
+        },
+    });
 }
 
 export function stepBack(...parents: [string, ...string[]]): void {
