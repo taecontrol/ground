@@ -618,3 +618,53 @@ async fn the_rail_lists_only_the_viewers_spaces_by_name_then_purpose(app: Applic
 
     Ok(())
 }
+
+#[laravel::test]
+async fn rights_over_a_space_end_on_the_next_call_when_a_role_or_a_membership_ends(
+    app: Application,
+) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let bruno = support::person("Bruno Paz", "bruno@acme.example", true).await?;
+    let demoted = support::sign_in(&app, &bruno).await;
+    let operations = space(&app, &acme.member, "Operations", "open").await;
+    let archive = space(&app, &acme.member, "Archive", "open").await;
+    add(&app, &acme.member, &operations, &acme.li).await.assert_no_content();
+    app.delete(format!("/spaces/{archive}"))
+        .with_cookies_from(&demoted)
+        .await
+        .assert_no_content();
+
+    app.delete(format!("/people/{}/admin", bruno.member_id))
+        .with_cookies_from(&acme.admin)
+        .await
+        .assert_no_content();
+
+    app.put(format!("/spaces/{operations}/visibility"))
+        .with_cookies_from(&demoted)
+        .json(json!({ "visibility": "members_only" }))
+        .await
+        .assert_forbidden();
+    app.delete(format!("/spaces/{operations}"))
+        .with_cookies_from(&demoted)
+        .await
+        .assert_forbidden();
+    app.put(format!("/spaces/deleted/{archive}"))
+        .with_cookies_from(&demoted)
+        .await
+        .assert_not_found();
+    app.get("/spaces/unattended")
+        .with_cookies_from(&demoted)
+        .await
+        .assert_forbidden();
+
+    remove_from_the_community(&app, &acme.admin, &acme.li).await;
+
+    add(&app, &acme.other, &operations, &bruno).await.assert_unauthorized();
+    app.assert_database_missing(
+        "space_members",
+        json!({ "space_id": operations, "member_id": bruno.member_id }),
+    )
+    .await;
+
+    Ok(())
+}
