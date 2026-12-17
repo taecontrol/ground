@@ -158,8 +158,19 @@ pub async fn database() -> laravel::Result<()> {
             TERMS,
         ),
     ];
-    for (number, (space, by, hours_ago, edited, title, body)) in (1..).zip(notes) {
-        note(number, space, by, hours_ago, edited, title, body).await?;
+    let tags: [&[&str]; 9] = [
+        &["suppliers", "contacts"],
+        &["warehouse", "checklist"],
+        &["deliveries", "north route", "carriers"],
+        &["returns"],
+        &["warehouse", "weekly"],
+        &["carriers", "costs"],
+        &[],
+        &["invoices"],
+        &["customers", "payment terms"],
+    ];
+    for (number, (sample, tags)) in (1..).zip(notes.into_iter().zip(tags)) {
+        note(number, sample, tags).await?;
     }
     db::table("note_counter")
         .filter(col("id").eq(1))
@@ -218,15 +229,14 @@ async fn space(
     Ok(space.id)
 }
 
+type SampleNote<'a> = (Uuid, i64, i64, Option<(i64, i64)>, &'a str, &'a str);
+
 async fn note(
     number: i64,
-    space_id: Uuid,
-    by: i64,
-    hours_ago: i64,
-    edited: Option<(i64, i64)>,
-    title: &str,
-    body: &str,
+    (space_id, by, hours_ago, edited, title, body): SampleNote<'_>,
+    tags: &[&str],
 ) -> laravel::Result<()> {
+    let tags: Vec<String> = tags.iter().map(|tag| (*tag).to_owned()).collect();
     let created = Timestamp::from(laravel::now() - hours_ago.hours());
     let first = body.split("\n\n").next().unwrap_or_default();
     let (text_by, text_at, text_version, earlier) = match edited {
@@ -245,7 +255,7 @@ async fn note(
         created_client: Client::Web,
         title,
         body,
-        tags: Json(Vec::<String>::new()),
+        tags: Json(tags.clone()),
         text_version,
         text_group: text_version,
         text_by,
@@ -259,7 +269,7 @@ async fn note(
             note_id: note.id,
             title,
             body: earlier,
-            tags: Json(Vec::<String>::new()),
+            tags: Json(tags),
             text_version: 1,
             text_group: 1,
             text_by: by,

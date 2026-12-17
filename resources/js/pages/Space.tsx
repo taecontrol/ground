@@ -234,6 +234,7 @@ export default function Space() {
                         key={creating ?? `note-${note?.number}`}
                         space={space.id}
                         note={note}
+                        tagChoices={notes.flatMap((row) => row.tags)}
                         writable={note ? note.can_write : member}
                         onClose={closeNote}
                         joinPrompt={

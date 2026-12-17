@@ -11,6 +11,7 @@ import { replaceText, useNoteEditor } from './editor';
 import { FormatButton, PlusButton, SlashMenu, TableBar } from './EditorMenus';
 import { begin, edit, hear, listening, release, resume, useSession, type Basis } from './saving';
 import { slashStore } from './slash';
+import { Tags } from './Tags';
 
 const noteText = cn(
     '[&_.tiptap]:min-h-[32vh] [&_.tiptap]:text-[16px] [&_.tiptap]:leading-[1.6] [&_.tiptap]:wrap-anywhere [&_.tiptap]:caret-blue [&_.tiptap]:outline-none',
@@ -39,17 +40,19 @@ const noteText = cn(
 interface Props {
     space: string;
     note: ShownNote | null;
+    tagChoices: string[];
     writable: boolean;
     joinPrompt: ReactNode;
     onClose: () => void;
 }
 
-export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props) {
+export function NoteReader({ space, note, tagChoices, writable, joinPrompt, onClose }: Props) {
     const { copy } = useLocale();
     const [start] = useState(() => resume(note));
     const { opening } = start;
     const session = useSession(opening);
     const [title, setTitle] = useState(start.text.title);
+    const [tags, setTags] = useState(start.text.tags);
     const editor = useNoteEditor({
         markdown: start.text.body,
         stored: session?.acked.body ?? start.text.body,
@@ -102,6 +105,7 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
         const applied = hear(opening, note, () => replaceText(editor, note.body));
         if (applied) {
             setTitle(note.title);
+            setTags(note.tags);
             setHeard(note);
         }
     }, [editor, note, opening, hearing]);
@@ -129,6 +133,7 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
                     space,
                     title: last.title,
                     body: last.body,
+                    tags: last.tags,
                     text_version: last.text_version,
                     origin: last.by,
                     created_at: last.at,
@@ -271,6 +276,18 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
                         )}
                     </div>
                     {basis && <EditLine by={basis.by} at={basis.at} edited={basis.text_version > 1} fresh={fresh} />}
+                    <Tags
+                        tags={tags}
+                        choices={tagChoices}
+                        onChange={
+                            writable
+                                ? (next) => {
+                                      setTags(next);
+                                      edit(opening, { tags: next });
+                                  }
+                                : undefined
+                        }
+                    />
                     <span role="status" className="sr-only">
                         {fresh && heard ? fill(copy.editedBy, { name: heard.by.name }) : ''}
                     </span>

@@ -35,6 +35,7 @@ pub struct Writer {
 pub struct Row {
     pub number: i64,
     pub title: String,
+    pub tags: Vec<String>,
     pub by: Writer,
     pub at: Timestamp,
     pub fresh: bool,
@@ -46,6 +47,7 @@ pub struct Shown {
     pub space: Uuid,
     pub title: String,
     pub body: String,
+    pub tags: Vec<String>,
     pub text_version: i32,
     pub origin: Writer,
     pub created_at: Timestamp,
@@ -60,6 +62,7 @@ pub struct Saved {
     pub text_version: i32,
     pub title: String,
     pub body: String,
+    pub tags: Vec<String>,
     pub by: Writer,
     pub at: Timestamp,
     pub new_version: bool,
@@ -98,6 +101,7 @@ impl SpaceOperation for ListNotes {
                     && (0..FRESH_MICROSECONDS).contains(&(stamp.at().as_microsecond() - note.text_at.as_microsecond())),
                 number: note.number,
                 title: note.title,
+                tags: note.tags.0,
                 at: note.text_at,
             })
             .collect())
@@ -129,6 +133,7 @@ impl NoteOperation for ShowNote {
             space: note.space_id,
             title: note.title,
             body: note.body,
+            tags: note.tags.0,
             text_version: note.text_version,
             created_at: note.created_at,
             at: note.text_at,
@@ -143,6 +148,7 @@ pub struct CreateNote {
     pub request: Uuid,
     pub title: String,
     pub body: String,
+    pub tags: Vec<String>,
 }
 
 impl SpaceOperation for CreateNote {
@@ -163,7 +169,7 @@ impl SpaceOperation for CreateNote {
             .ok_or_else(|| laravel::abort(500))?;
         let stamp = Stamp::by(permit.actor(), laravel::now().timestamp());
         let key_digest = digest(&("create", stamp.author(), self.request));
-        let input_digest = digest(&(self.space, &self.title, &self.body));
+        let input_digest = digest(&(self.space, &self.title, &self.body, &self.tags));
 
         if let Some(receipt) = receipt(&key_digest, &input_digest).await? {
             let note = match receipt.note_id {
@@ -200,7 +206,7 @@ impl SpaceOperation for CreateNote {
             created_client: stamp.client(),
             title: self.title,
             body: self.body,
-            tags: Json(Vec::<String>::new()),
+            tags: Json(self.tags),
             text_version: 1,
             text_group: 1,
             text_by: stamp.author(),
@@ -230,6 +236,7 @@ pub struct SaveNote {
     pub seen_text: i32,
     pub title: String,
     pub body: String,
+    pub tags: Vec<String>,
 }
 
 impl NoteOperation for SaveNote {
@@ -245,13 +252,13 @@ impl NoteOperation for SaveNote {
         let stamp = permit.stamp();
         let mut note = permit.into_note();
         let key_digest = digest(&("save", stamp.author(), note.id, self.request));
-        let input_digest = digest(&(&self.title, &self.body));
+        let input_digest = digest(&(&self.title, &self.body, &self.tags));
 
         if let Some(receipt) = receipt(&key_digest, &input_digest).await? {
             return answer(&note, &receipt, stamp.author()).await;
         }
 
-        let wrote = note.title != self.title || note.body != self.body;
+        let wrote = note.title != self.title || note.body != self.body || note.tags.0 != self.tags;
         if wrote {
             let continues = note.text_client == Client::Web
                 && stamp.client() == Client::Web
@@ -264,6 +271,7 @@ impl NoteOperation for SaveNote {
             update!(note {
                 title: self.title,
                 body: self.body,
+                tags: Json(self.tags),
                 text_version,
                 text_group: if continues { note.text_group } else { text_version },
                 text_by: stamp.author(),
@@ -353,6 +361,7 @@ struct Text {
     group: i32,
     title: String,
     body: String,
+    tags: Vec<String>,
     by: i64,
     client: Client,
     at: Timestamp,
@@ -365,6 +374,7 @@ impl From<&Note> for Text {
             group: note.text_group,
             title: note.title.clone(),
             body: note.body.clone(),
+            tags: note.tags.0.clone(),
             by: note.text_by,
             client: note.text_client,
             at: note.text_at,
@@ -379,6 +389,7 @@ impl From<NoteVersion> for Text {
             group: version.text_group,
             title: version.title,
             body: version.body,
+            tags: version.tags.0,
             by: version.text_by,
             client: version.text_client,
             at: version.text_at,
@@ -438,6 +449,7 @@ async fn answer(note: &Note, receipt: &Receipt, author: i64) -> laravel::Result<
             .collect(),
         title: text.title,
         body: text.body,
+        tags: text.tags,
     })
 }
 

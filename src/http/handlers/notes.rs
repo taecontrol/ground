@@ -18,6 +18,8 @@ pub struct NewNote {
     pub title: String,
     #[validate(max_length(200000), not_regex(r"\x00"))]
     pub body: String,
+    #[validate(max_items(30), distinct, each(required, max_length(60), not_regex(r"\p{Cc}")))]
+    pub tags: Vec<String>,
 }
 
 #[laravel::input]
@@ -31,6 +33,8 @@ pub struct Draft {
     pub title: String,
     #[validate(max_length(200000), not_regex(r"\x00"))]
     pub body: String,
+    #[validate(max_items(30), distinct, each(required, max_length(60), not_regex(r"\p{Cc}")))]
+    pub tags: Vec<String>,
 }
 
 pub async fn store(
@@ -45,6 +49,7 @@ pub async fn store(
         request: input.request,
         title: input.title,
         body: input.body,
+        tags: input.tags,
     };
 
     Ok(Json(access::execute_in(Evidence::of(&person, &session), create).await?))
@@ -73,6 +78,7 @@ pub async fn update(
         seen_text: input.seen_text,
         title: input.title,
         body: input.body,
+        tags: input.tags,
     };
 
     Ok(Json(
