@@ -1,4 +1,10 @@
 const paths = {
+    clock: (
+        <>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3 2" />
+        </>
+    ),
     globe: (
         <>
             <circle cx="12" cy="12" r="9" />
@@ -12,6 +18,7 @@ const paths = {
             <path d="M5 20v-1.5a7.3 5 0 0 1 14 0V20" />
         </>
     ),
+    expand: <path d="m6 9 6 6 6-6" />,
     arrows: <path d="m8 9 4-4 4 4m0 6-4 4-4-4" />,
     back: <path d="M20 12H4m7-7-7 7 7 7" />,
     info: (
@@ -22,6 +29,7 @@ const paths = {
     ),
     exit: <path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m-1-8h12m-5-5 5 5-5 5" />,
     check: <path d="m4 12 5 5L20 6" />,
+    share: <path d="M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2" />,
     approved: (
         <>
             <circle cx="12" cy="12" r="9" fill="currentColor" stroke="none" />

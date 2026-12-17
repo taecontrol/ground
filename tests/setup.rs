@@ -25,21 +25,87 @@ async fn a_setup_request_waits_with_a_reference_and_reuses_it(app: Application) 
         .assert_cookie_present(setup::COOKIE);
     let reference = first.json()["reference"].as_str().unwrap().to_owned();
 
+    let expiry = first.json()["expires_at"].as_str().unwrap().to_owned();
+    app.travel(20.minutes());
+
     app.post("/setup/requests")
         .json(json!({}))
         .with_cookies_from(&first)
         .await
         .assert_ok()
-        .assert_json_path("reference", reference.as_str());
+        .assert_json_path("reference", reference.as_str())
+        .assert_json_path("expires_at", expiry.as_str());
     app.get("/setup/request")
         .header("accept", "application/json")
         .with_cookies_from(&first)
         .await
         .assert_ok()
-        .assert_json(json!({ "state": "waiting", "reference": reference }));
+        .assert_json(json!({ "state": "waiting", "reference": reference, "expires_at": expiry }));
     app.assert_database_count("enrolment_grants", 1).await;
 
     Ok(())
+}
+
+#[laravel::test]
+async fn only_the_requesting_browser_can_replace_a_pending_reference(app: Application) -> laravel::Result<()> {
+    let original = app.post("/setup/requests").json(json!({})).await;
+    let reference = original.json()["reference"].as_str().unwrap().to_owned();
+    let path = format!("/setup/requests/{reference}");
+    let other = app.post("/setup/requests").json(json!({})).await;
+    app.put(&path)
+        .json(json!({}))
+        .with_cookies_from(&other)
+        .await
+        .assert_not_found();
+
+    let next = app.put(&path).json(json!({})).with_cookies_from(&original).await;
+    next.assert_ok().assert_json_path("state", "waiting");
+    let replacement = next.json()["reference"].as_str().unwrap().to_owned();
+    assert_ne!(replacement, reference);
+    assert!(matches!(setup::approve(&reference).await?, Approval::NotFound));
+    app.get("/setup/request")
+        .with_cookies_from(&original)
+        .await
+        .assert_not_found();
+    app.put(&path)
+        .json(json!({}))
+        .with_cookies_from(&next)
+        .await
+        .assert_not_found();
+    app.put(format!("/setup/requests/{replacement}"))
+        .json(json!({}))
+        .with_cookies_from(&next)
+        .await
+        .assert_status(429);
+    app.get("/setup/request")
+        .with_cookies_from(&next)
+        .await
+        .assert_json_path("reference", replacement.as_str());
+    Ok(())
+}
+
+#[laravel::test]
+async fn repeat_approval_does_not_renew_or_replace_the_request(app: Application) {
+    let request = app.post("/setup/requests").json(json!({})).await;
+    let reference = request.json()["reference"].as_str().unwrap().to_owned();
+    let approve = format!("setup:approve {reference}");
+    app.command(&approve).await.assert_successful();
+    app.travel(5.minutes());
+    app.command(&approve)
+        .await
+        .assert_successful()
+        .assert_error_output_contains("Already approved");
+    app.put(format!("/setup/requests/{reference}"))
+        .json(json!({}))
+        .with_cookies_from(&request)
+        .await
+        .assert_not_found();
+    app.get("/setup/request")
+        .with_cookies_from(&request)
+        .await
+        .assert_json_path("state", "approved");
+    app.travel((setup::GRANT_MINUTES - 4).minutes());
+    app.command(&approve).await.assert_exit_code(1);
 }
 
 #[laravel::test]

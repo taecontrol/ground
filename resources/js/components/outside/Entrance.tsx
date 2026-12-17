@@ -31,7 +31,7 @@ export function Entrance({
                 <Stack
                     className={cn(
                         'text-field',
-                        compact ? 'w-[140px] max-md:w-[140px]' : 'w-[156px] max-md:w-[138px]',
+                        compact ? 'w-[140px]' : 'w-[156px] max-md:w-[138px] short:w-[94px] shallow:w-[78px]',
                         beside && 'max-md:w-[80px]',
                     )}
                 />

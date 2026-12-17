@@ -7,7 +7,6 @@ import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
-import { cn } from '@/lib/cn';
 import { openOver } from '@/lib/overlay';
 import type { NewLink, SharedProps } from '@/types';
 
@@ -33,7 +32,6 @@ export default function Home() {
             <Head title={`${heading} · Ground`} />
             {welcome ? (
                 <EmptyState title={heading} layers={first ? 1 : 3}>
-                    {first && <p className={cn(emptyStateText, 'font-medium text-ink')}>{copy.first}</p>}
                     {first && !failed ? (
                         <CreateLink
                             className="mt-6"
@@ -53,7 +51,7 @@ export default function Home() {
                             {copy.createFailed}
                         </Message>
                     )}
-                    <AboutLink className="mt-2" />
+                    <AboutLink className="mx-auto mt-2 flex" />
                     {link && (
                         <InviteDialog
                             link={link}
@@ -75,7 +73,15 @@ export default function Home() {
                         <Icon name={found ? 'find' : 'add'} />
                         {found ? copy.browseSpaces : copy.createSpace}
                     </Button>
-                    <AboutLink className="mt-2" />
+                    <div className="mt-2 flex flex-wrap justify-center gap-1">
+                        {first && (
+                            <Button href="/people" variant="link" className="px-2.5">
+                                <Icon name="people" />
+                                {copy.people}
+                            </Button>
+                        )}
+                        <AboutLink className="px-2.5" />
+                    </div>
                 </EmptyState>
             )}
         </Inside>
@@ -86,7 +92,7 @@ function AboutLink({ className }: { className: string }) {
     const { copy } = useLocale();
 
     return (
-        <Button href="/about" variant="link" className={cn('mx-auto flex', className)}>
+        <Button href="/about" variant="link" className={className}>
             <Icon name="info" />
             {copy.about}
         </Button>

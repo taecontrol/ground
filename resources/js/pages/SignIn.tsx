@@ -1,9 +1,9 @@
 import { Head, router, usePage } from '@inertiajs/react';
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Entrance, EntranceName, entranceAction } from '@/components/outside/Entrance';
 import { RaisedButton } from '@/components/outside/RaisedButton';
 import { Recovery, type RecoveryNotice } from '@/components/outside/Recovery';
-import { Domain } from '@/components/outside/Title';
+import { AddressHelp, Domain } from '@/components/outside/Title';
 import { Button } from '@/components/ui/Button';
 import { Message } from '@/components/ui/Message';
 import { useLocale } from '@/i18n/locale';
@@ -12,21 +12,39 @@ import { hostOf } from '@/lib/address';
 import { send } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { enterHome, prefersMotion } from '@/lib/motion';
-import { getPasskey } from '@/lib/passkeys';
+import { getPasskey, passkeyIssue } from '@/lib/passkeys';
 import type { RecoveryStatus, SharedProps } from '@/types';
 
 interface Props extends SharedProps {
     ended: boolean;
+    resume?: string;
     status?: RecoveryStatus | null;
 }
 
 export default function SignIn() {
     const { copy } = useLocale();
-    const { community, app_url, ended, status } = usePage<Props>().props;
-    const [problem, setProblem] = useState<'failed' | 'recoverFailed' | 'unconfirmed' | RecoveryNotice | null>(null);
+    const {
+        props: { community, app_url, ended, status, resume },
+        flash,
+    } = usePage<Props>();
+    const [problem, setProblem] = useState<
+        | 'noKeyUsed'
+        | 'failed'
+        | 'wrongAddress'
+        | 'noPasskeys'
+        | 'failure'
+        | 'recoverFailed'
+        | 'unconfirmed'
+        | RecoveryNotice
+        | null
+    >(null);
     const outside = useRef<HTMLDivElement>(null);
     const name = community ?? '';
     const show = useRecoveryNavigation(status, setProblem);
+    const sessionNotice = ended || flash.signedOut === true;
+    useEffect(() => {
+        if (sessionNotice) outside.current?.querySelector<HTMLButtonElement>('[data-sign-in] button')?.focus();
+    }, [sessionNotice]);
 
     async function requestRecovery() {
         setProblem(null);
@@ -39,16 +57,36 @@ export default function SignIn() {
         }
     }
 
+    const signInProblem =
+        problem === 'noKeyUsed' ||
+        problem === 'failed' ||
+        problem === 'wrongAddress' ||
+        problem === 'noPasskeys' ||
+        problem === 'failure';
+
     async function signIn() {
-        setProblem(null);
-        const options = await send<Parameters<typeof getPasskey>[0]>('post', '/sign-in/options');
-        const credential = options.body ? await getPasskey(options.body).catch(() => null) : null;
-        const reply = credential ? await send('post', '/sign-in', credential) : null;
-        if (!reply?.ok) {
-            setProblem('failed');
+        const issue = passkeyIssue(app_url);
+        if (issue) {
+            setProblem(issue);
             return;
         }
-        await enterHome(outside.current);
+        setProblem(null);
+        const options = await send<Parameters<typeof getPasskey>[0]>('post', '/sign-in/options');
+        if (!options.ok || !options.body) {
+            setProblem('failure');
+            return;
+        }
+        const credential = await getPasskey(options.body).catch(() => null);
+        if (!credential) {
+            setProblem('noKeyUsed');
+            return;
+        }
+        const reply = await send('post', '/sign-in', credential);
+        if (!reply.ok) {
+            setProblem(reply.status === 422 ? 'failed' : 'failure');
+            return;
+        }
+        await enterHome(outside.current, resume);
     }
 
     return (
@@ -73,34 +111,40 @@ export default function SignIn() {
                     </Domain>
                     {!status && (
                         <div data-sign-in="" className="contents">
+                            {sessionNotice && (
+                                <p id="session-notice" className="mt-4 text-sky">
+                                    {ended ? copy.ended : copy.signedOut}
+                                </p>
+                            )}
                             <RaisedButton
                                 label={copy.enter}
                                 icon="key"
-                                describedBy={problem === 'failed' ? 'sign-in-error' : undefined}
-                                className={entranceAction}
+                                describedBy={
+                                    signInProblem ? 'sign-in-error' : sessionNotice ? 'session-notice' : undefined
+                                }
+                                className={cn(entranceAction, 'scroll-my-3 short:mt-4')}
                                 onPress={signIn}
                             />
-                            {problem && (
-                                <Message
-                                    problem={problem !== 'recoverEnded'}
-                                    id="sign-in-error"
-                                    className={cn(entranceAction, 'mt-5')}
+                            <div className="flow-root">
+                                {problem && (
+                                    <Message
+                                        problem={problem !== 'recoverEnded'}
+                                        id="sign-in-error"
+                                        className={cn(entranceAction, 'mt-5 short:mt-3')}
+                                    >
+                                        {problem === 'wrongAddress' ? <AddressHelp address={app_url} /> : copy[problem]}
+                                    </Message>
+                                )}
+                                <Button
+                                    variant="outside"
+                                    id="lost-keys"
+                                    aria-describedby={problem && !signInProblem ? 'sign-in-error' : undefined}
+                                    className="mx-auto mt-5 flex w-fit short:mt-2.5"
+                                    onClick={requestRecovery}
                                 >
-                                    {copy[problem]}
-                                </Message>
-                            )}
-                            {ended && !problem && (
-                                <Message className={cn(entranceAction, 'mt-5')}>{copy.ended}</Message>
-                            )}
-                            <Button
-                                variant="outside"
-                                id="lost-keys"
-                                aria-describedby={problem && problem !== 'failed' ? 'sign-in-error' : undefined}
-                                className="mx-auto mt-5 flex w-fit"
-                                onClick={requestRecovery}
-                            >
-                                {copy.lostKeys}
-                            </Button>
+                                    {copy.lostKeys}
+                                </Button>
+                            </div>
                         </div>
                     )}
                 </Entrance>

@@ -91,7 +91,11 @@ export interface ShownSpace extends ListedSpace {
     history: HistoryLine[] | null;
 }
 
-export type SetupStatus = { state: 'waiting'; reference: string } | { state: 'approved'; reference: string };
+export interface SetupStatus {
+    state: 'waiting' | 'approved';
+    reference: string;
+    expires_at: string;
+}
 
 export type RecoveryStatus =
     | { state: 'waiting'; reference: string }

@@ -40,6 +40,29 @@ async fn a_person_whose_session_ended_is_told_once(app: Application) -> laravel:
 }
 
 #[laravel::test]
+async fn an_ended_session_resumes_the_requested_page(app: Application) -> laravel::Result<()> {
+    create!(Community { name: "Acme" }).await?;
+    let guest = app.get("/about?from=setup&tab=team").await;
+    let entry = app
+        .get("/sign-in")
+        .with_cookies_from(&guest)
+        .cookie(sessions::SIGNED_IN_COOKIE, "1")
+        .await;
+    entry
+        .assert_inertia()
+        .equals("ended", true)
+        .equals("resume", "/about?from=setup&tab=team");
+    app.get("/sign-in")
+        .with_cookies_from(&entry)
+        .await
+        .assert_inertia()
+        .equals("ended", false)
+        .equals("resume", "/about?from=setup&tab=team");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_sign_in_page_drops_earlier_pages_from_the_browser_history(app: Application) -> laravel::Result<()> {
     create!(Community { name: "Acme" }).await?;
 

@@ -1,6 +1,7 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 import { LocaleProvider } from '@/i18n/locale';
+import { discardSetupDraft } from '@/lib/setupDraft';
 import type { SharedProps } from '@/types';
 
 void createInertiaApp<SharedProps>({
@@ -19,6 +20,7 @@ if (typeof document !== 'undefined') {
     let path = window.location.pathname;
 
     router.on('navigate', (event) => {
+        if (event.detail.page.component !== 'Setup') discardSetupDraft();
         const next = event.detail.page.url.split(/[?#]/)[0];
         if (next !== path) {
             path = next;

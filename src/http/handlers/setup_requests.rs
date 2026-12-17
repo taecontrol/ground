@@ -9,16 +9,31 @@ pub async fn store(request: Request) -> laravel::Result<Response> {
         return Ok(Json(status).into_response());
     }
 
+    limit(&request).await?;
+    Ok(waiting(setup::request().await?))
+}
+
+pub async fn update(Params(reference): Params<String>, request: Request) -> laravel::Result<Response> {
+    let secret = request.cookie(COOKIE).or_abort(404)?;
+    limit(&request).await?;
+    let created = setup::replace(&secret, &reference).await?.or_abort(404)?;
+    Ok(waiting(created))
+}
+
+async fn limit(request: &Request) -> laravel::Result<()> {
     let key = format!("setup-requests:{}", request.ip());
     rate_limit::attempt(&key, Limit::per_minute(5)).await??;
 
-    let created = setup::request().await?;
+    Ok(())
+}
 
-    Ok(Json(Status::Waiting {
+fn waiting(created: setup::NewRequest) -> Response {
+    Json(Status::Waiting {
         reference: created.reference,
+        expires_at: created.expires_at,
     })
     .into_response()
-    .with_cookie(Cookie::new(COOKIE, created.secret).max_age(GRANT_MINUTES.minutes())))
+    .with_cookie(Cookie::new(COOKIE, created.secret).max_age(GRANT_MINUTES.minutes()))
 }
 
 pub async fn show(request: Request) -> laravel::Result<Json<Status>> {

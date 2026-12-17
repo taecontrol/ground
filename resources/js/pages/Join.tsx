@@ -1,7 +1,7 @@
 import { Head, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import { Entrance, EntranceName, entranceAction } from '@/components/outside/Entrance';
-import { PasskeyStep } from '@/components/outside/PasskeyStep';
+import { PasskeyStep, type RegistrationProblem } from '@/components/outside/PasskeyStep';
 import { PersonQuestion } from '@/components/outside/Question';
 import { RaisedButton } from '@/components/outside/RaisedButton';
 import { Standstill } from '@/components/outside/Standstill';
@@ -101,55 +101,55 @@ export default function Join() {
         go('person', 'back');
     }
 
-    async function settleUnconfirmed(): Promise<boolean> {
+    async function settleUnconfirmed(): Promise<RegistrationProblem | null> {
         const after = await send('get', '/invite/status', undefined, invite);
         if (after.ok) {
-            return false;
+            return 'cancelled';
         }
         if (after.status === NOT_FOUND) {
             window.location.assign('/sign-in');
         } else {
             setLink('unconfirmed');
         }
-        return true;
+        return null;
     }
 
-    async function register(): Promise<boolean> {
+    async function register(): Promise<RegistrationProblem | null> {
         const options = await send<PasskeyOptions>('post', '/invite/passkey-options', { name: person, email }, invite);
         if (options.status === NOT_FOUND) {
             setLink('gone');
-            return true;
+            return null;
         }
         if (options.status === EMAIL_IN_USE) {
             sendBack({ taken: details.email });
-            return true;
+            return null;
         }
         if (options.status === INVALID && options.body && 'errors' in options.body) {
             sendBack({
                 person: options.body.errors.name ? details.person : undefined,
                 email: options.body.errors.email ? details.email : undefined,
             });
-            return true;
+            return null;
         }
         if (!options.body || !('publicKey' in options.body)) {
-            return false;
+            return 'cancelled';
         }
         const credential = await createPasskey(options.body).catch(() => null);
         if (!credential) {
-            return false;
+            return 'cancelled';
         }
         const reply = await send('post', '/invite', credential, invite);
         if (reply.ok) {
             await enterHome(outside.current);
-            return true;
+            return null;
         }
         if (reply.status === NOT_FOUND) {
             setLink('gone');
-            return true;
+            return null;
         }
         if (reply.status === EMAIL_IN_USE) {
             sendBack({ taken: details.email });
-            return true;
+            return null;
         }
         return settleUnconfirmed();
     }

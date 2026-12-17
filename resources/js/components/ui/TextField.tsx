@@ -1,4 +1,4 @@
-import { Field, FieldControl, FieldDescription, FieldError, FieldLabel } from '@ui-sdk/react/field';
+import { Field, FieldControl, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
@@ -12,13 +12,13 @@ const controls = {
         'scroll-my-24 text-[22px] font-medium text-white caret-white shadow-[inset_0_2px_4px_#12247055]',
         'focus:outline-[3px] focus:outline-offset-[3px] focus:outline-[#b7eaff]',
         'aria-invalid:border-[#ff8f9d] aria-invalid:shadow-[inset_0_-2px_#ff8f9d,inset_0_2px_4px_#12247055]',
-        'max-md:text-[20px]',
+        'max-md:text-[20px] short:py-2',
     ),
 };
 
 const errors = {
     inside: 'text-[15px] text-red',
-    outside: 'text-[#ffd6da]',
+    outside: 'text-[#ffd6da] before:bg-blush before:text-red',
 };
 
 export const fieldProblem = cn(
@@ -66,7 +66,11 @@ export function TextField({
 }: Props) {
     return (
         <Field className={cn('text-left', className)} name={name} invalid={error !== null}>
-            {label && <FieldLabel className="mb-2 block font-semibold">{label}</FieldLabel>}
+            {label && (
+                <FieldLabel className={cn('mb-2 block font-semibold', surface === 'outside' && 'shallow:mb-0')}>
+                    {label}
+                </FieldLabel>
+            )}
             <FieldControl
                 id={name}
                 type={type}
@@ -85,15 +89,23 @@ export function TextField({
                 }}
             />
             {error !== null && (
-                <FieldError className={cn(fieldProblem, errors[surface], errorClassName)} role="alert" match>
+                <FieldDescription
+                    className={cn(
+                        fieldProblem,
+                        errors[surface],
+                        surface === 'outside' && 'shallow:col-span-full',
+                        errorClassName,
+                    )}
+                    role="alert"
+                >
                     <span>{error}</span>
-                </FieldError>
+                </FieldDescription>
             )}
-            {help && (
+            {help && !error && (
                 <FieldDescription
                     className={cn(
                         'mt-3.5 text-[16px] leading-[1.45] text-sky',
-                        'max-md:mt-2.5 max-md:leading-[1.5] max-md:tracking-[0.01em]',
+                        'max-md:mt-2.5 max-md:leading-[1.5] max-md:tracking-[0.01em] short:max-md:mt-2 short:max-md:leading-[1.35] shallow:col-span-full',
                     )}
                 >
                     {help}

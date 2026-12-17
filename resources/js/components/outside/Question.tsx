@@ -23,16 +23,18 @@ export function Question({ number, total, context, onNext, onBack, children }: P
     const { copy } = useLocale();
 
     return (
-        <Page className={cn('max-w-[456px]', !onBack && 'pb-[58px]')}>
-            <StepCount number={number} total={total} className="text-sky max-md:mb-2.5" />
+        <Page className={cn('max-w-[456px]', !onBack && 'lg:pb-[58px]')}>
+            <StepCount number={number} total={total} className="text-sky max-md:mb-2.5 short:mb-1" />
             {context && (
-                <p data-snug className={cn(questionLead, 'text-balance')}>
+                <p data-snug data-crowded className={cn(questionLead, 'text-balance short:mb-1')}>
                     {context}
                 </p>
             )}
             {children}
-            <RaisedButton label={copy.next} icon="back" trailing onPress={onNext} />
-            {onBack && <BackLink onPress={onBack} />}
+            <div className={onBack ? 'shallow:flex shallow:items-center shallow:gap-4' : undefined}>
+                <RaisedButton label={copy.next} icon="back" className="short:mt-3" trailing onPress={onNext} />
+                {onBack && <BackLink className="short:mt-2 shallow:mt-3" onPress={onBack} />}
+            </div>
         </Page>
     );
 }
@@ -73,7 +75,7 @@ export function PersonQuestion({
                 name="person"
                 label={copy.person}
                 surface="outside"
-                className="mt-[22px] max-md:mt-[18px]"
+                className="mt-[22px] max-md:mt-[18px] short:max-md:mt-2 shallow:grid shallow:grid-cols-[7rem_minmax(0,1fr)] shallow:items-center"
                 errorClassName="max-md:text-[15px]"
                 autoComplete="name"
                 maxLength={120}
@@ -87,7 +89,7 @@ export function PersonQuestion({
                 type="email"
                 label={copy.email}
                 surface="outside"
-                className="mt-[18px] max-md:mt-3.5"
+                className="mt-[18px] max-md:mt-3.5 short:max-md:mt-2 shallow:grid shallow:grid-cols-[7rem_minmax(0,1fr)] shallow:items-center"
                 errorClassName="max-md:text-[15px]"
                 autoComplete="email"
                 maxLength={254}

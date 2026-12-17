@@ -71,6 +71,7 @@ pub fn routes(route: &mut Router) {
             route.get("/setup", communities::create);
             route.post("/setup", communities::store);
             route.post("/setup/requests", setup_requests::store);
+            route.put("/setup/requests/{reference}", setup_requests::update);
             route.get("/setup/request", setup_requests::show);
             route.post("/setup/passkey-options", setup_passkey_options::store);
         });

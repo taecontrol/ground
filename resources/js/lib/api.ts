@@ -13,10 +13,12 @@ export async function send<T>(
     url: string,
     data?: unknown,
     headers: Record<string, string> = {},
+    signal?: AbortSignal,
 ): Promise<Reply<T>> {
     try {
         const response = await http.getClient().request({
             method,
+            signal,
             url,
             data,
             headers: { Accept: 'application/json', ...headers },

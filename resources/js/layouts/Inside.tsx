@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BrandLink } from '@/components/brand/Brand';
 import { AccountMenu } from '@/components/AccountMenu';
 import { SpacesNav, navRow } from '@/components/spaces/SpacesNav';
@@ -26,7 +26,17 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
     const [arriving] = useState(takeArrival);
     const [browsing, setBrowsing] = useState(false);
     useHistoryOf(`${person?.id}:${admin ? 'admin' : 'person'}:${(spaces ?? []).map((space) => space.id).join()}`);
-    const long = (community ?? '').length + (person?.name ?? '').length > 27;
+    const main = useRef<HTMLElement>(null);
+
+    useEffect(() => {
+        if (!arriving) return;
+        const heading = main.current?.querySelector('h1');
+        if (heading) {
+            heading.tabIndex = -1;
+            heading.focus({ preventScroll: true });
+        }
+    }, [arriving]);
+
     const onPeople = page.url.startsWith('/people');
 
     return (
@@ -42,29 +52,24 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                     'z-1 flex flex-col gap-[22px] px-3.5 pt-4 pb-1.5',
                     "before:order-1 before:-mx-3.5 before:flex-1 before:content-[''] before:bg-dots",
                     'before:[mask-image:linear-gradient(152deg,transparent_19%,#0009_74%,transparent_99%)]',
-                    'max-md:flex-row max-md:flex-wrap max-md:items-center max-md:gap-3 max-md:before:hidden',
-                    long
-                        ? 'max-md:grid max-md:grid-cols-[1fr_1.08fr] max-md:gap-x-3.5 max-md:px-[17px] max-md:py-3.5'
-                        : 'max-md:px-4 max-md:py-2 max-xs:gap-2 max-xs:px-3 max-[375px]:gap-[5px] max-[375px]:px-2.5',
+                    'max-md:flex-row max-md:items-center max-md:gap-2 max-md:px-4 max-md:py-2 max-md:before:hidden',
+                    'max-xs:gap-1 max-xs:px-2.5',
                     arriving && 'motion-safe:animate-[slide-rail_430ms_20ms_cubic-bezier(0.22,0.8,0.22,1)_both]',
                     arriving && 'max-md:motion-safe:[animation-name:slide-bar]',
                 )}
             >
-                <BrandLink className={cn(long && 'max-md:col-start-1 max-md:row-start-1 max-md:justify-self-start')} />
+                <BrandLink className="max-md:min-h-11 max-md:flex-none" />
                 <div
                     className={cn(
-                        'flex items-start gap-2.5 border-t border-rule px-2.5 pt-[19px]',
+                        'flex min-w-0 items-start gap-2.5 border-t border-rule px-2.5 pt-[19px]',
                         'text-left text-[15px] leading-[1.4] font-semibold wrap-anywhere',
-                        'max-md:flex-auto max-md:border-t-0 max-md:p-0 max-md:text-[14px]',
-                        long
-                            ? 'max-md:leading-[1.35]'
-                            : 'max-md:border-l max-md:border-l-edge max-md:pl-3 max-xs:pl-2 max-[375px]:hidden',
+                        'max-md:flex-1 max-md:border-t-0 max-md:border-l max-md:border-l-edge max-md:p-0 max-md:pl-3 max-md:text-[14px] max-xs:pl-2',
                     )}
                 >
                     <Icon name="community" className="mt-px text-sub max-md:hidden" />
-                    <div className="min-w-0">
-                        <span>{community}</span>
-                    </div>
+                    <span className="min-w-0 max-md:truncate" title={community ?? undefined}>
+                        {community}
+                    </span>
                 </div>
                 <Link
                     href="/people"
@@ -84,17 +89,15 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                 <IconButton
                     icon="sidebar"
                     label={copy.spaces}
-                    className={cn(
-                        'my-[-2px] size-11 text-ink md:hidden',
-                        long && 'col-start-2 row-start-1 justify-self-end',
-                    )}
+                    className="size-11 flex-none text-ink md:hidden"
                     iconClassName="size-[21px]"
                     aria-haspopup="dialog"
                     onClick={() => setBrowsing(true)}
                 />
-                {person && <AccountMenu name={person.name} isAdmin={admin} long={long} />}
+                {person && <AccountMenu name={person.name} isAdmin={admin} />}
             </aside>
             <main
+                ref={main}
                 tabIndex={-1}
                 className={cn(
                     'rounded-pane border border-rule bg-white shadow-[0_1px_3px_#182b4710] outline-none',

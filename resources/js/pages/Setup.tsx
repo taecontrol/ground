@@ -1,41 +1,39 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Logo } from '@/components/brand/Brand';
-import { CopyButton } from '@/components/outside/CopyButton';
-import { PasskeyStep } from '@/components/outside/PasskeyStep';
+import { PasskeyStep, type RegistrationProblem } from '@/components/outside/PasskeyStep';
+import { Approved, Waiting } from '@/components/outside/Waiting';
 import { PersonQuestion, Question, questionLead } from '@/components/outside/Question';
 import { RaisedButton } from '@/components/outside/RaisedButton';
-import { Domain, Title } from '@/components/outside/Title';
-import { Icon } from '@/components/ui/Icon';
+import { AddressHelp, Title } from '@/components/outside/Title';
 import { Message } from '@/components/ui/Message';
-import { Page } from '@/components/ui/Page';
 import { TextField } from '@/components/ui/TextField';
 import { fill, useLocale } from '@/i18n/locale';
 import { Outside } from '@/layouts/Outside';
 import { hostOf, isEmail } from '@/lib/address';
 import { send } from '@/lib/api';
-import { copyText } from '@/lib/clipboard';
 import { cn } from '@/lib/cn';
-import { enterHome, move, prefersMotion, reopen, type Direction } from '@/lib/motion';
-import { createPasskey } from '@/lib/passkeys';
+import { enterHome, move, prefersMotion, type Direction } from '@/lib/motion';
+import { createPasskey, passkeyIssue } from '@/lib/passkeys';
+import {
+    discardSetupDraft,
+    initialSetup,
+    useSetupDraft,
+    type Details,
+    type FormStep,
+    type Step,
+} from '@/lib/setupDraft';
 import { useKeepFocusedFieldVisible } from '@/lib/viewport';
 import type { SetupStatus, SharedProps } from '@/types';
 
-type Step = 'opening' | 'waiting' | 'community' | 'person' | 'passkey';
-
 interface Props extends SharedProps {
     status: SetupStatus | null;
+    setupStep?: FormStep;
 }
 
 type PasskeyOptions =
     | Parameters<typeof createPasskey>[0]
     | { errors: Partial<Record<'community' | 'name' | 'email', string[]>> };
-
-interface Details {
-    community: string;
-    person: string;
-    email: string;
-}
 
 interface Flight {
     sheet: DOMRect;
@@ -43,47 +41,73 @@ interface Flight {
     type: Keyframe;
 }
 
-const POLL_MILLISECONDS = 2000;
 const APPROVED_MILLISECONDS = 650;
 const SUNK: Record<Step, 0 | 1 | 2 | 3> = { opening: 0, waiting: 0, community: 1, person: 2, passkey: 3 };
 
 export default function Setup() {
-    const { status, app_url } = usePage<Props>().props;
+    const {
+        props: { status, app_url, setupStep },
+        flash,
+    } = usePage<Props>();
     const { copy } = useLocale();
-    const [step, setStep] = useState<Step>(firstStep(status));
-    const [reference, setReference] = useState(status?.reference ?? '');
-    const [approved, setApproved] = useState(status?.state === 'approved');
-    const [details, setDetails] = useState<Details>({ community: '', person: '', email: '' });
+    const [{ step, details }, setForm] = useState(() => initialSetup(status, setupStep));
+    const [request, setRequest] = useState(status);
+    const reference = request?.reference ?? '';
+    const approved = request?.state === 'approved';
+    useSetupDraft(request, step, details, reopenSetup);
     const [checked, setChecked] = useState<Set<keyof Details>>(new Set());
     const [rejected, setRejected] = useState<Partial<Details>>({});
     const [leaving, setLeaving] = useState(false);
-    const [unstarted, setUnstarted] = useState(false);
+    const [startError, setStartError] = useState<'startFailed' | 'wrongAddress' | 'noPasskeys' | null>(null);
     const outside = useRef<HTMLDivElement>(null);
     const brand = useRef<HTMLDivElement>(null);
     const flight = useRef<Flight | null>(null);
 
-    const go = useCallback((next: Step, direction?: Direction) => {
-        move(() => {
-            setStep(next);
-            setChecked(new Set());
-        }, direction);
-    }, []);
+    const setStep = useCallback((step: Step) => setForm((form) => ({ ...form, step })), []);
+    const go = useCallback(
+        (next: Step, direction?: Direction) => {
+            move(() => {
+                setStep(next);
+                setChecked(new Set());
+            }, direction);
+        },
+        [setStep],
+    );
 
     useEffect(() => {
         const main = outside.current?.querySelector('main');
+        if (step === 'opening') {
+            if (flash.setupEnded) main?.querySelector('button')?.focus();
+            return;
+        }
         const target =
             main?.querySelector<HTMLElement>('[aria-invalid="true"]') ??
-            main?.querySelector<HTMLElement>('input') ??
-            main;
-        if (step !== 'opening' && step !== 'waiting') {
-            target?.focus({ preventScroll: true });
+            main?.querySelector('input') ??
+            main?.querySelector('h1');
+        main?.scrollTo(0, 0);
+        target?.focus({ preventScroll: true });
+    }, [step, flash.setupEnded, approved]);
+
+    useEffect(() => {
+        if (!approved || step === 'waiting' || step === 'opening' || setupStep === step) return;
+        const entry = {
+            url: step === 'community' ? '/setup' : '/setup?step=' + SUNK[step],
+            preserveState: true,
+            props: (props: SharedProps) => ({ ...props, status: request, setupStep: step }),
+        };
+        if (setupStep && SUNK[setupStep] < SUNK[step]) {
+            router.push(entry);
+        } else {
+            router.replace(entry);
         }
-    }, [step]);
+    }, [approved, request, setupStep, step]);
 
     useKeepFocusedFieldVisible();
 
     async function start() {
-        setUnstarted(false);
+        const issue = passkeyIssue(app_url);
+        setStartError(issue);
+        if (issue) return;
         const opening = outside.current?.querySelector<HTMLElement>('section');
         const moving = opening !== null && opening !== undefined && prefersMotion();
         setLeaving(moving);
@@ -100,14 +124,17 @@ export default function Setup() {
             send<SetupStatus>('post', '/setup/requests'),
             exits[0]?.finished.catch(() => undefined),
         ]);
+        if (reply.status === 404) {
+            reopenSetup();
+            return;
+        }
         if (!reply.ok || !reply.body) {
             exits.forEach((exit) => exit.cancel());
             setLeaving(false);
-            setUnstarted(true);
+            setStartError('startFailed');
             return;
         }
-        setReference(reply.body.reference);
-        setApproved(reply.body.state === 'approved');
+        setRequest(reply.body);
         if (!moving) {
             setStep('waiting');
             return;
@@ -146,21 +173,6 @@ export default function Setup() {
     }, [step]);
 
     useEffect(() => {
-        if (step !== 'waiting' || !reference || approved) {
-            return;
-        }
-        const timer = window.setInterval(async () => {
-            const reply = await send<SetupStatus>('get', '/setup/request');
-            if (reply.status === 404) {
-                startOver();
-            } else if (reply.body?.state === 'approved') {
-                setApproved(true);
-            }
-        }, POLL_MILLISECONDS);
-        return () => window.clearInterval(timer);
-    }, [step, reference, approved]);
-
-    useEffect(() => {
         if (step !== 'waiting' || !approved) {
             return;
         }
@@ -180,8 +192,9 @@ export default function Setup() {
         }
         return { community: copy.communityError, person: copy.personError, email: copy.emailError }[field];
     };
-    const change = (field: keyof Details) => (value: string) => setDetails({ ...details, [field]: value });
-    const advance = (fields: (keyof Details)[], next: Step) => {
+    const change = (field: keyof Details) => (value: string) =>
+        setForm((form) => ({ ...form, details: { ...form.details, [field]: value } }));
+    const advance = (fields: (keyof Details)[], next: FormStep) => {
         if (fields.some((field) => problems.has(field))) {
             setChecked(new Set(fields));
             window.requestAnimationFrame(() =>
@@ -192,6 +205,14 @@ export default function Setup() {
         go(next, 'forward');
     };
 
+    function back(previous: FormStep) {
+        if (initialSetup(request).step === step) {
+            window.history.back();
+        } else {
+            go(previous, 'back');
+        }
+    }
+
     function refuse(errors: Partial<Record<'community' | 'name' | 'email', string[]>>) {
         const fields = (['community', 'person', 'email'] as const).filter(
             (field) => errors[field === 'person' ? 'name' : field],
@@ -200,45 +221,58 @@ export default function Setup() {
         go(fields.includes('community') ? 'community' : 'person', 'back');
     }
 
-    async function register(): Promise<boolean> {
+    async function register(): Promise<RegistrationProblem | null> {
+        const issue = passkeyIssue(app_url);
+        if (issue) return issue;
         const options = await send<PasskeyOptions>('post', '/setup/passkey-options', {
             community: details.community.trim(),
             name: details.person.trim(),
             email: details.email.trim(),
         });
         if (options.status === 404) {
-            startOver();
-            return true;
+            reopenSetup();
+            return null;
         }
         if (options.status === 422 && options.body && 'errors' in options.body) {
             refuse(options.body.errors);
-            return true;
+            return null;
         }
         if (!options.body || !('publicKey' in options.body)) {
-            return false;
+            return 'failure';
         }
         const credential = await createPasskey(options.body).catch(() => null);
         if (!credential) {
-            return false;
+            return 'setupCancelled';
         }
         const reply = await send('post', '/setup', credential);
-        if (reply.status === 422) {
-            return false;
+        if (reply.ok) {
+            discardSetupDraft();
+            router.clearHistory();
+            await enterHome(outside.current);
+            return null;
         }
-        if (!reply.ok) {
-            reopen();
-            return true;
+        const current = await send<SetupStatus>('get', '/setup/request');
+        if (current.status === 404) {
+            reopenSetup();
+            return null;
         }
-        await enterHome(outside.current);
-        return true;
+        return current.ok && reply.status === 422 ? 'setupRejected' : 'setupUnconfirmed';
     }
 
     const community = details.community.trim();
+    const title = step === 'waiting' && approved ? copy.approvalDone : headingOf(step, copy);
     const scene = step === 'opening' && !leaving ? 'start' : 'steps';
 
     return (
-        <Outside scene={scene} sunk={SUNK[step]} ref={outside} brandless={step === 'opening'} brandRef={brand}>
-            <Head title={step === 'opening' ? 'Ground' : `${headingOf(step, copy)} · Ground`} />
+        <Outside
+            deadline={approved && step !== 'waiting' ? request.expires_at : undefined}
+            scene={scene}
+            sunk={SUNK[step]}
+            ref={outside}
+            brandless={step === 'opening'}
+            brandRef={brand}
+        >
+            <Head title={step === 'opening' ? 'Ground' : `${title} · Ground`} />
             {step === 'opening' && (
                 <section className="w-full flex-none">
                     <h1
@@ -263,18 +297,25 @@ export default function Setup() {
                         icon="back"
                         trailing
                         size="xl"
-                        describedBy={unstarted ? 'start-error' : undefined}
+                        describedBy={startError ? 'start-error' : flash.setupEnded ? 'setup-ended' : undefined}
                         pendingLabel={copy.start}
                         onPress={start}
                     />
-                    {unstarted && (
+                    {!startError && flash.setupEnded === true && (
+                        <Message id="setup-ended" className="mx-auto mt-5 max-w-[380px]">
+                            {copy.setupEnded}
+                        </Message>
+                    )}
+                    {startError && (
                         <Message problem id="start-error" className="mx-auto mt-5 max-w-[306px] max-md:max-w-[270px]">
-                            {copy.startFailed}
+                            {startError === 'wrongAddress' ? <AddressHelp address={app_url} /> : copy[startError]}
                         </Message>
                     )}
                 </section>
             )}
-            {step === 'waiting' && <Waiting domain={hostOf(app_url)} reference={reference} approved={approved} />}
+            {step === 'waiting' && request && (
+                <Waiting domain={hostOf(app_url)} request={request} onChange={setRequest} onEnd={reopenSetup} />
+            )}
             {step === 'community' && (
                 <Question number={1} total={3} onNext={() => advance(['community'], 'person')}>
                     <div className={cn(questionLead, 'flex items-center justify-center gap-[7px]')}>
@@ -285,8 +326,10 @@ export default function Setup() {
                     </Title>
                     <TextField
                         name="community"
+                        help={copy.nameHelp}
                         surface="outside"
                         className="mt-8 max-md:mt-[26px]"
+                        errorClassName="mt-3.5 leading-[1.45] max-md:mt-2.5 max-md:leading-[1.5]"
                         autoComplete="organization"
                         maxLength={80}
                         labelledBy="community-heading"
@@ -309,132 +352,36 @@ export default function Setup() {
                     onPerson={change('person')}
                     onEmail={change('email')}
                     onNext={() => advance(['person', 'email'], 'passkey')}
-                    onBack={() => go('community', 'back')}
+                    onBack={() => back('community')}
                 />
             )}
             {step === 'passkey' && (
                 <PasskeyStep
                     number={3}
                     total={3}
+                    community={community}
                     name={details.person.trim()}
                     email={details.email.trim()}
                     register={register}
-                    back={() => go('person', 'back')}
+                    back={() => back('person')}
                 />
             )}
         </Outside>
     );
 }
 
-function Waiting({ domain, reference, approved }: { domain: string; reference: string; approved: boolean }) {
-    const { copy } = useLocale();
-    const [announced, setAnnounced] = useState(false);
-    const [copied, setCopied] = useState(false);
-    const command = `ground setup:approve ${reference}`;
-    const line = useRef<HTMLElement>(null);
-
-    useEffect(() => {
-        let second = 0;
-        const first = window.requestAnimationFrame(() => {
-            second = window.requestAnimationFrame(() => setAnnounced(true));
-        });
-        return () => {
-            window.cancelAnimationFrame(first);
-            window.cancelAnimationFrame(second);
-        };
-    }, []);
-
-    async function copyCommand() {
-        if (await copyText(command, line.current)) {
-            setCopied(true);
-        }
-    }
-
-    return (
-        <Page className="max-w-[530px]">
-            <Domain>{domain}</Domain>
-            <Title>{copy.operator}</Title>
-            <p
-                className={cn(
-                    'mx-auto mt-5 max-w-[490px] text-[18px] text-balance text-sky',
-                    'max-md:mt-4 max-md:text-[17px] max-md:tracking-[0.01em]',
-                )}
-            >
-                {copy.intro}
-            </p>
-            <dl className="mt-8 mb-[22px] max-md:mt-6 max-md:mb-[18px]">
-                <div>
-                    <dt>{copy.reference}</dt>
-                    <dd>
-                        <code className="block min-h-[1.4em] text-[46px] tracking-[0.025em] max-md:text-[38px]">
-                            {reference}
-                        </code>
-                    </dd>
-                </div>
-                <div className="mt-[18px] text-left max-md:relative max-md:mt-3">
-                    <dt className="max-md:flex max-md:h-11 max-md:items-center">{copy.command}</dt>
-                    <dd
-                        className={cn(
-                            'mt-1.5 flex items-center justify-between gap-2.5 rounded-[22px] bg-deep py-2.5 pr-2.5 pl-5',
-                            'max-md:mt-2.5 max-md:justify-center max-md:rounded-field max-md:p-3.5',
-                        )}
-                    >
-                        <code ref={line} className="text-[17px] wrap-anywhere select-all max-md:text-[min(4.1vw,17px)]">
-                            {reference ? command : ''}
-                        </code>
-                        <CopyButton
-                            copied={copied}
-                            className="max-md:absolute max-md:top-0 max-md:right-0 max-md:bg-field max-md:text-white"
-                            onPress={() => void copyCommand()}
-                        />
-                    </dd>
-                </div>
-            </dl>
-            <div
-                className={cn(
-                    'mb-1.5 flex min-h-[27px] items-center justify-center gap-[13px] text-[18px] font-bold',
-                    approved && 'gap-[7px]',
-                    !approved &&
-                        announced &&
-                        "before:size-2.5 before:rounded-full before:bg-amber before:shadow-[0_0_0_5px_#ffdb7938] before:content-['']",
-                    !approved && announced && 'motion-safe:before:animate-[pulse_2.4s_ease-in-out_infinite]',
-                )}
-                role="status"
-                aria-live="polite"
-                aria-atomic="true"
-            >
-                {approved ? <Approved reference={reference} /> : announced ? copy.waiting : null}
-            </div>
-            <p className="mx-auto max-w-[435px] text-balance text-sky max-md:tracking-[0.01em]">{copy.resume}</p>
-        </Page>
-    );
-}
-
-function Approved({ reference }: { reference: string }) {
-    const { copy } = useLocale();
-    const [before, after] = copy.approved.split('{code}');
-
-    return (
-        <>
-            <Icon name="approved" className="size-[22px] text-mint" />
-            <span>
-                {before}
-                <code>{reference}</code>
-                {after}
-            </span>
-        </>
-    );
-}
-
-function startOver() {
-    router.visit('/setup', { replace: true, preserveState: false });
-}
-
-function firstStep(status: SetupStatus | null): Step {
-    if (!status) {
-        return 'opening';
-    }
-    return status.state === 'approved' ? 'community' : 'waiting';
+function reopenSetup() {
+    discardSetupDraft();
+    router.clearHistory();
+    router.visit('/', {
+        replace: true,
+        onSuccess: (page) => {
+            if (page.component === 'Setup' && !page.props.status) {
+                router.flash('setupEnded', true);
+            }
+        },
+        onNetworkError: () => window.location.assign('/'),
+    });
 }
 
 function problemsOf(details: Details, rejected: Partial<Details>): Set<keyof Details> {
@@ -457,7 +404,7 @@ function problemsOf(details: Details, rejected: Partial<Details>): Set<keyof Det
 function headingOf(step: Step, copy: ReturnType<typeof useLocale>['copy']): string {
     return {
         opening: 'Ground',
-        waiting: copy.operator,
+        waiting: copy.waiting,
         community: copy.naming,
         person: copy.who,
         passkey: copy.keyTitle,

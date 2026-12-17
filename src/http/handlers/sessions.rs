@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
 use laravel::session::Session;
 use laravel::validation::invalid;
-use webauthn_rs::prelude::PublicKeyCredential;
+use webauthn_rs::prelude::{PublicKeyCredential, Url};
 
 use crate::actions::sessions::{self, SIGNED_IN_COOKIE, Through};
 use crate::http::handlers::communities;
@@ -13,13 +13,22 @@ use crate::models::{Community, Person};
 use crate::services::Passkeys;
 
 #[laravel::auth::page(login)]
-pub async fn create(request: Request) -> laravel::Result<Response> {
+pub async fn create(session: Session, request: Request) -> laravel::Result<Response> {
     if !Community::exists().await? {
         return Ok(redirect!(communities::create).into_response());
     }
     let ended = request.cookie(SIGNED_IN_COOKIE).is_some();
+    let resume = session
+        .get::<String>("url.intended")
+        .and_then(|url| Url::parse(&url).ok())
+        .filter(|url| url.path().starts_with('/') && !url.path().starts_with("//"))
+        .map(|url| match url.query() {
+            Some(query) => format!("{}?{query}", url.path()),
+            None => url.path().to_owned(),
+        })
+        .unwrap_or_else(|| "/".into());
 
-    Ok(inertia::render("SignIn", props! { ended => ended })
+    Ok(inertia::render("SignIn", props! { ended => ended, resume => resume })
         .clear_history()
         .into_response()
         .without_cookie(SIGNED_IN_COOKIE))
@@ -48,6 +57,7 @@ pub async fn store(
         rate_limit::hit(&key, limit).await?;
         invalid!(passkey => "Sign-in did not work.");
     }
+    session.forget("url.intended");
     rate_limit::clear(&key).await?;
 
     Ok(Response::new(StatusCode::NO_CONTENT).with_cookie(Cookie::new(SIGNED_IN_COOKIE, "1").forever()))
@@ -59,6 +69,7 @@ pub async fn destroy(
     Authenticated(person): Authenticated<Person>,
 ) -> laravel::Result<Response> {
     sessions::end(&auth, &session, &person).await?;
+    inertia::flash("signedOut", true)?;
 
     Ok(redirect!(create).without_cookie(SIGNED_IN_COOKIE).into_response())
 }
