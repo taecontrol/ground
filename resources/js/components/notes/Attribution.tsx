@@ -1,5 +1,7 @@
+import { Icon } from '@/components/ui/Icon';
 import { fill, useLocale } from '@/i18n/locale';
 import type { Copy } from '@/i18n/en';
+import { cn } from '@/lib/cn';
 import { clock, day } from '@/lib/dates';
 import type { Locale, NoteWriter } from '@/types';
 
@@ -45,11 +47,24 @@ export function Byline({ origin }: { origin: NoteWriter }) {
     );
 }
 
-export function EditLine({ by, at, edited }: { by: NoteWriter; at: string; edited: boolean }) {
+interface EditLineProps {
+    by: NoteWriter;
+    at: string;
+    edited: boolean;
+    fresh?: boolean;
+}
+
+export function EditLine({ by, at, edited, fresh = false }: EditLineProps) {
     const { copy, locale } = useLocale();
 
     return (
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[14px] leading-snug text-sub">
+        <div
+            className={cn(
+                'flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[14px] leading-snug text-sub',
+                fresh && 'font-medium text-blue',
+            )}
+        >
+            {fresh && <Icon name="history" className="size-4 flex-none" />}
             <span className="wrap-anywhere">{edited ? fill(copy.editedBy, { name: by.name }) : copy.noteCreated}</span>
             {edited && <AgentBadge writer={by} />}
             <span aria-hidden="true">·</span>

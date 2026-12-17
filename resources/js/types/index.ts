@@ -207,6 +207,7 @@ export interface NoteRow {
     title: string;
     by: NoteWriter;
     at: string;
+    fresh: boolean;
 }
 
 export interface ShownNote {

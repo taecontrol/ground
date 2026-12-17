@@ -267,3 +267,25 @@
         opacity: 0;
     }
 }
+
+@keyframes changed {
+    70% {
+        background-color: var(--color-sky);
+        box-shadow: 0 0 0 5px var(--color-sky);
+    }
+    to {
+        background-color: transparent;
+        box-shadow: 0 0 0 5px transparent;
+    }
+}
+
+@keyframes changed-again {
+    70% {
+        background-color: var(--color-sky);
+        box-shadow: 0 0 0 5px var(--color-sky);
+    }
+    to {
+        background-color: transparent;
+        box-shadow: 0 0 0 5px transparent;
+    }
+}
