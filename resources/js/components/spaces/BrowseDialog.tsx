@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { Link } from '@inertiajs/react';
 import { useState } from 'react';
 import { Stack } from '@/components/brand/Drawings';
 import { Button } from '@/components/ui/Button';
@@ -10,7 +10,7 @@ import { RowText } from '@/components/ui/Row';
 import { fill, useLocale } from '@/i18n/locale';
 import { changeAndLand, takeWord, type Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { openOver, useCloseDialogs } from '@/lib/overlay';
+import { useCloseDialogs } from '@/lib/overlay';
 import type { Browsing, FoundSpace } from '@/types';
 import { Access } from './Access';
 
@@ -86,14 +86,15 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
                 <ul className="divide-y divide-rule">
                     {rows.map((space) => (
                         <li key={space.id} className="flex items-center gap-3 py-1 text-[15px] max-md:gap-1">
-                            <button
-                                type="button"
+                            <Link
+                                href={`/spaces/${space.id}`}
+                                as="button"
+                                prefetch
                                 className={cn(
                                     'group flex min-h-[70px] min-w-0 flex-1 items-center gap-3 rounded-button px-2 py-2.5',
                                     'text-left leading-[1.38] wrap-anywhere hover:bg-tint focus-visible:-outline-offset-2',
                                     'max-md:flex-col max-md:items-start max-md:gap-1.5 max-md:py-3',
                                 )}
-                                onClick={() => router.visit(`/spaces/${space.id}`)}
                             >
                                 <RowText title={<span className="group-hover:text-blue">{space.name}</span>}>
                                     {space.purpose && (
@@ -114,7 +115,7 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
                                         </span>
                                     </span>
                                 </span>
-                            </button>
+                            </Link>
                             <div className="flex w-24 flex-none justify-center pr-2 max-md:w-[84px] max-md:pr-1">
                                 {space.on_list ? (
                                     <span className="inline-flex items-center gap-1 text-[14px] font-medium text-sub">
@@ -149,7 +150,7 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
                                 {copy.showAll}
                             </Button>
                         ) : (
-                            <Button variant="primary" onClick={() => openOver('/spaces/new')}>
+                            <Button variant="primary" href="/spaces/new" over>
                                 <Icon name="add" />
                                 {copy.createSpace}
                             </Button>
@@ -170,7 +171,8 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
                                 size="sm"
                                 variant="ghost"
                                 className="flex-wrap justify-start gap-1.5 px-2 text-left font-medium hover:bg-hover"
-                                onClick={() => openOver('/spaces/unattended')}
+                                href="/spaces/unattended"
+                                over
                             >
                                 <Icon name="lock" className="size-[17px]" />
                                 {hidden}
@@ -190,7 +192,8 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
                             size="sm"
                             variant="ghost"
                             className="ml-auto px-2 font-medium hover:bg-hover"
-                            onClick={() => openOver('/spaces/deleted')}
+                            href="/spaces/deleted"
+                            over
                         >
                             <Icon name="trash" />
                             {copy.deletedSpaces}

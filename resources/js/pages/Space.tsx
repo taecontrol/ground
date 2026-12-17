@@ -1,7 +1,6 @@
 import { Head, router, usePage, usePoll } from '@inertiajs/react';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createElement, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NoteList } from '@/components/notes/NoteList';
-import { NoteReader } from '@/components/notes/NoteReader';
 import { saveNow, uuid } from '@/components/notes/saving';
 import { HistoryList } from '@/components/spaces/HistoryList';
 import { PeoplePanel } from '@/components/spaces/PeoplePanel';
@@ -17,7 +16,7 @@ import { useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
 import { change, changeAndLand, type Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { closePanels, openOver, stepBack } from '@/lib/overlay';
+import { closePanels, openPanel, showNow, stepBack } from '@/lib/overlay';
 import type { NoteRow, SharedProps, ShownNote, ShownSpace, SpacePanel, SpacePerson } from '@/types';
 
 interface Props extends SharedProps {
@@ -29,6 +28,29 @@ interface Props extends SharedProps {
 }
 
 const POLL_MS = 5000;
+
+type Reader = typeof import('@/components/notes/NoteReader').NoteReader;
+
+let loadedReader: Reader | null = null;
+
+function useNoteReader(): Reader | null {
+    const [reader, setReader] = useState(() => loadedReader);
+
+    useEffect(() => {
+        let mounted = true;
+        void import('@/components/notes/NoteReader').then((module) => {
+            loadedReader = module.NoteReader;
+            if (mounted) {
+                setReader(() => module.NoteReader);
+            }
+        });
+        return () => {
+            mounted = false;
+        };
+    }, []);
+
+    return reader;
+}
 
 let shown: { space: string; panel: SpacePanel | null } | null = null;
 
@@ -51,6 +73,7 @@ export default function Space() {
     const [problem, setProblem] = useState<Problem | null>(null);
     const alertBox = useRef<HTMLDivElement>(null);
     const [left, setLeft] = useState(false);
+    const NoteReader = useNoteReader();
     const base = `/spaces/${space.id}`;
     usePoll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' });
     const name = community ?? '';
@@ -105,7 +128,7 @@ export default function Space() {
 
     async function leave() {
         if (!open) {
-            over(`${base}/leave`);
+            show('leaving');
             return;
         }
         await saveNow(space.id);
@@ -127,13 +150,6 @@ export default function Space() {
     const reading = note !== null || creating !== undefined;
     const member = space.on_list;
 
-    function openNote(number: number) {
-        if (number === note?.number) {
-            return;
-        }
-        router.visit(`/notes/${number}`, { preserveState: true, preserveScroll: true });
-    }
-
     function newNote() {
         router.push({
             url: base,
@@ -145,11 +161,9 @@ export default function Space() {
 
     function closeNote() {
         const number = note?.number;
-        router.visit(base, {
-            preserveState: true,
-            preserveScroll: true,
-            onSuccess: () => focusSoon(number ? `[data-row="${number}"]` : '[data-new]'),
-        });
+        showNow(base, { note: null, creating: undefined }, ['space', 'notes'], () =>
+            focusSoon(number ? `[data-row="${number}"]` : '[data-new]'),
+        );
     }
 
     const newNoteButton = (size: 'sm' | 'md') => (
@@ -162,7 +176,7 @@ export default function Space() {
     const adds = (person: SpacePerson) => act('post', `${base}/people`, { person: person.id });
     const removes = (person: SpacePerson) => act('delete', `${base}/people/${person.id}`);
     const close = () => closePanels(base);
-    const over = openOver;
+    const show = (next: SpacePanel) => openPanel(base, next);
 
     return (
         <Inside admin={space.is_admin} fills>
@@ -172,9 +186,9 @@ export default function Space() {
                     space={space}
                     panel={panel}
                     last={last}
-                    onPeople={() => (docked === 'people' || docked === 'adding' ? close() : over(`${base}/people`))}
-                    onSettings={() => over(`${base}/settings`)}
-                    onHistory={() => over(`${base}/history`)}
+                    onPeople={() => (docked === 'people' || docked === 'adding' ? close() : show('people'))}
+                    onSettings={() => show('settings')}
+                    onHistory={() => show('history')}
                     onJoin={join}
                     onLeave={leave}
                 />
@@ -191,7 +205,6 @@ export default function Space() {
                             rows={notes}
                             active={note?.number ?? null}
                             split={reading}
-                            onOpen={openNote}
                             action={
                                 member ? (
                                     newNoteButton('sm')
@@ -234,7 +247,7 @@ export default function Space() {
                                 <div className="mt-5 flex flex-wrap justify-center gap-2.5">
                                     {newNoteButton('md')}
                                     {alone && (
-                                        <Button data-opens="adding" onClick={() => over(`${base}/people/new`)}>
+                                        <Button data-opens="adding" onClick={() => show('adding')}>
                                             <Icon name="addPerson" />
                                             {copy.addPeople}
                                         </Button>
@@ -244,28 +257,29 @@ export default function Space() {
                         </PaneEmptyState>
                     )}
                 </div>
-                {reading && (
-                    <NoteReader
-                        key={creating ?? `note-${note?.number}`}
-                        space={space.id}
-                        note={note}
-                        tagChoices={notes.flatMap((row) => row.tags)}
-                        writable={note ? note.can_write : member}
-                        guide={notes.some((row) => row.guide && row.number === note?.number)}
-                        onGuide={member ? guideBy : undefined}
-                        onClose={closeNote}
-                        joinPrompt={
-                            !member && (
+                {reading &&
+                    (NoteReader ? (
+                        createElement(NoteReader, {
+                            key: creating ?? `note-${note?.number}`,
+                            space: space.id,
+                            note,
+                            tagChoices: notes.flatMap((row) => row.tags),
+                            writable: note ? note.can_write : member,
+                            guide: notes.some((row) => row.guide && row.number === note?.number),
+                            onGuide: member ? guideBy : undefined,
+                            onClose: closeNote,
+                            joinPrompt: !member && (
                                 <div className="mb-4 flex items-center justify-between gap-2 min-[1090px]:hidden">
                                     <p className="text-[15px]">{copy.joinToEdit}</p>
                                     <Button variant="primary" size="sm" className="shrink-0" onClick={join}>
                                         {copy.joinSpace}
                                     </Button>
                                 </div>
-                            )
-                        }
-                    />
-                )}
+                            ),
+                        })
+                    ) : (
+                        <div className="min-w-0 flex-1" />
+                    ))}
                 {docked && (
                     <Panel
                         title={
@@ -289,7 +303,7 @@ export default function Space() {
                                 adding={docked === 'adding'}
                                 last={last}
                                 community={name}
-                                onAdding={() => over(`${base}/people/new`)}
+                                onAdding={() => show('adding')}
                                 onAdd={adds}
                                 onRemove={removes}
                                 onJoin={join}

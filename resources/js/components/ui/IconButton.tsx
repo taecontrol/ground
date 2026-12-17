@@ -17,6 +17,8 @@ interface Props extends Omit<ButtonProps, 'className' | 'children' | 'render' | 
     hint?: boolean;
     variant?: keyof typeof variants;
     href?: string;
+    over?: boolean;
+    onVisit?: () => void;
     className?: string;
     iconClassName?: string;
 }
@@ -27,6 +29,8 @@ export function IconButton({
     hint = false,
     variant = 'ghost',
     href,
+    over,
+    onVisit,
     className,
     iconClassName,
     ...props
@@ -36,7 +40,17 @@ export function IconButton({
 
     if (href !== undefined) {
         return (
-            <Link href={href} as="button" className={classes} aria-label={label}>
+            <Link
+                href={href}
+                as="button"
+                prefetch
+                preserveState={over}
+                preserveScroll={over}
+                className={classes}
+                aria-label={label}
+                title={hint ? label : undefined}
+                onClick={onVisit}
+            >
                 {drawing}
             </Link>
         );

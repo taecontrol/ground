@@ -73,6 +73,7 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                 </div>
                 <Link
                     href="/people"
+                    prefetch
                     className={cn(
                         'flex min-h-[42px] items-center gap-2.5 rounded-button px-2.5 text-[15px] leading-[1.35] font-semibold',
                         '-mt-3 max-md:hidden',
@@ -122,6 +123,7 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                     <div className="-mx-2.5 mt-3 flex min-h-0 flex-col">
                         <Link
                             href="/people"
+                            prefetch
                             className={cn(navRow, onPeople && 'bg-selected text-blue hover:bg-selected')}
                             aria-current={onPeople ? 'page' : undefined}
                             onClick={() => setBrowsing(false)}

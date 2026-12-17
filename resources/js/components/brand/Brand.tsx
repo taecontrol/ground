@@ -51,7 +51,7 @@ export const Brand = forwardRef<HTMLDivElement, { shadowed?: boolean }>(function
 
 export function BrandLink({ className }: { className?: string }) {
     return (
-        <Link href="/" className={cn(wordmark, 'rounded-small px-2.5 max-md:px-0', className)}>
+        <Link href="/" prefetch className={cn(wordmark, 'rounded-small px-2.5 max-md:px-0', className)}>
             <Logo markClassName={cn(mark, 'text-blue')} />
         </Link>
     );

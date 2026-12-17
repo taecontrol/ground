@@ -102,10 +102,10 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
                 )}
                 hidden={!open}
             >
-                <MenuItem icon="user" href="/account" onClick={() => setOpen(false)}>
+                <MenuItem icon="user" href="/account" prefetch onClick={() => setOpen(false)}>
                     {copy.account}
                 </MenuItem>
-                <MenuItem icon="info" href="/about" onClick={() => setOpen(false)}>
+                <MenuItem icon="info" href="/about" prefetch onClick={() => setOpen(false)}>
                     {copy.about}
                 </MenuItem>
                 <LanguageSwitch surface="inside" />
