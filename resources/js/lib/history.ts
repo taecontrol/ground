@@ -16,3 +16,15 @@ export function useHistoryOf(viewer: string) {
         }
     }, [viewer]);
 }
+
+interface Visited {
+    entries(): NavigationHistoryEntry[];
+    currentEntry: NavigationHistoryEntry | null;
+}
+
+export function earlierPaths(): string[] {
+    const held = (window as { navigation?: Visited }).navigation;
+    const before = held?.entries().slice(0, Math.max(held.currentEntry?.index ?? 0, 0)) ?? [];
+
+    return before.reverse().map((entry) => (entry.url ? new URL(entry.url).pathname : ''));
+}

@@ -13,7 +13,8 @@ import { Outside } from '@/layouts/Outside';
 import { hostOf, isEmail } from '@/lib/address';
 import { send } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { enterHome, move, prefersMotion, type Direction } from '@/lib/motion';
+import { earlierPaths } from '@/lib/history';
+import { announceArrival, leave, move, prefersMotion, type Direction } from '@/lib/motion';
 import { createPasskey, passkeyIssue } from '@/lib/passkeys';
 import {
     discardSetupDraft,
@@ -206,7 +207,7 @@ export default function Setup() {
     };
 
     function back(previous: FormStep) {
-        if (initialSetup(request).step === step) {
+        if (earlierPaths()[0] === '/setup' && initialSetup(request).step === step) {
             window.history.back();
         } else {
             go(previous, 'back');
@@ -248,7 +249,9 @@ export default function Setup() {
         if (reply.ok) {
             discardSetupDraft();
             router.clearHistory();
-            await enterHome(outside.current);
+            await leave(outside.current);
+            announceArrival();
+            window.location.replace('/');
             return null;
         }
         const current = await send<SetupStatus>('get', '/setup/request');

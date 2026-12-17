@@ -29,7 +29,7 @@ export function PageHeader({ title, backLabel }: { title: string; backLabel: str
                 className="size-10 rounded-button"
                 iconClassName="mt-0.5 text-sub"
             />
-            <h1 className="max-md:text-[24px]">{title}</h1>
+            <h1 className="outline-none max-md:text-[24px]">{title}</h1>
         </div>
     );
 }

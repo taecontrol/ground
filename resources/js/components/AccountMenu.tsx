@@ -73,6 +73,7 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
                     'max-md:min-h-11 max-md:min-w-11',
                 )}
                 aria-label={name}
+                aria-description={isAdmin ? copy.role : undefined}
                 aria-expanded={open}
                 aria-controls="account-menu"
                 onClick={() => setOpen(!open)}
