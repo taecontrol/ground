@@ -17,14 +17,6 @@ pub struct Citation {
 }
 
 #[derive(Serialize)]
-pub struct Citer {
-    pub number: i64,
-    pub title: String,
-    pub space: Uuid,
-    pub space_name: String,
-}
-
-#[derive(Serialize)]
 pub struct Citable {
     pub number: i64,
     pub title: String,
@@ -76,7 +68,7 @@ pub async fn resolve(readable: db::Builder, body: &str) -> laravel::Result<Vec<C
         .collect())
 }
 
-pub async fn citers(readable: db::Builder, number: i64) -> laravel::Result<Vec<Citer>> {
+pub async fn citers(readable: db::Builder, number: i64) -> laravel::Result<Vec<Citable>> {
     let rows: Vec<(i64, String, Uuid, String)> = db::table("note_citations as citation")
         .join("notes as note", col("note.id").eq(col("citation.note_id")))
         .join("spaces as space", col("space.id").eq(col("note.space_id")))
@@ -91,7 +83,7 @@ pub async fn citers(readable: db::Builder, number: i64) -> laravel::Result<Vec<C
 
     Ok(rows
         .into_iter()
-        .map(|(number, title, space, space_name)| Citer {
+        .map(|(number, title, space, space_name)| Citable {
             number,
             title,
             space,

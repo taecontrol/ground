@@ -5,9 +5,12 @@ import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuAction } from '@/components/ui/Menu';
 import { fill, useLocale } from '@/i18n/locale';
+import { send } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import type { ShownNote } from '@/types';
+import type { CitableNote, ShownNote } from '@/types';
 import { Byline, EditLine, GuideMark } from './Attribution';
+import { CitationPickerMenu, CitedIn } from './CitationMenus';
+import { bySpace, learn, pickerStore, type Titles } from './citations';
 import { replaceText, useNoteEditor } from './editor';
 import { FormatButton, PlusButton, SlashMenu, TableBar } from './EditorMenus';
 import { begin, edit, hear, listening, release, resume, useSession, type Basis } from './saving';
@@ -35,6 +38,9 @@ const noteText = cn(
     '[&_.tiptap_a]:text-blue [&_.tiptap_a]:underline [&_.tiptap_blockquote]:border-l-3 [&_.tiptap_blockquote]:border-rule [&_.tiptap_blockquote]:pl-4',
     '[&_.tiptap_p.is-empty]:before:pointer-events-none [&_.tiptap_p.is-empty]:before:float-left [&_.tiptap_p.is-empty]:before:h-0 [&_.tiptap_p.is-empty]:before:text-sub [&_.tiptap_p.is-empty]:before:content-[attr(data-placeholder)]',
     '[&_.tiptap:not(.ProseMirror-focused)_p.is-empty:not(.is-editor-empty)]:before:content-none [&_.tiptap[contenteditable=false]_p.is-empty]:before:content-none',
+    '[&_.tiptap_[data-cite]]:cursor-pointer [&_.tiptap_[data-cite]]:rounded-l-[6px] [&_.tiptap_[data-cite]]:bg-sky [&_.tiptap_[data-cite]]:box-decoration-clone [&_.tiptap_[data-cite]]:py-[2px] [&_.tiptap_[data-cite]]:pl-[5px] [&_.tiptap_[data-cite]]:font-mono [&_.tiptap_[data-cite]]:text-[0.88em] [&_.tiptap_[data-cite]]:font-medium [&_.tiptap_[data-cite]]:text-blue [&_.tiptap_[data-cite]]:no-underline',
+    '[&_.tiptap_[data-cite-title]]:cursor-pointer [&_.tiptap_[data-cite-title]]:rounded-r-[6px] [&_.tiptap_[data-cite-title]]:bg-sky [&_.tiptap_[data-cite-title]]:box-decoration-clone [&_.tiptap_[data-cite-title]]:py-[2px] [&_.tiptap_[data-cite-title]]:pr-[5px] [&_.tiptap_[data-cite-title]]:pl-[0.4em] [&_.tiptap_[data-cite-title]]:font-semibold [&_.tiptap_[data-cite-title]]:text-deep',
+    '[&_.tiptap_:is([data-cite],[data-cite-title]):hover]:bg-hover',
     'in-data-keyed:[&_.tiptap.ProseMirror-focused]:rounded-[10px] in-data-keyed:[&_.tiptap.ProseMirror-focused]:outline-3 in-data-keyed:[&_.tiptap.ProseMirror-focused]:outline-offset-8 in-data-keyed:[&_.tiptap.ProseMirror-focused]:outline-focus',
 );
 
@@ -46,14 +52,40 @@ interface Props {
     joinPrompt: ReactNode;
     guide: boolean;
     onGuide?: (number: number, on: boolean) => void;
+    onOpenNote: (number: number) => void;
     onClose: () => void;
 }
 
-export function NoteReader({ space, note, tagChoices, writable, joinPrompt, guide, onGuide, onClose }: Props) {
+async function citable(query: string, signal: AbortSignal, here: string): Promise<CitableNote[]> {
+    const reply = await send<CitableNote[]>(
+        'get',
+        `/citable-notes?q=${encodeURIComponent(query)}`,
+        undefined,
+        {},
+        signal,
+    );
+    if (!reply.ok || !reply.body) {
+        throw new Error('citable notes unavailable');
+    }
+    return bySpace(reply.body, here);
+}
+
+export function NoteReader({
+    space,
+    note,
+    tagChoices,
+    writable,
+    joinPrompt,
+    guide,
+    onGuide,
+    onOpenNote,
+    onClose,
+}: Props) {
     const { copy } = useLocale();
     const [start] = useState(() => resume(note));
     const { opening } = start;
     const session = useSession(opening);
+    const [titles, setTitles] = useState<Titles>(() => learn(new Map(), note?.citations ?? []));
     const [title, setTitle] = useState(start.text.title);
     const [tags, setTags] = useState(start.text.tags);
     const editor = useNoteEditor({
@@ -61,7 +93,11 @@ export function NoteReader({ space, note, tagChoices, writable, joinPrompt, guid
         stored: session?.acked.body ?? start.text.body,
         editable: writable,
         copy,
+        titles,
         onChange: (body) => edit(opening, { body }),
+        onOpen: onOpenNote,
+        onPick: (picked) => setTitles((known) => new Map(known).set(picked.number, picked.title)),
+        search: (query, signal) => citable(query, signal, space),
     });
     const titleField = useRef<HTMLTextAreaElement>(null);
     const header = useRef<HTMLDivElement>(null);
@@ -69,8 +105,9 @@ export function NoteReader({ space, note, tagChoices, writable, joinPrompt, guid
     const last = session?.last;
     const [heard, setHeard] = useState<Basis | null>(null);
     const slashOpen = useSyncExternalStore(slashStore.subscribe, () => slashStore.get().open);
+    const picking = useSyncExternalStore(pickerStore.subscribe, () => pickerStore.get().open);
     const [composing, setComposing] = useState(false);
-    const hearing = listening(session) && !slashOpen && !composing;
+    const hearing = listening(session) && !slashOpen && !picking && !composing;
     const basis = [last, heard, start.basis].reduce<Basis | null>(
         (shown, text) => (text && (!shown || text.text_version > shown.text_version) ? text : shown),
         null,
@@ -85,6 +122,18 @@ export function NoteReader({ space, note, tagChoices, writable, joinPrompt, guid
     }, [editor, space, note?.number, start]);
 
     useEffect(() => () => release(opening), [opening]);
+
+    useEffect(() => {
+        if (note) {
+            setTitles((known) => learn(known, note.citations));
+        }
+    }, [note]);
+
+    useEffect(() => {
+        if (last) {
+            setTitles((known) => learn(known, last.citations));
+        }
+    }, [last]);
 
     useEffect(() => {
         if (!editor) {
@@ -143,6 +192,8 @@ export function NoteReader({ space, note, tagChoices, writable, joinPrompt, guid
                     by: last.by,
                     at: last.at,
                     can_write: true,
+                    citations: last.citations,
+                    cited_by: [],
                 } satisfies ShownNote,
             }),
             onSuccess: reloadList,
@@ -176,7 +227,7 @@ export function NoteReader({ space, note, tagChoices, writable, joinPrompt, guid
             aria-label={note?.title || copy.newNote}
             className="@container flex min-h-0 min-w-0 flex-1 flex-col motion-safe:animate-[dock_180ms_ease-out_both]"
             onKeyDownCapture={(event) => {
-                if (event.key !== 'Escape' || slashStore.get().open) {
+                if (event.key !== 'Escape' || slashStore.get().open || pickerStore.get().open) {
                     return;
                 }
                 if (!(event.target as HTMLElement).closest('[contenteditable=true]')) {
@@ -217,6 +268,7 @@ export function NoteReader({ space, note, tagChoices, writable, joinPrompt, guid
                     <span role="status" className="mr-1 text-[13px]">
                         {status}
                     </span>
+                    <CitedIn citers={note?.cited_by ?? []} here={space} onOpen={onOpenNote} />
                     {onGuide && number !== null && (
                         <Menu id="note-menu" label={copy.noteMenu}>
                             {(choose) => (
@@ -315,6 +367,7 @@ export function NoteReader({ space, note, tagChoices, writable, joinPrompt, guid
                     {writable && editor && (
                         <>
                             <SlashMenu editor={editor} />
+                            <CitationPickerMenu editor={editor} />
                             <PlusButton editor={editor} />
                             <TableBar editor={editor} />
                             <FormatButton editor={editor} />

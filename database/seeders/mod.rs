@@ -6,6 +6,7 @@ use laravel::time::Timestamp;
 
 use laravel::db::{self, Json, col};
 
+use crate::actions::citations;
 use crate::models::{
     Client, Community, Invite, Member, MemberKind, Note, NoteVersion, Person, Space, SpaceEvent, SpaceEventKind,
     SpaceMember, Visibility,
@@ -92,7 +93,7 @@ pub async fn database() -> laravel::Result<()> {
     )
     .await?;
     space("Hiring", None, members_only, &[marta], None).await?;
-    space(
+    let partners = space(
         "Partners",
         Some("Terms with each partner."),
         members_only,
@@ -157,8 +158,17 @@ pub async fn database() -> laravel::Result<()> {
             "Payment terms by customer size",
             TERMS,
         ),
+        (partners, ana, 16, None, "Partner margins", MARGINS),
+        (
+            billing,
+            bruno.member_id,
+            12,
+            None,
+            "Refund policy for annual plans",
+            REFUNDS,
+        ),
     ];
-    let tags: [&[&str]; 9] = [
+    let tags: [&[&str]; 11] = [
         &["suppliers", "contacts"],
         &["warehouse", "checklist"],
         &["deliveries", "north route", "carriers"],
@@ -168,13 +178,15 @@ pub async fn database() -> laravel::Result<()> {
         &[],
         &["invoices"],
         &["customers", "payment terms"],
+        &["partners"],
+        &["refunds", "policy"],
     ];
     for (number, (sample, tags)) in (1..).zip(notes.into_iter().zip(tags)) {
         note(number, sample, tags).await?;
     }
     db::table("note_counter")
         .filter(col("id").eq(1))
-        .increment("last", 9)
+        .increment("last", 11)
         .await?;
 
     for (creator, days_ago) in [(admin.member_id, 1), (bruno.member_id, 4)] {
@@ -264,6 +276,7 @@ async fn note(
         created_at: created,
     })
     .await?;
+    citations::record(&note).await?;
     if let Some(earlier) = earlier {
         create!(NoteVersion {
             note_id: note.id,
@@ -313,7 +326,7 @@ const RETURNS: &str = "Check these in order, and stop at the first one that appl
 2. Is it within 30 days? Send a returns label.
 3. Is it a custom order? Offer a repair instead.
 
-Write the reason in the order so Billing can see it.";
+Write the reason in the order so Billing can see it. Refunds follow #11.";
 
 const STOCK: &str = "Every Friday before noon. Count boxes, tape, and labels, and write the totals in the stock sheet.
 
@@ -335,6 +348,14 @@ const REMINDERS: &str =
 const TERMS: &str = "Small customers pay on order. Customers with more than 20 orders a month can pay in 30 days.
 
 Ask Ana before offering 60 days.";
+
+const MARGINS: &str = "Partners keep 20% of the first year. Their customers pay on the terms in #9.";
+
+const REFUNDS: &str = "Annual plans are refunded in full within 30 days of the charge. After that, we refund the unused months, rounded down.
+
+The reminders in #8 stop as soon as a refund starts. Partner plans follow #10 instead.
+
+Shipped with PR #4 on Monday. The webhook keeps the field `#7` as it was.";
 
 async fn happened(
     space_id: Uuid,

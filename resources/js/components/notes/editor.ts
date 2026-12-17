@@ -13,6 +13,8 @@ import StarterKit from '@tiptap/starter-kit';
 import Suggestion from '@tiptap/suggestion';
 import { useEffect, useRef } from 'react';
 import type { Copy } from '@/i18n/en';
+import type { CitableNote } from '@/types';
+import { CitationPicker, Citations, redrawCitations, type Titles } from './citations';
 import { blocksFor, slashStore, type Block } from './slash';
 
 export type { Editor };
@@ -373,12 +375,26 @@ interface Options {
     stored: string;
     editable: boolean;
     copy: Copy;
+    titles: Titles;
     onChange?: (markdown: string) => void;
+    onOpen: (number: number) => void;
+    onPick: (note: CitableNote) => void;
+    search: (query: string, signal: AbortSignal) => Promise<CitableNote[]>;
 }
 
-export function useNoteEditor({ markdown, stored, editable, copy, onChange }: Options): Editor | null {
-    const current = useRef({ copy, onChange, stored });
-    current.current = { copy, onChange, stored };
+export function useNoteEditor({
+    markdown,
+    stored,
+    editable,
+    copy,
+    titles,
+    onChange,
+    onOpen,
+    onPick,
+    search,
+}: Options): Editor | null {
+    const current = useRef({ copy, onChange, stored, titles, onOpen, onPick, search });
+    current.current = { copy, onChange, stored, titles, onOpen, onPick, search };
     const storedDoc = useRef<{ of: string; doc: Node | null }>({ of: '', doc: null });
 
     function asWritten(editor: Editor): string {
@@ -465,6 +481,16 @@ export function useNoteEditor({ markdown, stored, editable, copy, onChange }: Op
                 SlashCommand,
                 DoomedCells,
                 ChangedBlocks,
+                Citations.configure({
+                    titles: () => current.current.titles,
+                    untitled: () => current.current.copy.untitled,
+                    onOpen: (number) => current.current.onOpen(number),
+                }),
+                CitationPicker.configure({
+                    search: (query, signal) => current.current.search(query, signal),
+                    allowed: (transaction) => !fromElsewhere(transaction),
+                    onPick: (note) => current.current.onPick(note),
+                }),
             ],
             content: markdown,
             contentType: 'markdown',
@@ -487,8 +513,15 @@ export function useNoteEditor({ markdown, stored, editable, copy, onChange }: Op
     useEffect(() => {
         if (editor && editor.isEditable !== editable) {
             editor.setEditable(editable, false);
+            redrawCitations(editor.view);
         }
     }, [editor, editable]);
+
+    useEffect(() => {
+        if (editor) {
+            redrawCitations(editor.view);
+        }
+    }, [editor, titles]);
 
     return editor;
 }

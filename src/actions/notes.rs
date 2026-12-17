@@ -9,7 +9,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::access::{NoteOperation, NotePermit, Refusal, SpaceOperation, SpacePermit, SpaceRule, Stamp};
-use crate::actions::citations::{self, Citation, Citer};
+use crate::actions::citations::{self, Citable, Citation};
 use crate::models::{Client, Member, MemberKind, Note, NoteVersion, Receipt};
 
 const SESSION_MICROSECONDS: i64 = 600_000_000;
@@ -57,7 +57,7 @@ pub struct Shown {
     pub at: Timestamp,
     pub can_write: bool,
     pub citations: Vec<Citation>,
-    pub cited_by: Vec<Citer>,
+    pub cited_by: Vec<Citable>,
 }
 
 #[derive(Serialize)]
