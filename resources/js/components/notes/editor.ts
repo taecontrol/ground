@@ -378,7 +378,6 @@ interface Options {
     titles: Titles;
     onChange?: (markdown: string) => void;
     onOpen: (number: number) => void;
-    onPick: (note: CitableNote) => void;
     search: (query: string, signal: AbortSignal) => Promise<CitableNote[]>;
 }
 
@@ -390,11 +389,10 @@ export function useNoteEditor({
     titles,
     onChange,
     onOpen,
-    onPick,
     search,
 }: Options): Editor | null {
-    const current = useRef({ copy, onChange, stored, titles, onOpen, onPick, search });
-    current.current = { copy, onChange, stored, titles, onOpen, onPick, search };
+    const current = useRef({ copy, onChange, stored, titles, onOpen, search });
+    current.current = { copy, onChange, stored, titles, onOpen, search };
     const storedDoc = useRef<{ of: string; doc: Node | null }>({ of: '', doc: null });
 
     function asWritten(editor: Editor): string {
@@ -489,7 +487,6 @@ export function useNoteEditor({
                 CitationPicker.configure({
                     search: (query, signal) => current.current.search(query, signal),
                     allowed: (transaction) => !fromElsewhere(transaction),
-                    onPick: (note) => current.current.onPick(note),
                 }),
             ],
             content: markdown,

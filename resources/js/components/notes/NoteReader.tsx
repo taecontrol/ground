@@ -96,7 +96,6 @@ export function NoteReader({
         titles,
         onChange: (body) => edit(opening, { body }),
         onOpen: onOpenNote,
-        onPick: (picked) => setTitles((known) => new Map(known).set(picked.number, picked.title)),
         search: citable,
     });
     const titleField = useRef<HTMLTextAreaElement>(null);
@@ -126,7 +125,6 @@ export function NoteReader({
     useEffect(() => {
         if (note) {
             setTitles(titlesOf(note.citations));
-            void pickerStore.renew(citable);
         }
     }, [note]);
 

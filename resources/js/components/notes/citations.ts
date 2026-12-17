@@ -224,16 +224,6 @@ export const pickerStore = {
             set(closed);
         }
     },
-    renew: async (search: (query: string) => Promise<CitableNote[]>) => {
-        if (!picker.open) {
-            return;
-        }
-        const { query } = picker;
-        const items = await search(query).catch(() => []);
-        if (picker.open && !picker.loading && picker.query === query) {
-            set({ ...picker, items, active: Math.min(picker.active, Math.max(0, items.length - 1)) });
-        }
-    },
     point: (active: number) => set({ ...picker, active }),
     key: (event: KeyboardEvent): boolean => {
         const count = picker.items.length;
@@ -260,7 +250,6 @@ export const pickerStore = {
 interface PickerOptions {
     search: (query: string, signal: AbortSignal) => Promise<CitableNote[]>;
     allowed: (transaction: EditorState['tr']) => boolean;
-    onPick: (note: CitableNote) => void;
 }
 
 const pickerKey = new PluginKey('citation-picker');
@@ -268,7 +257,7 @@ const pickerKey = new PluginKey('citation-picker');
 export const CitationPicker = Extension.create<PickerOptions>({
     name: 'citationPicker',
     addOptions() {
-        return { search: async () => [], allowed: () => true, onPick: () => {} };
+        return { search: async () => [], allowed: () => true };
     },
     addProseMirrorPlugins() {
         const options = this.options;
@@ -308,7 +297,6 @@ export const CitationPicker = Extension.create<PickerOptions>({
                 shouldShow: ({ transaction }) => (showing || transaction.docChanged) && options.allowed(transaction),
                 items: ({ query, signal }) => options.search(query, signal),
                 command: ({ editor, range, props }) => {
-                    options.onPick(props);
                     const spaced = editor.state.doc.textBetween(range.to, range.to + 1, '', '') === ' ';
                     editor
                         .chain()
