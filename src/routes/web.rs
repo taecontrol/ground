@@ -3,9 +3,10 @@ use laravel::http::middleware::Throttle;
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, admins, communities, confirmation_options, confirmations, home, invites, join_passkey_options, joins,
-    pairing_links, pairing_passkey_options, pairings, passkey_options, passkeys, people, recoveries,
-    recovery_passkey_options, recovery_requests, sessions, setup_passkey_options, setup_requests, sign_in_options,
+    account, admins, communities, confirmation_options, confirmations, deleted_spaces, home, invites,
+    join_passkey_options, joins, pairing_links, pairing_passkey_options, pairings, passkey_options, passkeys, people,
+    recoveries, recovery_passkey_options, recovery_requests, sessions, setup_passkey_options, setup_requests,
+    sign_in_options, space_history, space_membership, space_people, space_visibility, spaces, unattended_spaces,
 };
 use crate::http::middleware::close_finished_setup;
 
@@ -21,6 +22,33 @@ pub fn routes(route: &mut Router) {
         route.delete("/people/{person}/admin", admins::destroy);
         route.post("/invites", invites::store);
         route.delete("/invites/{invite}", invites::destroy);
+
+        route.get("/spaces", spaces::index);
+        route.post("/spaces", spaces::store);
+        route.get("/spaces/new", spaces::create);
+        route.get("/spaces/deleted", deleted_spaces::index);
+        route.get("/spaces/deleted/{space}", deleted_spaces::show);
+        route.put("/spaces/deleted/{space}", deleted_spaces::update);
+        route.delete("/spaces/deleted/{space}", deleted_spaces::destroy);
+        route.get("/spaces/unattended", unattended_spaces::index);
+        route.put("/spaces/unattended/{space}", unattended_spaces::update);
+        route.get("/spaces/{space}", spaces::show);
+        route.put("/spaces/{space}", spaces::update);
+        route.delete("/spaces/{space}", spaces::destroy);
+        route.get("/spaces/{space}/settings", spaces::edit);
+        route.get("/spaces/{space}/settings/open", space_visibility::open);
+        route.get("/spaces/{space}/settings/members-only", space_visibility::close);
+        route.get("/spaces/{space}/settings/delete", deleted_spaces::create);
+        route.get("/spaces/{space}/leave", space_membership::edit);
+        route.put("/spaces/{space}/visibility", space_visibility::update);
+        route.get("/spaces/{space}/history", space_history::index);
+        route.post("/spaces/{space}/membership", space_membership::store);
+        route.delete("/spaces/{space}/membership", space_membership::destroy);
+        route.get("/spaces/{space}/people", space_people::index);
+        route.post("/spaces/{space}/people", space_people::store);
+        route.get("/spaces/{space}/people/new", space_people::create);
+        route.delete("/spaces/{space}/people/{person}", space_people::destroy);
+
         route.get("/account", account::show);
         route.delete("/account/{person}", account::destroy);
 

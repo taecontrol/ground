@@ -12,6 +12,83 @@ export interface SharedProps {
     community: string | null;
     person: SignedInPerson | null;
     app_url: string;
+    spaces?: ListedSpace[] | null;
+}
+
+export type Visibility = 'open' | 'members_only';
+
+export interface ListedSpace {
+    id: string;
+    name: string;
+    purpose: string | null;
+    visibility: Visibility;
+}
+
+export interface FoundSpace extends ListedSpace {
+    people: number;
+    on_list: boolean;
+}
+
+export interface Browsing {
+    is_admin: boolean;
+    spaces: FoundSpace[];
+    has_deleted: boolean;
+    unseen: { members_only: number; unattended: number } | null;
+}
+
+export interface TrashedSpace extends ListedSpace {
+    deleted_at: string;
+    deleted_by: string | null;
+}
+
+export interface UnattendedSpace extends ListedSpace {
+    since: string | null;
+}
+
+export interface Unclaimed {
+    members_only: number;
+    spaces: UnattendedSpace[];
+}
+
+export interface SpacePerson {
+    id: number;
+    name: string;
+    is_you: boolean;
+}
+
+export type SpaceEventKind =
+    | 'created'
+    | 'renamed'
+    | 'purpose_changed'
+    | 'opened'
+    | 'closed'
+    | 'joined'
+    | 'added'
+    | 'removed'
+    | 'left'
+    | 'claimed'
+    | 'deleted'
+    | 'restored'
+    | 'departed';
+
+export interface HistoryLine {
+    kind: SpaceEventKind;
+    actor: string | null;
+    subject: string | null;
+    from: string | null;
+    to: string | null;
+    at: string;
+}
+
+export type SpacePanel = 'people' | 'adding' | 'history' | 'settings' | 'opening' | 'closing' | 'deleting' | 'leaving';
+
+export interface ShownSpace extends ListedSpace {
+    is_admin: boolean;
+    on_list: boolean;
+    can_keep: boolean;
+    people: SpacePerson[];
+    candidates: SpacePerson[] | null;
+    history: HistoryLine[] | null;
 }
 
 export type SetupStatus = { state: 'waiting'; reference: string } | { state: 'approved'; reference: string };

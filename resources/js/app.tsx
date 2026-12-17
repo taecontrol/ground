@@ -22,7 +22,12 @@ if (typeof document !== 'undefined') {
         const next = event.detail.page.url.split(/[?#]/)[0];
         if (next !== path) {
             path = next;
-            window.requestAnimationFrame(() => document.querySelector('main')?.focus({ preventScroll: true }));
+            window.requestAnimationFrame(() => {
+                const main = document.querySelector('main');
+                if (!main?.contains(document.activeElement)) {
+                    main?.focus({ preventScroll: true });
+                }
+            });
         }
     });
 }

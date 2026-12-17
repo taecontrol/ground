@@ -49,6 +49,81 @@ export function reread(): Promise<boolean> {
     });
 }
 
+export type Problem = 'unconfirmed' | 'unanswered' | 'actionFailed';
+
+export function problemOf(reply: { ok: boolean; status: number }, fresh: boolean): Problem | null {
+    if (!fresh) {
+        return 'unconfirmed';
+    }
+    if (reply.ok) {
+        return null;
+    }
+    return reply.status === 0 ? 'unanswered' : 'actionFailed';
+}
+
+export async function change<T>(
+    method: Method,
+    url: string,
+    data?: unknown,
+): Promise<Reply<T> & { problem: Problem | null }> {
+    const reply = await send<T>(method, url, data);
+    router.clearHistory();
+    const fresh = await reread();
+
+    return { ...reply, problem: problemOf(reply, fresh) };
+}
+
+const WORD = 'ground.word';
+
+export type Word = { line: string } | { problem: Problem };
+
+export function land(url: string, word: Word | null = null): Promise<boolean> {
+    if (word) {
+        sessionStorage.setItem(WORD, JSON.stringify(word));
+    }
+    return new Promise((resolve) => {
+        let arrived = false;
+        router.visit(url, {
+            replace: true,
+            onSuccess: () => {
+                arrived = true;
+            },
+            onNetworkError: () => false,
+            onFinish: () => {
+                if (!arrived) {
+                    sessionStorage.removeItem(WORD);
+                }
+                resolve(arrived);
+            },
+        });
+    });
+}
+
+export function takeWord(): Word | null {
+    const word = parse<Word>(sessionStorage.getItem(WORD) ?? '');
+    sessionStorage.removeItem(WORD);
+
+    return word;
+}
+
+export async function changeAndLand(
+    method: Method,
+    url: string,
+    destination: string,
+    unanswered: 'stay' | 'land' = 'stay',
+): Promise<Problem | null> {
+    const reply = await send(method, url);
+    router.clearHistory();
+    if (reply.ok) {
+        return (await land(destination)) ? null : 'unconfirmed';
+    }
+    if (reply.status === 0 && unanswered === 'land') {
+        return (await land(destination, { problem: 'unanswered' })) ? null : 'unconfirmed';
+    }
+
+    return problemOf(reply, await reread());
+}
+
 export function refresh<T>(only: string[]): Promise<T | null> {
     return new Promise((resolve) => {
         let props: T | null = null;
@@ -61,6 +136,11 @@ export function refresh<T>(only: string[]): Promise<T | null> {
             onFinish: () => resolve(props),
         });
     });
+}
+
+export function load(url: string): Promise<never> {
+    window.location.replace(url);
+    return new Promise(() => {});
 }
 
 function loadWhereTheServerSent(): Promise<never> {

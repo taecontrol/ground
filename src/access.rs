@@ -10,6 +10,10 @@ use crate::actions::{confirmations, sessions};
 use crate::config::session::SessionLimits;
 use crate::models::{Client, Community, Person};
 
+mod spaces;
+
+pub use spaces::{Reach, Reached, SpaceOperation, SpacePermit, SpaceRule, execute_in};
+
 pub enum Evidence {
     PersonSession {
         person: i64,
@@ -124,9 +128,22 @@ pub enum Refusal {
     #[error("A person keeps at least one passkey.")]
     #[status(409)]
     OnlyPasskey,
+    #[error("Only people in this Space can do this.")]
+    #[status(403)]
+    NotOnList,
+    #[error("A members-only Space keeps at least one person.")]
+    #[status(409)]
+    OnlyMember,
 }
 
-pub async fn execute<O: Operation>(evidence: Evidence, operation: O) -> laravel::Result<O::Output> {
+struct Admitted {
+    actor: Person,
+    session: String,
+    confirmation: Option<Uuid>,
+    stamp: Stamp,
+}
+
+async fn admit(evidence: Evidence, changes_actor: bool) -> laravel::Result<Admitted> {
     let Evidence::PersonSession {
         person,
         session,
@@ -135,31 +152,49 @@ pub async fn execute<O: Operation>(evidence: Evidence, operation: O) -> laravel:
     } = evidence;
     let limit = laravel::config().section::<SessionLimits>().absolute();
 
+    let actor = Person::query()
+        .with(Person::member)
+        .filter(Person::member_id.eq(person) & Person::removed_at.is_null());
+    let actor = if changes_actor {
+        actor.lock_for_update()
+    } else {
+        actor.shared_lock()
+    };
+    let Some(actor) = actor.first().await? else {
+        return Err(Refusal::SignedOut.into());
+    };
+
+    let live: Option<String> = db::table("sessions")
+        .filter(col("id").eq(session.as_str()) & col("user_id").eq(person))
+        .shared_lock()
+        .value("id")
+        .await?;
+    if live.is_none() || sessions::is_over(&actor, &session, started_at, limit) {
+        return Err(Refusal::SignedOut.into());
+    }
+
+    let stamp = Stamp::by(&actor, laravel::now().timestamp());
+
+    Ok(Admitted {
+        actor,
+        session,
+        confirmation,
+        stamp,
+    })
+}
+
+pub async fn execute<O: Operation>(evidence: Evidence, operation: O) -> laravel::Result<O::Output> {
     db::transaction(async |_| {
         if O::CHANGES_MEMBERSHIP {
             Community::query().lock_for_update().first().await?;
         }
 
-        let actor = Person::query()
-            .with(Person::member)
-            .filter(Person::member_id.eq(person) & Person::removed_at.is_null());
-        let actor = if O::CHANGES_MEMBERSHIP || O::CHANGES_SIGN_IN {
-            actor.lock_for_update()
-        } else {
-            actor.shared_lock()
-        };
-        let Some(actor) = actor.first().await? else {
-            return Err(Refusal::SignedOut.into());
-        };
-
-        let live: Option<String> = db::table("sessions")
-            .filter(col("id").eq(session.as_str()) & col("user_id").eq(person))
-            .shared_lock()
-            .value("id")
-            .await?;
-        if live.is_none() || sessions::is_over(&actor, &session, started_at, limit) {
-            return Err(Refusal::SignedOut.into());
-        }
+        let Admitted {
+            actor,
+            session,
+            confirmation,
+            stamp,
+        } = admit(evidence, O::CHANGES_MEMBERSHIP || O::CHANGES_SIGN_IN).await?;
 
         if O::RULE == Rule::Admins && !actor.is_admin {
             return Err(Refusal::AdminsOnly.into());
@@ -172,8 +207,6 @@ pub async fn execute<O: Operation>(evidence: Evidence, operation: O) -> laravel:
         if !confirmed {
             return Err(Refusal::Unconfirmed.into());
         }
-
-        let stamp = Stamp::by(&actor, laravel::now().timestamp());
 
         operation
             .perform(Permit {

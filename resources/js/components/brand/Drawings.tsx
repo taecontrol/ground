@@ -91,6 +91,89 @@ export function Stack({ layers = 3, className }: { layers?: 1 | 3; className?: s
     );
 }
 
+export function Sheets({ count, className }: { count: number; className?: string }) {
+    const id = useId();
+    const total = Math.max(1, Math.min(count, 12));
+    const step = Math.min(43, 145 / total);
+    const gap = total === 1 ? 64 : (total - 1) * step;
+    const outline = 'M-144 0 0 -72 144 0 0 72Z';
+
+    return (
+        <svg
+            viewBox={`-350 ${-100 - (128 - gap) / 2} 700 333`}
+            fill="none"
+            className={cn('overflow-visible text-blue', className)}
+            aria-hidden="true"
+        >
+            <defs>
+                <pattern id={`${id}h`} width="5" height="5" patternUnits="userSpaceOnUse">
+                    <path d="M0 5 5 0" stroke="currentColor" strokeWidth="1" />
+                </pattern>
+                <pattern id={`${id}p`} width="16" height="8" patternUnits="userSpaceOnUse">
+                    <path d="M2 2h.1m8 4h.1" stroke="currentColor" strokeLinecap="round" strokeWidth="1.7" />
+                </pattern>
+                <linearGradient id={`${id}g`}>
+                    <stop offset="0" stopColor="currentColor" stopOpacity="0" />
+                    <stop offset=".38" stopColor="currentColor" stopOpacity=".38" />
+                    <stop offset=".62" stopColor="currentColor" stopOpacity=".38" />
+                    <stop offset="1" stopColor="currentColor" stopOpacity="0" />
+                </linearGradient>
+            </defs>
+            <g stroke={`url(#${id}g)`} strokeWidth="1.25" strokeDasharray="4 6">
+                <path d={`M-515 185 0 -72 515 185M-515 ${gap - 185} 0 ${gap + 72} 515 ${gap - 185}`} />
+                <path d={`M-430 ${gap + 143} 0 ${gap - 72} 430 ${gap + 143}M-430 -143 0 72 430 -143`} />
+            </g>
+            <g stroke="currentColor" strokeWidth="1.4" opacity=".5">
+                {[-144, 144].map((x) => (
+                    <path
+                        key={x}
+                        d={`M${x} -47V${gap + 48} M${x - 6} -32h12m-6 -6v12M${x - 6} ${gap + 32}h12m-6 -6v12`}
+                        strokeDasharray="3 4"
+                    />
+                ))}
+                {[-288, 288].map((x) => (
+                    <path key={x} d={`M${x - 6} -72h12m-6 -6v12M${x - 6} ${gap + 72}h12m-6 -6v12`} />
+                ))}
+            </g>
+            <path d={outline} transform={`translate(0 ${gap + 22})`} fill="var(--color-sky)" opacity=".67" />
+            {Array.from({ length: total }, (_, sheet) => {
+                const top = sheet === total - 1;
+                const dark = sheet % 2 === 1;
+
+                return (
+                    <g
+                        key={sheet}
+                        transform={`translate(0 ${gap - step * sheet})`}
+                        stroke="currentColor"
+                        strokeWidth="2.2"
+                        strokeLinejoin="round"
+                    >
+                        <g className="motion-safe:animate-[settle_200ms_cubic-bezier(0.22,0.8,0.22,1)_both]">
+                            <path
+                                d="M-144 0 0 72 144 0v14L0 86 -144 14Z"
+                                fill={top ? 'var(--color-selected)' : dark ? 'var(--color-blue)' : '#99affc'}
+                            />
+                            <path d="M-144 0 0 72v14L-144 14Z" fill={`url(#${id}h)`} />
+                            <path d={outline} fill={top ? 'white' : dark ? '#bdcdff' : 'var(--color-sky)'} />
+                            <path d={outline} fill={`url(#${id}p)`} opacity=".35" stroke="none" />
+                        </g>
+                    </g>
+                );
+            })}
+            {total === 1 && (
+                <path d={outline} stroke="currentColor" strokeWidth="1.8" strokeDasharray="6 5" opacity=".75" />
+            )}
+            <path
+                d={`M-144 ${total === 1 ? 0 : 15}V${gap}M144 ${total === 1 ? 0 : 15}V${gap}M0 ${total === 1 ? 72 : 88}V${gap + 72}`}
+                stroke="currentColor"
+                strokeWidth="1.6"
+                strokeDasharray="3 4"
+                opacity=".64"
+            />
+        </svg>
+    );
+}
+
 export function Drawing({
     dotted = false,
     className,

@@ -7,6 +7,8 @@ mod pairing_link;
 mod passkey;
 mod person;
 mod security_event;
+mod space;
+mod space_event;
 mod webauthn_ceremony;
 
 pub use client::Client;
@@ -18,4 +20,6 @@ pub use pairing_link::PairingLink;
 pub use passkey::Passkey;
 pub use person::{People, Person, PersonFactory};
 pub use security_event::{SecurityActor, SecurityEvent, SecurityEventKind};
+pub use space::{Space, SpaceMember, SpacePurge, Visibility};
+pub use space_event::{Change, SpaceEvent, SpaceEventKind};
 pub use webauthn_ceremony::{CeremonyPurpose, WebauthnCeremony};

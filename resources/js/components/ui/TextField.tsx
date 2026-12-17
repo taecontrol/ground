@@ -21,6 +21,14 @@ const errors = {
     outside: 'text-[#ffd6da]',
 };
 
+export const fieldProblem = cn(
+    'mt-2.5 flex items-center gap-[9px] text-left font-medium',
+    "before:size-5 before:flex-none before:rounded-full before:bg-[#d42a48] before:content-['!'_/_'']",
+    'before:text-center before:text-[14px] before:leading-5 before:font-extrabold before:text-white',
+);
+
+export const fieldProblemInside = cn(fieldProblem, errors.inside);
+
 interface Props {
     name: string;
     label?: ReactNode;
@@ -29,6 +37,7 @@ interface Props {
     surface?: keyof typeof controls;
     autoComplete: string;
     maxLength: number;
+    optional?: boolean;
     value: string;
     error: string | null;
     help?: string;
@@ -46,6 +55,7 @@ export function TextField({
     surface = 'inside',
     autoComplete,
     maxLength,
+    optional = false,
     value,
     error,
     help,
@@ -60,7 +70,7 @@ export function TextField({
             <FieldControl
                 id={name}
                 type={type}
-                required
+                required={!optional}
                 className={controls[surface]}
                 autoComplete={autoComplete}
                 maxLength={maxLength}
@@ -75,17 +85,7 @@ export function TextField({
                 }}
             />
             {error !== null && (
-                <FieldError
-                    className={cn(
-                        'mt-2.5 flex items-center gap-[9px] text-left font-medium',
-                        "before:size-5 before:flex-none before:rounded-full before:bg-[#d42a48] before:content-['!'_/_'']",
-                        'before:text-center before:text-[14px] before:leading-5 before:font-extrabold before:text-white',
-                        errors[surface],
-                        errorClassName,
-                    )}
-                    role="alert"
-                    match
-                >
+                <FieldError className={cn(fieldProblem, errors[surface], errorClassName)} role="alert" match>
                     <span>{error}</span>
                 </FieldError>
             )}

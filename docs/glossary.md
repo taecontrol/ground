@@ -24,7 +24,9 @@
 
 **Enrolment grant**: a one-time permission for one browser to create the first admin account or recover an existing account. It expires after 60 minutes. Starting setup or recovery creates a grant with a short reference, such as `7KQ-M4P`. The operator approves it from the console (`ground setup:approve` or `ground recovery:approve`), and only the browser that asked for it can continue.
 
-**Space**: a flat area of work inside one community, with a member list. An open Space can be found and read by every person in the community; a members-only Space is known only to its members.
+**Space**: a flat area of work inside one community, with a member list. An open Space can be found and read by every person in the community; a members-only Space is known only to its members. Admins see how many members-only Spaces there are, and the names of those with no person left on the list.
+
+**Claim**: an admin taking over a members-only Space that has no person left on its member list. Ground adds the admin to the list and records the claim in the Space's history.
 
 **Note**: the only kind of record: Markdown with attachments and tags, identified by the community's prefix and a number, such as `AC-142`.
 
@@ -44,8 +46,8 @@
 
 **Version**: a saved earlier state of a note. Every edit keeps the previous version.
 
-**Trash**: where deleted notes wait for 30 days, or the period an admin sets, before they are purged. People can restore them from it.
+**Trash**: where deleted notes wait for 30 days, or the period an admin sets, before they are purged. People can restore them from it. A deleted Space waits among the deleted Spaces until someone who could delete it restores it or purges it.
 
-**Purge**: removing a note for good, with its versions, attachments, and search entries. It cannot be undone.
+**Purge**: removing a note for good, with its versions, attachments, and search entries, or a Space with its member list and history. Ground keeps only an opaque number, who purged it, and when. It cannot be undone.
 
 **Recipe**: a published way for an agent to do work on top of Ground's API, such as capturing a meeting, gardening notes, or syncing a tracker. Recipes are not part of the core.
