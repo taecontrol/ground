@@ -294,7 +294,7 @@ function hunks(a: string[], b: string[]): Hunk[] {
     return changes;
 }
 
-function keptSelection(tr: Transaction, selection: Selection): Selection {
+function keptSelection(tr: Transaction, selection: Selection): Selection | null {
     if (!(selection instanceof TextSelection)) {
         return selection.map(tr.doc, tr.mapping);
     }
@@ -302,7 +302,7 @@ function keptSelection(tr: Transaction, selection: Selection): Selection {
     const anchor = tr.mapping.mapResult(selection.anchor, selection.empty || !forward ? -1 : 1);
     const head = tr.mapping.mapResult(selection.head, selection.empty || forward ? -1 : 1);
     if (anchor.deletedAcross || head.deletedAcross) {
-        return TextSelection.near(tr.doc.resolve(head.pos), -1);
+        return null;
     }
     return TextSelection.between(tr.doc.resolve(anchor.pos), tr.doc.resolve(head.pos));
 }
@@ -351,7 +351,8 @@ export function replaceText(editor: Editor, markdown: string) {
         tr = state.tr.replaceWith(0, state.doc.content.size, next.content);
         ranges = [{ from: 0, to: next.content.size }];
     }
-    tr.setSelection(keptSelection(tr, state.selection));
+    const kept = keptSelection(tr, state.selection);
+    tr.setSelection(kept ?? TextSelection.near(tr.doc.resolve(tr.mapping.map(state.selection.head, -1)), -1));
     editor.view.updateState(EditorState.create({ doc: tr.doc, selection: tr.selection, plugins: state.plugins }));
     const turn = (changedKey.getState(state)?.turn ?? 0) + 1;
     editor.view.dispatch(
@@ -360,6 +361,9 @@ export function replaceText(editor: Editor, markdown: string) {
             .setMeta('addToHistory', false)
             .setMeta('preventUpdate', true),
     );
+    if (!kept) {
+        editor.view.dom.blur();
+    }
 }
 
 export const fromElsewhere = (tr: Transaction) => tr.getMeta(changedKey) !== undefined;
