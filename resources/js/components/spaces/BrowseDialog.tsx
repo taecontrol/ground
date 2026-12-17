@@ -8,7 +8,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Message } from '@/components/ui/Message';
 import { RowText } from '@/components/ui/Row';
 import { fill, useLocale } from '@/i18n/locale';
-import { reread, send } from '@/lib/api';
+import { land, problemOf, reread, send, type Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { closeOver, openOver, takeNote } from '@/lib/overlay';
 import type { Browsing, FoundSpace } from '@/types';
@@ -26,7 +26,7 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
     const { copy } = useLocale();
     const [query, setQuery] = useState('');
     const [note] = useState(takeNote);
-    const [failed, setFailed] = useState(false);
+    const [problem, setProblem] = useState<Problem | null>(null);
     const rows = browsing.spaces
         .filter((space) => plain(`${space.name} ${space.purpose ?? ''}`).includes(plain(query)))
         .sort((one, other) => Number(one.on_list) - Number(other.on_list));
@@ -41,10 +41,9 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
         const reply = await send('post', `/spaces/${space.id}/membership`);
         router.clearHistory();
         if (reply.ok) {
-            router.visit(`/spaces/${space.id}`);
+            setProblem((await land(`/spaces/${space.id}`)) ? null : 'unconfirmed');
         } else {
-            await reread();
-            setFailed(true);
+            setProblem(problemOf(reply, await reread()));
         }
     }
 
@@ -84,9 +83,9 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
                         {note}
                     </p>
                 )}
-                {failed && (
+                {problem && (
                     <Message problem className="my-3">
-                        {copy.actionFailed}
+                        {copy[problem]}
                     </Message>
                 )}
                 <ul className="divide-y divide-rule">

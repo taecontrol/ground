@@ -7,42 +7,53 @@ import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
 import { RowText } from '@/components/ui/Row';
 import { fill, useLocale } from '@/i18n/locale';
-import { reread, send } from '@/lib/api';
+import { land, problemOf, reread, send, type Problem } from '@/lib/api';
 import { day } from '@/lib/dates';
-import { closeOver, stepBack } from '@/lib/overlay';
+import { closeOver, openOver, stepBack } from '@/lib/overlay';
 import type { TrashedSpace, Unclaimed } from '@/types';
 import { Access } from './Access';
 
+const DELETED = '/spaces/deleted';
 const back = () => stepBack('/spaces');
 const close = () => closeOver('/');
 
-export function TrashDialog({ trash }: { trash: TrashedSpace[] }) {
+export function TrashDialog({ trash, purging }: { trash: TrashedSpace[]; purging: string | null }) {
     const { copy, locale } = useLocale();
-    const [purging, setPurging] = useState<TrashedSpace | null>(null);
-    const [problem, setProblem] = useState<'actionFailed' | 'unconfirmed' | null>(null);
-    useDialogFocus(purging ? 'purge' : 'deleted');
+    const [problem, setProblem] = useState<Problem | null>(null);
+    const confirming = trash.find((space) => space.id === purging) ?? null;
+    const alert = problem && (
+        <Message problem className="mt-4">
+            {copy[problem]}
+        </Message>
+    );
+    useDialogFocus(confirming ? 'purge' : 'deleted');
 
-    async function settle(method: 'put' | 'delete', space: TrashedSpace) {
-        const reply = await send(method, `/spaces/deleted/${space.id}`);
+    async function restore(space: TrashedSpace) {
+        const reply = await send('put', `${DELETED}/${space.id}`);
         router.clearHistory();
-        const fresh = await reread();
-        setProblem(!fresh ? 'unconfirmed' : reply.ok ? null : 'actionFailed');
-        setPurging(null);
+        setProblem(problemOf(reply, await reread()));
     }
 
-    if (purging) {
+    async function purge(space: TrashedSpace) {
+        const reply = await send('delete', `${DELETED}/${space.id}`);
+        router.clearHistory();
+        if (reply.ok) {
+            setProblem((await land(DELETED)) ? null : 'unconfirmed');
+        } else {
+            setProblem(problemOf(reply, await reread()));
+        }
+    }
+
+    if (confirming) {
         return (
-            <Dialog title={copy.purgeTitle} align="start" width="form" onBack={() => setPurging(null)} onClose={close}>
-                <p className="mt-4 text-ink">{fill(copy.purgeEffect, { name: purging.name })}</p>
+            <Dialog title={copy.purgeTitle} align="start" width="form" onBack={() => stepBack(DELETED)} onClose={close}>
+                {alert}
+                <p className="mt-4 text-ink">{fill(copy.purgeEffect, { name: confirming.name })}</p>
                 <div className="mt-6 flex flex-wrap justify-end gap-2">
-                    <Button variant="ghost" onClick={() => setPurging(null)}>
+                    <Button variant="ghost" onClick={() => stepBack(DELETED)}>
                         {copy.cancel}
                     </Button>
-                    <Button
-                        variant="danger"
-                        pendingAnnouncement={copy.deleteForever}
-                        onClick={() => settle('delete', purging)}
-                    >
+                    <Button variant="danger" pendingAnnouncement={copy.deleteForever} onClick={() => purge(confirming)}>
                         {copy.deleteForever}
                     </Button>
                 </div>
@@ -52,18 +63,14 @@ export function TrashDialog({ trash }: { trash: TrashedSpace[] }) {
 
     return (
         <Dialog title={copy.deletedSpaces} align="start" width="form" onBack={back} onClose={close}>
-            {problem && (
-                <Message problem className="mt-4">
-                    {copy[problem]}
-                </Message>
-            )}
+            {alert}
             <p className="mt-3 text-[15px]">{trash.length > 0 ? copy.deletedNote : copy.noDeleted}</p>
             {trash.length > 0 && (
                 <ul className="mt-4 divide-y divide-rule border-t border-rule">
                     {trash.map((space) => (
                         <li key={space.id} className="py-4">
                             <div className="flex flex-wrap items-center justify-between gap-2">
-                                <strong className="text-[17px] font-semibold">{space.name}</strong>
+                                <strong className="text-[17px] font-semibold wrap-anywhere">{space.name}</strong>
                                 <span className="inline-flex text-[14px] text-sub">
                                     <Access visibility={space.visibility} />
                                 </span>
@@ -82,7 +89,7 @@ export function TrashDialog({ trash }: { trash: TrashedSpace[] }) {
                                     size="sm"
                                     aria-label={`${copy.restore} ${space.name}`}
                                     pendingAnnouncement={copy.restore}
-                                    onClick={() => settle('put', space)}
+                                    onClick={() => restore(space)}
                                 >
                                     <Icon name="undo" />
                                     {copy.restore}
@@ -92,7 +99,7 @@ export function TrashDialog({ trash }: { trash: TrashedSpace[] }) {
                                     size="sm"
                                     className="text-red hover:bg-blush"
                                     aria-label={`${copy.deleteForever} ${space.name}`}
-                                    onClick={() => setPurging(space)}
+                                    onClick={() => openOver(`${DELETED}/${space.id}`)}
                                 >
                                     {copy.deleteForever}
                                 </Button>
@@ -107,24 +114,23 @@ export function TrashDialog({ trash }: { trash: TrashedSpace[] }) {
 
 export function UnattendedDialog({ unclaimed }: { unclaimed: Unclaimed }) {
     const { copy, locale } = useLocale();
-    const [failed, setFailed] = useState(false);
+    const [problem, setProblem] = useState<Problem | null>(null);
 
     async function claim(id: string) {
         const reply = await send('put', `/spaces/unattended/${id}`);
         router.clearHistory();
         if (reply.ok) {
-            router.visit(`/spaces/${id}/history`, { replace: true });
+            setProblem((await land(`/spaces/${id}/history`)) ? null : 'unconfirmed');
         } else {
-            await reread();
-            setFailed(true);
+            setProblem(problemOf(reply, await reread()));
         }
     }
 
     return (
         <Dialog title={copy.unattended} align="start" width="form" onBack={back} onClose={close}>
-            {failed && (
+            {problem && (
                 <Message problem className="mt-4">
-                    {copy.actionFailed}
+                    {copy[problem]}
                 </Message>
             )}
             <p className="mt-3 text-[15px]">{unclaimed.spaces.length > 0 ? copy.unattendedNote : copy.noUnattended}</p>

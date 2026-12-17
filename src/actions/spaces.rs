@@ -7,7 +7,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::access::{Operation, Permit, Reached, Refusal, Rule, SpaceOperation, SpacePermit, SpaceRule, Stamp};
-use crate::models::{Change, Member, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, Visibility};
+use crate::models::{Change, Member, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, SpacePurge, Visibility};
 
 #[derive(Serialize)]
 pub struct Listed {
@@ -36,6 +36,7 @@ impl Listed {
 }
 
 pub struct CreateSpace {
+    pub id: Uuid,
     pub name: String,
     pub purpose: Option<String>,
     pub visibility: Visibility,
@@ -48,7 +49,12 @@ impl Operation for CreateSpace {
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Uuid> {
         let stamp = permit.stamp();
+        let taken = Space::query().filter(Space::id.eq(self.id)).exists().await?;
+        if taken && created_by(self.id, stamp.author()).await? {
+            return Ok(self.id);
+        }
         let space = create!(Space {
+            id: if taken { Uuid::new_v4() } else { self.id },
             name: self.name,
             purpose: self.purpose,
             visibility: self.visibility,
@@ -222,6 +228,10 @@ pub enum Panel {
     Adding,
     History,
     Settings,
+    Opening,
+    Closing,
+    Deleting,
+    Leaving,
 }
 
 #[derive(Serialize)]
@@ -600,8 +610,33 @@ impl SpaceOperation for PurgeSpace {
     }
 
     async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<()> {
+        let stamp = permit.stamp();
         permit.into_space().delete().await?;
+        create!(SpacePurge {
+            space_id: self.space,
+            purged_by: stamp.author(),
+            client: stamp.client(),
+        })
+        .await?;
 
+        Ok(())
+    }
+}
+
+pub struct FindDeleted {
+    pub space: Uuid,
+}
+
+impl SpaceOperation for FindDeleted {
+    type Output = ();
+
+    const RULE: SpaceRule = SpaceRule::Recover;
+
+    fn space(&self) -> Uuid {
+        self.space
+    }
+
+    async fn perform(self, _permit: SpacePermit<Self>) -> laravel::Result<()> {
         Ok(())
     }
 }
@@ -626,6 +661,17 @@ impl SpaceOperation for ClaimSpace {
         enlist(self.space, stamp.author()).await?;
         record(self.space, SpaceEventKind::Claimed, stamp, None, None).await
     }
+}
+
+async fn created_by(space: Uuid, member: i64) -> laravel::Result<bool> {
+    SpaceEvent::query()
+        .filter(
+            SpaceEvent::space_id.eq(space)
+                & SpaceEvent::kind.eq(SpaceEventKind::Created)
+                & SpaceEvent::actor_id.eq(member),
+        )
+        .exists()
+        .await
 }
 
 async fn enlist(space_id: Uuid, member_id: i64) -> laravel::Result<()> {

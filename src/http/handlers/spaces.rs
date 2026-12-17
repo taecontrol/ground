@@ -13,6 +13,7 @@ use crate::models::{Person, Visibility};
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewSpace {
+    pub id: Uuid,
     #[validate(required, max_length(80), not_regex(r"\p{Cc}"))]
     pub name: String,
     #[validate(max_length(160), not_regex(r"\p{Cc}"))]
@@ -59,6 +60,7 @@ pub async fn store(
     Valid(input): Valid<NewSpace>,
 ) -> laravel::Result<Json<Created>> {
     let create = CreateSpace {
+        id: input.id,
         name: input.name,
         purpose: input.purpose,
         visibility: input.visibility,

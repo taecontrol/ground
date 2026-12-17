@@ -5,7 +5,8 @@ use laravel::session::Session;
 use laravel::str::Uuid;
 
 use crate::access::{self, Evidence};
-use crate::actions::spaces::{DeletedSpaces, PurgeSpace, RestoreSpace};
+use crate::actions::spaces::{DeletedSpaces, FindDeleted, Panel, PurgeSpace, RestoreSpace};
+use crate::http::handlers::spaces;
 use crate::models::Person;
 
 pub async fn index(session: Session, Authenticated(person): Authenticated<Person>) -> laravel::Result<Page> {
@@ -14,6 +15,28 @@ pub async fn index(session: Session, Authenticated(person): Authenticated<Person
     Ok(inertia::render(
         "Spaces",
         props! { view => "deleted", is_admin => trash.is_admin, trash => trash.spaces },
+    ))
+}
+
+pub async fn create(
+    session: Session,
+    Authenticated(person): Authenticated<Person>,
+    Params(space): Params<Uuid>,
+) -> laravel::Result<Page> {
+    spaces::page(&session, &person, space, Some(Panel::Deleting)).await
+}
+
+pub async fn show(
+    session: Session,
+    Authenticated(person): Authenticated<Person>,
+    Params(space): Params<Uuid>,
+) -> laravel::Result<Page> {
+    access::execute_in(Evidence::of(&person, &session), FindDeleted { space }).await?;
+    let trash = access::execute(Evidence::of(&person, &session), DeletedSpaces).await?;
+
+    Ok(inertia::render(
+        "Spaces",
+        props! { view => "deleted", is_admin => trash.is_admin, trash => trash.spaces, purging => space },
     ))
 }
 

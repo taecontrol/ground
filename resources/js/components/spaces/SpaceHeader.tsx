@@ -28,43 +28,47 @@ export function SpaceHeader({ space, panel, last, onPeople, ...menu }: Props) {
 
     return (
         <header className="relative z-1 flex-none border-b border-rule px-7 pt-5 pb-[18px] max-md:px-4 max-md:py-3">
-            <div className="flex items-center gap-3 max-md:gap-1">
-                <span className="inline-flex items-center border-r border-rule pr-3.5 text-[14px] font-medium text-sub max-md:hidden">
-                    <Access visibility={space.visibility} />
-                </span>
-                <span className="mr-1 inline-flex text-sub md:hidden">
-                    <Access compact visibility={space.visibility} />
-                </span>
-                <h1 className="min-w-0 flex-1 text-[26px] max-md:text-[21px]">{space.name}</h1>
-                <button
-                    type="button"
-                    data-opens="people"
-                    aria-label={label}
-                    aria-expanded={showing}
-                    className={cn(
-                        pressable,
-                        'min-h-11 flex-none gap-2 px-2 text-[14px] text-sub hover:bg-tint',
-                        'aria-expanded:bg-sky aria-expanded:text-deep max-md:gap-1.5 max-md:px-1',
-                    )}
-                    onClick={onPeople}
-                >
-                    <span className="isolate flex" aria-hidden="true">
-                        {space.people.slice(0, 3).map((person, place) => (
-                            <Avatar
-                                key={person.id}
-                                name={person.name}
-                                className={cn(
-                                    'size-[33px] border-2 border-white text-[12px] max-md:size-7 max-md:text-[11px]',
-                                    place > 0 && '-ml-1.5',
-                                    faces[place],
-                                )}
-                            />
-                        ))}
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 max-md:gap-x-1">
+                <div className="flex min-w-[min(100%,9rem)] flex-1 items-center gap-3 max-md:gap-1">
+                    <span className="inline-flex items-center border-r border-rule pr-3.5 text-[14px] font-medium text-sub max-md:hidden">
+                        <Access visibility={space.visibility} />
                     </span>
-                    <span className="max-md:hidden">{label}</span>
-                    <span className="md:hidden">{count}</span>
-                </button>
-                <SpaceMenu space={space} last={last} {...menu} />
+                    <span className="mr-1 inline-flex text-sub md:hidden">
+                        <Access compact visibility={space.visibility} />
+                    </span>
+                    <h1 className="min-w-0 flex-1 text-[26px] wrap-anywhere max-md:text-[21px]">{space.name}</h1>
+                </div>
+                <div className="ml-auto flex flex-none items-center gap-3 max-md:gap-1">
+                    <button
+                        type="button"
+                        data-opens="people"
+                        aria-label={label}
+                        aria-expanded={showing}
+                        className={cn(
+                            pressable,
+                            'min-h-11 flex-none gap-2 px-2 text-[14px] text-sub hover:bg-tint',
+                            'aria-expanded:bg-sky aria-expanded:text-deep max-md:gap-1.5 max-md:px-1',
+                        )}
+                        onClick={onPeople}
+                    >
+                        <span className="isolate flex" aria-hidden="true">
+                            {space.people.slice(0, 3).map((person, place) => (
+                                <Avatar
+                                    key={person.id}
+                                    name={person.name}
+                                    className={cn(
+                                        'size-[33px] border-2 border-white text-[12px] max-md:size-7 max-md:text-[11px]',
+                                        place > 0 && '-ml-1.5',
+                                        faces[place],
+                                    )}
+                                />
+                            ))}
+                        </span>
+                        <span className="max-md:hidden">{label}</span>
+                        <span className="md:hidden">{count}</span>
+                    </button>
+                    <SpaceMenu space={space} last={last} {...menu} />
+                </div>
             </div>
             {space.purpose && (
                 <p className="mt-1 max-w-[680px] leading-[1.45] wrap-anywhere max-md:mt-1.5 max-md:text-[15px]">

@@ -92,6 +92,7 @@ export const en = {
         'Ground could not show the new link. If the list has one you did not copy, revoke it before you create another.',
     joinUnconfirmed: 'Ground could not confirm your account. If it was created, your passkey signs you in.',
     unconfirmed: 'Ground could not confirm that. Reload the page to see what is saved.',
+    unanswered: 'The connection dropped. This is what Ground has now.',
     invitation: "You're invited to join",
     joining: 'Joining {community}',
     taken: 'Someone already uses this email.',

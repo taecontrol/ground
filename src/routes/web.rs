@@ -27,6 +27,7 @@ pub fn routes(route: &mut Router) {
         route.post("/spaces", spaces::store);
         route.get("/spaces/new", spaces::create);
         route.get("/spaces/deleted", deleted_spaces::index);
+        route.get("/spaces/deleted/{space}", deleted_spaces::show);
         route.put("/spaces/deleted/{space}", deleted_spaces::update);
         route.delete("/spaces/deleted/{space}", deleted_spaces::destroy);
         route.get("/spaces/unattended", unattended_spaces::index);
@@ -35,6 +36,10 @@ pub fn routes(route: &mut Router) {
         route.put("/spaces/{space}", spaces::update);
         route.delete("/spaces/{space}", spaces::destroy);
         route.get("/spaces/{space}/settings", spaces::edit);
+        route.get("/spaces/{space}/settings/open", space_visibility::open);
+        route.get("/spaces/{space}/settings/members-only", space_visibility::close);
+        route.get("/spaces/{space}/settings/delete", deleted_spaces::create);
+        route.get("/spaces/{space}/leave", space_membership::edit);
         route.put("/spaces/{space}/visibility", space_visibility::update);
         route.get("/spaces/{space}/history", space_history::index);
         route.post("/spaces/{space}/membership", space_membership::store);

@@ -6,38 +6,42 @@ import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
 import { TextField } from '@/components/ui/TextField';
 import { fill, useLocale } from '@/i18n/locale';
-import { reread, send } from '@/lib/api';
-import { leaveNote } from '@/lib/overlay';
+import { land, problemOf, reread, send, type Problem } from '@/lib/api';
+import { leaveNote, openOver, stepBack, takeNote } from '@/lib/overlay';
 import type { ShownSpace } from '@/types';
 import { Access } from './Access';
 
-type Review = 'open' | 'close' | 'delete';
+export type Review = 'open' | 'close' | 'delete';
+
+const steps = { open: 'open', close: 'members-only', delete: 'delete' };
 
 interface Props {
     space: ShownSpace;
+    review: Review | null;
     community: string;
     onClose: () => void;
 }
 
-export function SettingsDialog({ space, community, onClose }: Props) {
+export function SettingsDialog({ space, review, community, onClose }: Props) {
     const { copy } = useLocale();
-    const [review, setReview] = useState<Review | null>(null);
     const [name, setName] = useState(space.name);
     const [purpose, setPurpose] = useState(space.purpose ?? '');
     const [unnamed, setUnnamed] = useState(false);
-    const [problem, setProblem] = useState<'actionFailed' | 'unconfirmed' | null>(null);
+    const [problem, setProblem] = useState<Problem | null>(null);
     const open = space.visibility === 'open';
     const base = `/spaces/${space.id}`;
     const dirty = name.trim() !== space.name || purpose.trim() !== (space.purpose ?? '');
     const values = { community, name: space.name };
     useDialogFocus(review ?? 'settings');
 
-    async function settle(ok: boolean) {
-        router.clearHistory();
-        const fresh = await reread();
-        setProblem(!fresh ? 'unconfirmed' : ok ? null : 'actionFailed');
-        setReview(null);
-    }
+    const settings = `${base}/settings`;
+    const alert = problem && (
+        <Message problem className="mt-4">
+            {copy[problem]}
+        </Message>
+    );
+    const reviewing = (step: Review) => openOver(`${settings}/${steps[step]}`);
+    const cancel = () => stepBack(settings);
 
     async function save() {
         if (!name.trim()) {
@@ -46,34 +50,44 @@ export function SettingsDialog({ space, community, onClose }: Props) {
             return;
         }
         const reply = await send('put', base, { name: name.trim(), purpose: purpose.trim() || null });
+        router.clearHistory();
         if (reply.ok) {
             setName(name.trim());
             setPurpose(purpose.trim());
         }
-        await settle(reply.ok);
+        setProblem(problemOf(reply, await reread()));
         document.querySelector<HTMLElement>('dialog h2')?.focus({ preventScroll: true });
     }
 
     async function leaveFor(note: string | null) {
-        router.clearHistory();
         if (note) {
             leaveNote(note);
         }
-        router.visit('/spaces', { replace: true });
+        if (!(await land('/spaces'))) {
+            takeNote();
+            setProblem('unconfirmed');
+        }
     }
 
     async function decide() {
-        if (review === 'delete') {
-            const reply = await send('delete', base);
-            return reply.ok ? leaveFor(null) : settle(false);
+        const reply =
+            review === 'delete'
+                ? await send<{ still_visible: boolean }>('delete', base)
+                : await send<{ still_visible: boolean }>('put', `${base}/visibility`, {
+                      visibility: review === 'open' ? 'open' : 'members_only',
+                  });
+        router.clearHistory();
+        if (reply.ok && review === 'delete') {
+            return leaveFor(null);
         }
-        const reply = await send<{ still_visible: boolean }>('put', `${base}/visibility`, {
-            visibility: review === 'open' ? 'open' : 'members_only',
-        });
         if (reply.ok && reply.body?.still_visible === false) {
             return leaveFor(fill(copy.nowMembersOnly, values));
         }
-        return settle(reply.ok);
+        const unsolved = problemOf(reply, await reread());
+        setProblem(unsolved);
+        if (!unsolved) {
+            cancel();
+        }
     }
 
     if (review) {
@@ -93,14 +107,15 @@ export function SettingsDialog({ space, community, onClose }: Props) {
         const chosen = reviews[review];
 
         return (
-            <Dialog title={chosen.title} align="start" width="form" onBack={() => setReview(null)} onClose={onClose}>
+            <Dialog title={chosen.title} align="start" width="form" onBack={cancel} onClose={onClose}>
+                {alert}
                 <DialogSubject className="mt-4">
                     <strong className={dialogSubjectName}>{space.name}</strong>
                     {space.purpose && <p className={dialogDetail}>{space.purpose}</p>}
                 </DialogSubject>
                 <p className="mt-3 text-ink">{chosen.effect}</p>
                 <div className="mt-6 flex flex-wrap justify-end gap-2">
-                    <Button variant="ghost" onClick={() => setReview(null)}>
+                    <Button variant="ghost" onClick={cancel}>
                         {copy.cancel}
                     </Button>
                     <Button
@@ -117,11 +132,7 @@ export function SettingsDialog({ space, community, onClose }: Props) {
 
     return (
         <Dialog title={copy.spaceSettings} align="start" width="form" onClose={onClose}>
-            {problem && (
-                <Message problem className="mt-4">
-                    {copy[problem]}
-                </Message>
-            )}
+            {alert}
             {space.on_list ? (
                 <div className="mt-5 grid gap-4">
                     <TextField
@@ -173,7 +184,7 @@ export function SettingsDialog({ space, community, onClose }: Props) {
                         <Access visibility={space.visibility} />
                     </span>
                     {(open ? space.can_keep : space.on_list) && (
-                        <Button variant="secondary" size="sm" onClick={() => setReview(open ? 'close' : 'open')}>
+                        <Button variant="secondary" size="sm" onClick={() => reviewing(open ? 'close' : 'open')}>
                             {open ? copy.makeMembersOnly : fill(copy.openTo, values)}
                         </Button>
                     )}
@@ -184,7 +195,7 @@ export function SettingsDialog({ space, community, onClose }: Props) {
                 <Button
                     variant="ghost"
                     className="mt-3 -ml-3 px-3 text-red hover:bg-blush"
-                    onClick={() => setReview('delete')}
+                    onClick={() => reviewing('delete')}
                 >
                     <Icon name="trash" />
                     {copy.deleteSpace}

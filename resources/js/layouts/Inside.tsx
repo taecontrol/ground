@@ -21,11 +21,11 @@ interface Props {
 
 export function Inside({ admin, startsAtTop = false, fills = false, children }: Props) {
     const page = usePage<SharedProps>();
-    const { community, person } = page.props;
+    const { community, person, spaces } = page.props;
     const { copy } = useLocale();
     const [arriving] = useState(takeArrival);
     const [browsing, setBrowsing] = useState(false);
-    useHistoryOf(`${person?.id}:${admin ? 'admin' : 'person'}`);
+    useHistoryOf(`${person?.id}:${admin ? 'admin' : 'person'}:${(spaces ?? []).map((space) => space.id).join()}`);
     const long = (community ?? '').length + (person?.name ?? '').length > 27;
     const onPeople = page.url.startsWith('/people');
 
@@ -100,7 +100,7 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                     'rounded-pane border border-rule bg-white shadow-[0_1px_3px_#182b4710] outline-none',
                     'max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0',
                     fills
-                        ? 'flex min-h-0 flex-col overflow-hidden'
+                        ? 'flex min-h-0 flex-col overflow-hidden max-md:overflow-y-auto'
                         : cn(
                               'flex flex-col items-center overflow-auto p-8',
                               "before:content-[''] after:flex-[1.4] after:content-['']",

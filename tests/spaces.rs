@@ -1,6 +1,7 @@
 mod support;
 
 use app::models::Person;
+use laravel::str::Uuid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 
@@ -10,7 +11,7 @@ async fn space(app: &Application, session: &TestResponse, name: &str, visibility
     let created = app
         .post("/spaces")
         .with_cookies_from(session)
-        .json(json!({ "name": name, "visibility": visibility }))
+        .json(json!({ "id": Uuid::new_v4(), "name": name, "visibility": visibility }))
         .await;
     created.assert_ok();
 
@@ -65,7 +66,12 @@ async fn a_person_creates_a_space_and_starts_as_its_only_member(app: Application
     let created = app
         .post("/spaces")
         .with_cookies_from(&acme.member)
-        .json(json!({ "name": "  Operations  ", "purpose": "Suppliers and deliveries.", "visibility": "open" }))
+        .json(json!({
+            "id": Uuid::new_v4(),
+            "name": "  Operations  ",
+            "purpose": "Suppliers and deliveries.",
+            "visibility": "open",
+        }))
         .await;
     created.assert_ok();
     let id = created.json()["id"]
@@ -93,10 +99,12 @@ async fn a_person_creates_a_space_and_starts_as_its_only_member(app: Application
         .missing("space.history.0.id");
 
     for invalid in [
-        json!({ "name": "", "visibility": "open" }),
-        json!({ "name": "x".repeat(81), "visibility": "open" }),
-        json!({ "name": "Billing", "visibility": "secret" }),
-        json!({ "name": "Billing", "purpose": "y".repeat(161), "visibility": "open" }),
+        json!({ "id": Uuid::new_v4(), "name": "", "visibility": "open" }),
+        json!({ "id": Uuid::new_v4(), "name": "x".repeat(81), "visibility": "open" }),
+        json!({ "id": Uuid::new_v4(), "name": "Billing", "visibility": "secret" }),
+        json!({ "id": Uuid::new_v4(), "name": "Billing", "purpose": "y".repeat(161), "visibility": "open" }),
+        json!({ "id": "billing", "name": "Billing", "visibility": "open" }),
+        json!({ "name": "Billing", "visibility": "open" }),
     ] {
         app.post("/spaces")
             .with_cookies_from(&acme.member)
@@ -177,7 +185,17 @@ async fn a_members_only_space_answers_like_an_unknown_address_to_everyone_off_it
     let hiring = space(&app, &acme.member, "Hiring", "members_only").await;
 
     for outsider in [&acme.other, &acme.admin] {
-        for page in ["", "/people", "/people/new", "/history", "/settings"] {
+        for page in [
+            "",
+            "/people",
+            "/people/new",
+            "/history",
+            "/settings",
+            "/settings/open",
+            "/settings/members-only",
+            "/settings/delete",
+            "/leave",
+        ] {
             let hidden = app
                 .get(format!("/spaces/{hiring}{page}"))
                 .with_cookies_from(outsider)
@@ -189,6 +207,19 @@ async fn a_members_only_space_answers_like_an_unknown_address_to_everyone_off_it
             hidden.assert_not_found();
             assert_eq!(hidden.text().replace(&hiring, UNKNOWN), unknown.text());
         }
+
+        let hidden = app
+            .get(format!("/spaces/deleted/{hiring}"))
+            .with_cookies_from(outsider)
+            .await;
+        hidden.assert_not_found();
+        assert_eq!(
+            hidden.text().replace(&hiring, UNKNOWN),
+            app.get(format!("/spaces/deleted/{UNKNOWN}"))
+                .with_cookies_from(outsider)
+                .await
+                .text()
+        );
 
         let writes = |id: &str| {
             let id = id.to_owned();
@@ -242,6 +273,19 @@ async fn a_members_only_space_answers_like_an_unknown_address_to_everyone_off_it
         .equals("space.name", "Hiring")
         .equals("space.visibility", "members_only")
         .has_count("space.people", 1);
+    for (page, panel) in [
+        ("/settings/open", "opening"),
+        ("/settings/members-only", "closing"),
+        ("/settings/delete", "deleting"),
+        ("/leave", "leaving"),
+    ] {
+        app.get(format!("/spaces/{hiring}{page}"))
+            .with_cookies_from(&acme.member)
+            .await
+            .assert_inertia()
+            .component("Space")
+            .equals("panel", panel);
+    }
     app.assert_database_count("space_members", 1).await;
     app.assert_database_count("space_events", 1).await;
 
@@ -464,10 +508,29 @@ async fn a_deleted_space_is_hidden_and_those_who_could_delete_it_restore_or_purg
         .equals("space.history.0.kind", "restored")
         .equals("space.history.1.kind", "deleted");
 
+    app.get(format!("/spaces/deleted/{office}"))
+        .with_cookies_from(&acme.member)
+        .await
+        .assert_not_found();
+    app.get(format!("/spaces/deleted/{office}"))
+        .with_cookies_from(&acme.admin)
+        .await
+        .assert_inertia()
+        .component("Spaces")
+        .equals("view", "deleted")
+        .equals("purging", office.as_str())
+        .has_count("trash", 1);
+    app.assert_database_count("space_purges", 0).await;
+
     app.delete(format!("/spaces/deleted/{office}"))
         .with_cookies_from(&acme.admin)
         .await
         .assert_no_content();
+    app.assert_database_has(
+        "space_purges",
+        json!({ "space_id": office, "purged_by": acme.ana.member_id, "client": "web" }),
+    )
+    .await;
     app.assert_database_count("spaces", 1).await;
     app.assert_database_count("space_members", 2).await;
     app.assert_database_missing("space_events", json!({ "space_id": office }))
@@ -588,7 +651,7 @@ async fn the_rail_lists_only_the_viewers_spaces_by_name_then_purpose(app: Applic
     ] {
         app.post("/spaces")
             .with_cookies_from(&acme.member)
-            .json(json!({ "name": name, "purpose": purpose, "visibility": visibility }))
+            .json(json!({ "id": Uuid::new_v4(), "name": name, "purpose": purpose, "visibility": visibility }))
             .await
             .assert_ok();
     }
@@ -665,6 +728,52 @@ async fn rights_over_a_space_end_on_the_next_call_when_a_role_or_a_membership_en
         json!({ "space_id": operations, "member_id": bruno.member_id }),
     )
     .await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn sending_a_creation_again_does_not_create_a_second_space(app: Application) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let asked = Uuid::new_v4().to_string();
+    let roadmap = json!({ "id": asked, "name": "Roadmap", "visibility": "members_only" });
+
+    for _ in 0..2 {
+        app.post("/spaces")
+            .with_cookies_from(&acme.member)
+            .json(roadmap.clone())
+            .await
+            .assert_ok()
+            .assert_json_path("id", asked.as_str());
+    }
+    app.assert_database_count("spaces", 1).await;
+    app.assert_database_count("space_members", 1).await;
+    app.assert_database_count("space_events", 1).await;
+
+    let other = app
+        .post("/spaces")
+        .with_cookies_from(&acme.other)
+        .json(json!({ "id": asked, "name": "Plans", "visibility": "open" }))
+        .await;
+    other.assert_ok();
+    let plans = other.json()["id"].as_str().expect("the new Space has an id").to_owned();
+    assert_ne!(plans, asked);
+    app.get(format!("/spaces/{plans}"))
+        .with_cookies_from(&acme.other)
+        .await
+        .assert_inertia()
+        .equals("space.name", "Plans")
+        .equals("space.on_list", true);
+    app.get(format!("/spaces/{asked}"))
+        .with_cookies_from(&acme.other)
+        .await
+        .assert_not_found();
+    app.get(format!("/spaces/{asked}"))
+        .with_cookies_from(&acme.member)
+        .await
+        .assert_inertia()
+        .equals("space.name", "Roadmap")
+        .has_count("space.people", 1);
 
     Ok(())
 }

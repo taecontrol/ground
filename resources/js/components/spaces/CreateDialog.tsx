@@ -6,7 +6,7 @@ import { Message } from '@/components/ui/Message';
 import { StepCount } from '@/components/ui/StepCount';
 import { TextField, fieldProblemInside } from '@/components/ui/TextField';
 import { fill, useLocale } from '@/i18n/locale';
-import { send } from '@/lib/api';
+import { land, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { closeOver } from '@/lib/overlay';
 import type { Visibility } from '@/types';
@@ -16,6 +16,7 @@ const choices: Visibility[] = ['open', 'members_only'];
 
 export function CreateDialog({ community }: { community: string }) {
     const { copy } = useLocale();
+    const [id] = useState(() => crypto.randomUUID());
     const [step, setStep] = useState<1 | 2>(1);
     const [name, setName] = useState('');
     const [unnamed, setUnnamed] = useState(false);
@@ -39,13 +40,9 @@ export function CreateDialog({ community }: { community: string }) {
             document.querySelector<HTMLElement>('input[name=visibility]')?.focus();
             return;
         }
-        const reply = await send<{ id: string }>('post', '/spaces', { name: name.trim(), visibility });
+        const reply = await send<{ id: string }>('post', '/spaces', { id, name: name.trim(), visibility });
         router.clearHistory();
-        if (reply.ok && reply.body) {
-            router.visit(`/spaces/${reply.body.id}`, { replace: true });
-        } else {
-            setFailed(true);
-        }
+        setFailed(!reply.ok || !reply.body || !(await land(`/spaces/${reply.body.id}`)));
     }
 
     return (

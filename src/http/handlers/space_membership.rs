@@ -1,11 +1,21 @@
 use laravel::auth::Authenticated;
+use laravel::inertia::Page;
 use laravel::prelude::*;
 use laravel::session::Session;
 use laravel::str::Uuid;
 
 use crate::access::{self, Evidence};
-use crate::actions::spaces::{Join, TakeOff};
+use crate::actions::spaces::{Join, Panel, TakeOff};
+use crate::http::handlers::spaces;
 use crate::models::Person;
+
+pub async fn edit(
+    session: Session,
+    Authenticated(person): Authenticated<Person>,
+    Params(space): Params<Uuid>,
+) -> laravel::Result<Page> {
+    spaces::page(&session, &person, space, Some(Panel::Leaving)).await
+}
 
 pub async fn store(
     session: Session,

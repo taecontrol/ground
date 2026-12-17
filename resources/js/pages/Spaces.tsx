@@ -12,11 +12,12 @@ interface Props extends SharedProps {
     is_admin: boolean;
     browsing?: Browsing;
     trash?: TrashedSpace[];
+    purging?: string;
     unclaimed?: Unclaimed;
 }
 
 export default function Spaces() {
-    const { view, is_admin: admin, community, browsing, trash, unclaimed } = usePage<Props>().props;
+    const { view, is_admin: admin, community, browsing, trash, purging, unclaimed } = usePage<Props>().props;
     const { copy } = useLocale();
     const name = community ?? '';
     const titles = {
@@ -32,7 +33,7 @@ export default function Spaces() {
             <EmptyState title={name} layers={3} />
             {view === 'browse' && browsing && <BrowseDialog browsing={browsing} />}
             {view === 'new' && <CreateDialog community={name} />}
-            {view === 'deleted' && trash && <TrashDialog trash={trash} />}
+            {view === 'deleted' && trash && <TrashDialog trash={trash} purging={purging ?? null} />}
             {view === 'unattended' && unclaimed && <UnattendedDialog unclaimed={unclaimed} />}
         </Inside>
     );

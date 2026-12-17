@@ -1,27 +1,51 @@
 import { router } from '@inertiajs/react';
 
-let trail: string[] = [];
+const TRAIL = 'ground.trail';
+const NOTE = 'ground.note';
 
-function here(): string {
-    return window.location.pathname;
+let trail: string[] | null = null;
+
+function kept(): string[] {
+    if (trail === null) {
+        trail = cameByHistory() ? stored() : [];
+    }
+    while (trail.length > 0 && trail[trail.length - 1] !== window.location.pathname) {
+        trail.pop();
+    }
+
+    return trail;
 }
 
-function settle(): void {
-    while (trail.length > 0 && trail[trail.length - 1] !== here()) {
-        trail.pop();
+function cameByHistory(): boolean {
+    const [arrival] = performance.getEntriesByType('navigation') as PerformanceNavigationTiming[];
+
+    return arrival?.type === 'reload' || arrival?.type === 'back_forward';
+}
+
+function stored(): string[] {
+    try {
+        const value: unknown = JSON.parse(sessionStorage.getItem(TRAIL) ?? '[]');
+
+        return Array.isArray(value) && value.every((url) => typeof url === 'string') ? value : [];
+    } catch {
+        return [];
     }
 }
 
+function keep(urls: string[]): void {
+    trail = urls;
+    sessionStorage.setItem(TRAIL, JSON.stringify(urls));
+}
+
 export function openOver(url: string): void {
-    settle();
-    trail.push(url);
+    keep([...kept(), url]);
     router.visit(url, { preserveScroll: true, preserveState: true });
 }
 
 export function stepBack(fallback: string): void {
-    settle();
-    if (trail.length > 0) {
-        trail.pop();
+    const urls = kept();
+    if (urls.length > 0) {
+        keep(urls.slice(0, -1));
         window.history.back();
     } else {
         router.visit(fallback, { replace: true, preserveScroll: true, preserveState: true });
@@ -29,17 +53,14 @@ export function stepBack(fallback: string): void {
 }
 
 export function closeOver(fallback: string): void {
-    settle();
-    if (trail.length > 0) {
-        const steps = trail.length;
-        trail = [];
+    const steps = kept().length;
+    if (steps > 0) {
+        keep([]);
         window.history.go(-steps);
     } else {
         router.visit(fallback, { replace: true, preserveScroll: true, preserveState: true });
     }
 }
-
-const NOTE = 'ground.note';
 
 export function leaveNote(text: string): void {
     sessionStorage.setItem(NOTE, text);

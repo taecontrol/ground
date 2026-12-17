@@ -48,6 +48,6 @@
 
 **Trash**: where deleted notes wait for 30 days, or the period an admin sets, before they are purged. People can restore them from it. A deleted Space waits among the deleted Spaces until someone who could delete it restores it or purges it.
 
-**Purge**: removing a note for good, with its versions, attachments, and search entries, or a Space with its member list and history. It cannot be undone.
+**Purge**: removing a note for good, with its versions, attachments, and search entries, or a Space with its member list and history. Ground keeps only an opaque number, who purged it, and when. It cannot be undone.
 
 **Recipe**: a published way for an agent to do work on top of Ground's API, such as capturing a meeting, gardening notes, or syncing a tracker. Recipes are not part of the core.

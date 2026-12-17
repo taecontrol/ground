@@ -59,5 +59,15 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
 
             table.index(["space_id", "id"]);
         })
+        .await?;
+
+    tx.schema()
+        .create("space_purges", |table| {
+            table.id();
+            table.uuid("space_id");
+            table.foreign_id("purged_by").references("members");
+            table.enumeration("client", ["web"]);
+            table.timestamps();
+        })
         .await
 }

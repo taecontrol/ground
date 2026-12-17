@@ -49,12 +49,42 @@ export function reread(): Promise<boolean> {
     });
 }
 
-export async function change<T>(method: Method, url: string, data?: unknown): Promise<Reply<T> & { fresh: boolean }> {
+export type Problem = 'unconfirmed' | 'unanswered' | 'actionFailed';
+
+export function problemOf(reply: { ok: boolean; status: number }, fresh: boolean): Problem | null {
+    if (!fresh) {
+        return 'unconfirmed';
+    }
+    if (reply.ok) {
+        return null;
+    }
+    return reply.status === 0 ? 'unanswered' : 'actionFailed';
+}
+
+export async function change<T>(
+    method: Method,
+    url: string,
+    data?: unknown,
+): Promise<Reply<T> & { problem: Problem | null }> {
     const reply = await send<T>(method, url, data);
     router.clearHistory();
     const fresh = await reread();
 
-    return { ...reply, fresh };
+    return { ...reply, problem: problemOf(reply, fresh) };
+}
+
+export function land(url: string): Promise<boolean> {
+    return new Promise((resolve) => {
+        let arrived = false;
+        router.visit(url, {
+            replace: true,
+            onSuccess: () => {
+                arrived = true;
+            },
+            onNetworkError: () => false,
+            onFinish: () => resolve(arrived),
+        });
+    });
 }
 
 export function refresh<T>(only: string[]): Promise<T | null> {

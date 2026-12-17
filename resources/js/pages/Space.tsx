@@ -2,7 +2,7 @@ import { Head, router, usePage } from '@inertiajs/react';
 import { useLayoutEffect, useState } from 'react';
 import { HistoryList } from '@/components/spaces/HistoryList';
 import { PeoplePanel } from '@/components/spaces/PeoplePanel';
-import { SettingsDialog } from '@/components/spaces/SettingsDialog';
+import { SettingsDialog, type Review } from '@/components/spaces/SettingsDialog';
 import { SpaceHeader } from '@/components/spaces/SpaceHeader';
 import { Button } from '@/components/ui/Button';
 import { Choices, Dialog, DialogEffect, DialogSubject, dialogSubjectName } from '@/components/ui/Dialog';
@@ -12,7 +12,7 @@ import { Message } from '@/components/ui/Message';
 import { Panel } from '@/components/ui/Panel';
 import { useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
-import { change, reread, send } from '@/lib/api';
+import { change, land, problemOf, reread, send, type Problem } from '@/lib/api';
 import { closeOver, openOver, stepBack } from '@/lib/overlay';
 import type { SharedProps, ShownSpace, SpacePanel, SpacePerson } from '@/types';
 
@@ -21,7 +21,7 @@ interface Props extends SharedProps {
     panel: SpacePanel | null;
 }
 
-let shown: { space: string; panel: SpacePanel } | null = null;
+let opened: { space: string; from: string } | null = null;
 
 function focusSoon(selector: string) {
     window.requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }));
@@ -30,29 +30,52 @@ function focusSoon(selector: string) {
 export default function Space() {
     const { space, panel, community } = usePage<Props>().props;
     const { copy } = useLocale();
-    const [problem, setProblem] = useState<'actionFailed' | 'unconfirmed' | null>(null);
-    const [leaving, setLeaving] = useState(false);
+    const [problem, setProblem] = useState<Problem | null>(null);
     const [left, setLeft] = useState(false);
     const base = `/spaces/${space.id}`;
     const name = community ?? '';
+    const open = space.visibility === 'open';
     const alone = space.on_list && space.people.length === 1;
-    const last = alone && space.visibility === 'members_only';
-    const settings = panel === 'settings' && (space.on_list || space.can_keep);
+    const last = alone && !open;
+    const leaving = panel === 'leaving' && space.on_list && !open && !last;
     const docked = panel === 'people' || panel === 'adding' || panel === 'history' ? panel : null;
+    const settings =
+        (panel === 'settings' || panel === 'opening' || panel === 'closing' || panel === 'deleting') &&
+        (space.on_list || space.can_keep);
+    const review: Review | null =
+        panel === 'opening' && !open && space.on_list
+            ? 'open'
+            : panel === 'closing' && open && space.can_keep
+              ? 'close'
+              : panel === 'deleting' && space.can_keep
+                ? 'delete'
+                : null;
+    const alert = problem && (
+        <Message problem className="mb-3">
+            {copy[problem]}
+        </Message>
+    );
 
     useLayoutEffect(() => {
-        if (!panel && shown?.space === space.id) {
-            const opener = shown.panel === 'people' || shown.panel === 'adding' ? 'people' : 'menu';
-            document.querySelector<HTMLElement>(`[data-opens=${opener}]`)?.focus({ preventScroll: true });
+        if (!panel && opened?.space === space.id) {
+            document.querySelector<HTMLElement>(`[data-opens=${opened.from}]`)?.focus({ preventScroll: true });
+            opened = null;
         }
-        shown = panel ? { space: space.id, panel } : null;
     }, [panel, space.id]);
+
+    function over(url: string) {
+        const from = document.activeElement?.closest('[data-opens]')?.getAttribute('data-opens');
+        if (from) {
+            opened = { space: space.id, from };
+        }
+        openOver(url);
+    }
 
     async function act(method: 'post' | 'delete', url: string, data?: unknown): Promise<boolean> {
         const reply = await change(method, url, data);
-        setProblem(!reply.fresh ? 'unconfirmed' : reply.ok ? null : 'actionFailed');
+        setProblem(reply.problem);
 
-        return reply.ok && reply.fresh;
+        return reply.ok && !reply.problem;
     }
 
     async function join() {
@@ -63,8 +86,8 @@ export default function Space() {
     }
 
     async function leave() {
-        if (space.visibility === 'members_only') {
-            setLeaving(true);
+        if (!open) {
+            over(`${base}/leave`);
         } else if (await act('delete', `${base}/membership`)) {
             setLeft(true);
             focusSoon('[data-empty-action]');
@@ -75,11 +98,9 @@ export default function Space() {
         const reply = await send('delete', `${base}/membership`);
         router.clearHistory();
         if (reply.ok) {
-            router.visit('/spaces', { replace: true });
+            setProblem((await land('/spaces')) ? null : 'unconfirmed');
         } else {
-            const fresh = await reread();
-            setProblem(fresh ? 'actionFailed' : 'unconfirmed');
-            setLeaving(false);
+            setProblem(problemOf(reply, await reread()));
         }
     }
 
@@ -94,19 +115,15 @@ export default function Space() {
                 space={space}
                 panel={panel}
                 last={last}
-                onPeople={() => (docked === 'people' || docked === 'adding' ? close() : openOver(`${base}/people`))}
-                onSettings={() => openOver(`${base}/settings`)}
-                onHistory={() => openOver(`${base}/history`)}
+                onPeople={() => (docked === 'people' || docked === 'adding' ? close() : over(`${base}/people`))}
+                onSettings={() => over(`${base}/settings`)}
+                onHistory={() => over(`${base}/history`)}
                 onJoin={join}
                 onLeave={leave}
             />
-            <div className="flex min-h-0 flex-1">
+            <div className="flex min-h-0 flex-1 max-md:min-h-80">
                 <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                    {problem && (
-                        <Message problem className="mx-7 mt-4 flex-none max-md:mx-4">
-                            {copy[problem]}
-                        </Message>
-                    )}
+                    {!docked && !leaving && alert && <div className="mx-7 mt-4 flex-none max-md:mx-4">{alert}</div>}
                     <PaneEmptyState
                         title={alone ? copy.onlyOneHere : copy.noNotes}
                         sheets={Math.max(1, space.people.length)}
@@ -127,7 +144,12 @@ export default function Space() {
                             </>
                         )}
                         {alone && (
-                            <Button variant="primary" className="mt-5" onClick={() => openOver(`${base}/people/new`)}>
+                            <Button
+                                variant="primary"
+                                className="mt-5"
+                                data-opens="adding"
+                                onClick={() => over(`${base}/people/new`)}
+                            >
                                 <Icon name="addPerson" />
                                 {copy.addPeople}
                             </Button>
@@ -147,6 +169,7 @@ export default function Space() {
                         onBack={docked === 'adding' ? () => stepBack(`${base}/people`) : undefined}
                         onClose={close}
                     >
+                        {alert}
                         {docked === 'history' ? (
                             <HistoryList lines={space.history ?? []} community={name} />
                         ) : (
@@ -156,7 +179,7 @@ export default function Space() {
                                 adding={docked === 'adding'}
                                 last={last}
                                 community={name}
-                                onAdding={() => openOver(`${base}/people/new`)}
+                                onAdding={() => over(`${base}/people/new`)}
                                 onAdd={adds}
                                 onRemove={removes}
                                 onJoin={join}
@@ -166,20 +189,15 @@ export default function Space() {
                     </Panel>
                 )}
             </div>
-            {settings && <SettingsDialog space={space} community={name} onClose={close} />}
+            {settings && <SettingsDialog space={space} review={review} community={name} onClose={close} />}
             {leaving && (
-                <Dialog
-                    title={copy.leaveSpaceTitle}
-                    icon="exit"
-                    clearsClose
-                    described
-                    onClose={() => setLeaving(false)}
-                >
+                <Dialog title={copy.leaveSpaceTitle} icon="exit" clearsClose described onClose={() => stepBack(base)}>
                     <DialogSubject>
                         <strong className={dialogSubjectName}>{space.name}</strong>
                     </DialogSubject>
                     <DialogEffect>{copy.leaveSpaceEffect}</DialogEffect>
-                    <Choices label={copy.leaveSpace} onConfirm={leaveForGood} onCancel={() => setLeaving(false)} />
+                    {alert}
+                    <Choices label={copy.leaveSpace} onConfirm={leaveForGood} onCancel={() => stepBack(base)} />
                 </Dialog>
             )}
         </Inside>

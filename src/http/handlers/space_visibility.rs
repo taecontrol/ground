@@ -1,10 +1,12 @@
 use laravel::auth::Authenticated;
+use laravel::inertia::Page;
 use laravel::prelude::*;
 use laravel::session::Session;
 use laravel::str::Uuid;
 
 use crate::access::{self, Evidence};
-use crate::actions::spaces::{CloseSpace, Closed, OpenSpace};
+use crate::actions::spaces::{CloseSpace, Closed, OpenSpace, Panel};
+use crate::http::handlers::spaces;
 use crate::models::{Person, Visibility};
 
 #[laravel::input]
@@ -12,6 +14,22 @@ use crate::models::{Person, Visibility};
 pub struct Switched {
     #[validate(one_of([Visibility::Open, Visibility::MembersOnly]))]
     pub visibility: Visibility,
+}
+
+pub async fn open(
+    session: Session,
+    Authenticated(person): Authenticated<Person>,
+    Params(space): Params<Uuid>,
+) -> laravel::Result<Page> {
+    spaces::page(&session, &person, space, Some(Panel::Opening)).await
+}
+
+pub async fn close(
+    session: Session,
+    Authenticated(person): Authenticated<Person>,
+    Params(space): Params<Uuid>,
+) -> laravel::Result<Page> {
+    spaces::page(&session, &person, space, Some(Panel::Closing)).await
 }
 
 pub async fn update(

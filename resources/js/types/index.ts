@@ -80,7 +80,7 @@ export interface HistoryLine {
     at: string;
 }
 
-export type SpacePanel = 'people' | 'adding' | 'history' | 'settings';
+export type SpacePanel = 'people' | 'adding' | 'history' | 'settings' | 'opening' | 'closing' | 'deleting' | 'leaving';
 
 export interface ShownSpace extends ListedSpace {
     is_admin: boolean;
