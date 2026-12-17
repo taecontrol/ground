@@ -93,7 +93,7 @@ Only people manage Spaces: their settings, member lists, guide notes, and column
 
 ## Notes
 
-The **note** is the only kind of record. It is Markdown with attachments and tags, and it has a stable identifier made of the community's short prefix and a number, such as `AC-142`. Notes cite each other in prose, such as "note 142" or "nota 142", and Ground renders the citation as a link and shows backlinks to readers who can see both notes. A citation to a note the reader cannot see stays visible as text and reveals no title.
+The **note** is the only kind of record. It is Markdown with attachments and tags, and it has a stable number, unique in its community, such as note 142. A note has no prefix. A prefix for each Space would reveal members-only Spaces in citations, and one for each community could not be unique across communities. A note's link, which carries the community's address, tells communities apart. Notes cite each other in prose, such as "note 142" or "nota 142", and Ground renders the citation as a link and shows backlinks to readers who can see both notes. A citation to a note the reader cannot see stays visible as text and reveals no title.
 
 Ground has no separate types for decisions, open questions, or agent memory, and no "replaces" link between notes. Each team writes its own conventions, such as how it records decisions or what an agent should remember, in an optional **guide note** that the Space points to. Agents read the guide before they write.
 
@@ -148,7 +148,7 @@ The server also ships its own instructions, and the web app generates a short in
 
 ## History and the trash
 
-Every write records its author, the client it came through, and the time. A source, such as a link to a call summary, goes in the note's text. Every edit keeps the previous version, and a person can compare versions and restore one. Restoring a version of the text does not change the card's values.
+Every write records its author, the client it came through, and the time. A source, such as a link to a call summary, goes in the note's text. Every edit keeps the previous version, and a person can compare versions and restore one. In the web app, one editing session is one version. The session ends when the person leaves the note, after 10 minutes without a save, or when someone else writes the text. Each agent write is its own version. The web app never refuses a save because someone else wrote first, and it shows the person who did. An agent's edit fails if the text changed since the agent read it. The decision is recorded in [ADR 0006](docs/adr/0006-notes-keep-every-replaced-state-and-web-saves-win.md). Restoring a version of the text does not change the card's values.
 
 Deleting a note moves it to the trash. Agents can only move notes to the trash. People who can write in the Space can restore a note from the trash or purge it at once. The trash empties itself after 30 days, and an admin can change that period. Purging removes the note, its versions, its attachments, and its search entries; the Space history keeps only an opaque number, who purged it, and when. A purge cannot be undone.
 

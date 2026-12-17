@@ -28,7 +28,7 @@
 
 **Claim**: an admin taking over a members-only Space that has no person left on its member list. Ground adds the admin to the list and records the claim in the Space's history.
 
-**Note**: the only kind of record: Markdown with attachments and tags, identified by the community's prefix and a number, such as `AC-142`.
+**Note**: the only kind of record: Markdown with attachments and tags, identified by a number unique in its community, such as note 142.
 
 **Guide note**: an optional note where a Space writes its own conventions, such as how it records decisions. Agents read it before they write.
 
@@ -44,7 +44,9 @@
 
 **Client**: the app that makes a call to Ground, such as Claude Code, Codex, or the Ground web app. Every write records it.
 
-**Version**: a saved earlier state of a note. Every edit keeps the previous version.
+**Version**: a saved earlier state of a note. Every edit keeps the previous version. One editing session in the web app is one version, and so is each agent write.
+
+**Editing session**: the saves one person makes to a note in the web app from opening it until they leave it, stop saving for 10 minutes, or someone else writes its text.
 
 **Trash**: where deleted notes wait for 30 days, or the period an admin sets, before they are purged. People can restore them from it. A deleted Space waits among the deleted Spaces until someone who could delete it restores it or purges it.
 
