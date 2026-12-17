@@ -9,6 +9,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::access::{NoteOperation, NotePermit, Refusal, SpaceOperation, SpacePermit, SpaceRule, Stamp};
+use crate::actions::citations::{self, Citation, Citer};
 use crate::models::{Client, Member, MemberKind, Note, NoteVersion, Receipt};
 
 const SESSION_MICROSECONDS: i64 = 600_000_000;
@@ -55,6 +56,8 @@ pub struct Shown {
     pub by: Writer,
     pub at: Timestamp,
     pub can_write: bool,
+    pub citations: Vec<Citation>,
+    pub cited_by: Vec<Citer>,
 }
 
 #[derive(Serialize)]
@@ -69,6 +72,7 @@ pub struct Saved {
     pub new_version: bool,
     pub superseded: bool,
     pub also_changed_by: Vec<Writer>,
+    pub citations: Vec<Citation>,
 }
 
 pub struct ListNotes {
@@ -127,6 +131,9 @@ impl NoteOperation for ShowNote {
 
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<Shown> {
         let can_write = permit.may(SpaceRule::Write);
+        let note = permit.note();
+        let citations = citations::resolve(permit.readable_spaces(), &note.body).await?;
+        let cited_by = citations::citers(permit.readable_spaces(), note.number).await?;
         let note = permit.into_note();
         let members = members([note.created_by, note.text_by]).await?;
 
@@ -142,6 +149,8 @@ impl NoteOperation for ShowNote {
             created_at: note.created_at,
             at: note.text_at,
             can_write,
+            citations,
+            cited_by,
         })
     }
 }
@@ -188,7 +197,7 @@ impl SpaceOperation for CreateNote {
             let Some(note) = note else {
                 return Err(Refusal::NotFound.into());
             };
-            return answer(&note, &receipt, stamp.author()).await;
+            return answer(&note, &receipt, stamp.author(), permit.readable_spaces()).await;
         }
 
         if !permit.may(SpaceRule::Write) {
@@ -219,6 +228,7 @@ impl SpaceOperation for CreateNote {
             text_opening: self.opening,
         })
         .await?;
+        citations::record(&note).await?;
         let receipt = create!(Receipt {
             key_digest,
             input_digest,
@@ -229,7 +239,7 @@ impl SpaceOperation for CreateNote {
         })
         .await?;
 
-        answer(&note, &receipt, stamp.author()).await
+        answer(&note, &receipt, stamp.author(), permit.readable_spaces()).await
     }
 }
 
@@ -254,12 +264,13 @@ impl NoteOperation for SaveNote {
 
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<Saved> {
         let stamp = permit.stamp();
+        let readable = permit.readable_spaces();
         let mut note = permit.into_note();
         let key_digest = digest(&("save", stamp.author(), note.id, self.request));
         let input_digest = digest(&(&self.title, &self.body, &self.tags));
 
         if let Some(receipt) = receipt(&key_digest, &input_digest).await? {
-            return answer(&note, &receipt, stamp.author()).await;
+            return answer(&note, &receipt, stamp.author(), readable).await;
         }
 
         let wrote = note.title != self.title || note.body != self.body || note.tags.0 != self.tags;
@@ -270,6 +281,7 @@ impl NoteOperation for SaveNote {
                 && note.text_opening == Some(self.opening)
                 && (0..SESSION_MICROSECONDS).contains(&(stamp.at().as_microsecond() - note.text_at.as_microsecond()));
             let text_version = note.text_version + 1;
+            let body_changed = note.body != self.body;
 
             archive(&note).await?;
             update!(note {
@@ -284,6 +296,9 @@ impl NoteOperation for SaveNote {
                 text_opening: self.opening,
             })
             .await?;
+            if body_changed {
+                citations::record(&note).await?;
+            }
         }
         let receipt = create!(Receipt {
             key_digest,
@@ -295,7 +310,7 @@ impl NoteOperation for SaveNote {
         })
         .await?;
 
-        answer(&note, &receipt, stamp.author()).await
+        answer(&note, &receipt, stamp.author(), readable).await
     }
 }
 
@@ -421,7 +436,7 @@ async fn texts(note: &Note, after: i32, through: i32) -> laravel::Result<Vec<Tex
     Ok(texts)
 }
 
-async fn answer(note: &Note, receipt: &Receipt, author: i64) -> laravel::Result<Saved> {
+async fn answer(note: &Note, receipt: &Receipt, author: i64, readable: db::Builder) -> laravel::Result<Saved> {
     let version = receipt.text_version;
     let mut texts = texts(note, receipt.seen_text.min(version - 1), version).await?;
     let text = texts
@@ -439,6 +454,7 @@ async fn answer(note: &Note, receipt: &Receipt, author: i64) -> laravel::Result<
         others.push((text.by, text.client));
     }
     let members = members(others.iter().map(|(member, _)| *member).chain([text.by])).await?;
+    let citations = citations::resolve(readable, &text.body).await?;
 
     Ok(Saved {
         number: note.number,
@@ -451,6 +467,7 @@ async fn answer(note: &Note, receipt: &Receipt, author: i64) -> laravel::Result<
             .into_iter()
             .map(|(member, client)| writer(&members, member, client))
             .collect(),
+        citations,
         title: text.title,
         body: text.body,
         tags: text.tags,

@@ -3,7 +3,7 @@ use std::marker::PhantomData;
 use laravel::db::{self, col};
 use laravel::str::Uuid;
 
-use super::spaces::{admits, lists};
+use super::spaces::{admits, lists, readable_by};
 use super::{Admitted, Evidence, Refusal, Stamp, admit};
 use crate::access::{Reached, SpaceRule};
 use crate::models::{Note, Person, Space};
@@ -45,6 +45,10 @@ impl<O> NotePermit<O> {
 
     pub fn may(&self, rule: SpaceRule) -> bool {
         admits(rule, &self.actor, &self.reached).is_ok()
+    }
+
+    pub fn readable_spaces(&self) -> db::Builder {
+        readable_by(&self.actor)
     }
 
     pub fn into_note(self) -> Note {
