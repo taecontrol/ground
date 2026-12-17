@@ -1,0 +1,98 @@
+use std::marker::PhantomData;
+
+use laravel::db::{self, col};
+use laravel::str::Uuid;
+
+use super::spaces::{admits, lists};
+use super::{Admitted, Evidence, Refusal, Stamp, admit};
+use crate::access::{Reached, SpaceRule};
+use crate::models::{Note, Person, Space};
+
+pub trait NoteOperation: Sized + Send {
+    type Output: Send;
+
+    const RULE: SpaceRule;
+
+    fn number(&self) -> i64;
+
+    fn perform(self, permit: NotePermit<Self>) -> impl Future<Output = laravel::Result<Self::Output>> + Send;
+}
+
+pub struct NotePermit<O> {
+    actor: Person,
+    stamp: Stamp,
+    reached: Reached,
+    note: Note,
+    operation: PhantomData<O>,
+}
+
+impl<O> NotePermit<O> {
+    pub fn actor(&self) -> &Person {
+        &self.actor
+    }
+
+    pub fn stamp(&self) -> Stamp {
+        self.stamp
+    }
+
+    pub fn space(&self) -> &Space {
+        &self.reached.space
+    }
+
+    pub fn note(&self) -> &Note {
+        &self.note
+    }
+
+    pub fn may(&self, rule: SpaceRule) -> bool {
+        admits(rule, &self.actor, &self.reached).is_ok()
+    }
+
+    pub fn into_note(self) -> Note {
+        self.note
+    }
+}
+
+pub async fn execute_on_note<O: NoteOperation>(evidence: Evidence, operation: O) -> laravel::Result<O::Output> {
+    db::transaction(async |_| {
+        let Admitted { actor, .. } = admit(evidence, false).await?;
+        let number = operation.number();
+
+        let space: Option<Uuid> = db::table("notes")
+            .filter(col("number").eq(number))
+            .value("space_id")
+            .await?;
+        let Some(space) = space else {
+            return Err(Refusal::NotFound.into());
+        };
+        let Some(found) = Space::query().filter(Space::id.eq(space)).shared_lock().first().await? else {
+            return Err(Refusal::NotFound.into());
+        };
+        let reached = Reached {
+            people: lists(Some(space)).await?.remove(&space).unwrap_or_default(),
+            space: found,
+        };
+        admits(O::RULE, &actor, &reached)?;
+
+        let note = Note::query().filter(Note::number.eq(number) & Note::space_id.eq(space));
+        let note = if O::RULE == SpaceRule::Read {
+            note.shared_lock()
+        } else {
+            note.lock_for_update()
+        };
+        let Some(note) = note.first().await? else {
+            return Err(Refusal::NotFound.into());
+        };
+        let stamp = Stamp::by(&actor, laravel::now().timestamp());
+
+        operation
+            .perform(NotePermit {
+                actor,
+                stamp,
+                reached,
+                note,
+                operation: PhantomData,
+            })
+            .await
+    })
+    .await
+}

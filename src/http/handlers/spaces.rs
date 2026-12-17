@@ -6,6 +6,7 @@ use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::access::{self, Evidence};
+use crate::actions::notes::{self, ListNotes};
 use crate::actions::spaces::{Browse, ChangeSpace, CreateSpace, DeleteSpace, Panel, ShowSpace};
 use crate::models::{Person, Visibility};
 
@@ -110,10 +111,21 @@ pub async fn destroy(
 }
 
 pub async fn page(session: &Session, person: &Person, space: Uuid, panel: Option<Panel>) -> laravel::Result<Page> {
+    render(session, person, space, panel, None).await
+}
+
+pub async fn render(
+    session: &Session,
+    person: &Person,
+    space: Uuid,
+    panel: Option<Panel>,
+    note: Option<notes::Shown>,
+) -> laravel::Result<Page> {
     let shown = access::execute_in(Evidence::of(person, session), ShowSpace { space, panel }).await?;
+    let listed = access::execute_in(Evidence::of(person, session), ListNotes { space }).await?;
 
     Ok(inertia::render(
         "Space",
-        props! { is_admin => shown.is_admin, space => shown, panel => panel },
+        props! { is_admin => shown.is_admin, space => shown, panel => panel, notes => listed, note => note },
     ))
 }

@@ -1,0 +1,81 @@
+use laravel::auth::Authenticated;
+use laravel::inertia::Page;
+use laravel::prelude::*;
+use laravel::session::Session;
+use laravel::str::Uuid;
+
+use crate::access::{self, Evidence};
+use crate::actions::notes::{CreateNote, SaveNote, Saved, ShowNote};
+use crate::http::handlers::spaces;
+use crate::models::Person;
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct NewNote {
+    pub opening: Uuid,
+    pub request: Uuid,
+    #[validate(max_length(200), not_regex(r"\p{Cc}"))]
+    pub title: String,
+    #[validate(max_length(200000))]
+    pub body: String,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Draft {
+    pub opening: Uuid,
+    pub request: Uuid,
+    #[validate(min_value(1))]
+    pub seen_text: i32,
+    #[validate(max_length(200), not_regex(r"\p{Cc}"))]
+    pub title: String,
+    #[validate(max_length(200000))]
+    pub body: String,
+}
+
+pub async fn store(
+    session: Session,
+    Authenticated(person): Authenticated<Person>,
+    Params(space): Params<Uuid>,
+    Valid(input): Valid<NewNote>,
+) -> laravel::Result<Json<Saved>> {
+    let create = CreateNote {
+        space,
+        opening: input.opening,
+        request: input.request,
+        title: input.title,
+        body: input.body,
+    };
+
+    Ok(Json(access::execute_in(Evidence::of(&person, &session), create).await?))
+}
+
+pub async fn show(
+    session: Session,
+    Authenticated(person): Authenticated<Person>,
+    Params(number): Params<i64>,
+) -> laravel::Result<Page> {
+    let note = access::execute_on_note(Evidence::of(&person, &session), ShowNote { number }).await?;
+
+    spaces::render(&session, &person, note.space, None, Some(note)).await
+}
+
+pub async fn update(
+    session: Session,
+    Authenticated(person): Authenticated<Person>,
+    Params(number): Params<i64>,
+    Valid(input): Valid<Draft>,
+) -> laravel::Result<Json<Saved>> {
+    let save = SaveNote {
+        number,
+        opening: input.opening,
+        request: input.request,
+        seen_text: input.seen_text,
+        title: input.title,
+        body: input.body,
+    };
+
+    Ok(Json(
+        access::execute_on_note(Evidence::of(&person, &session), save).await?,
+    ))
+}

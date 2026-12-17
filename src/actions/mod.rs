@@ -1,6 +1,7 @@
 pub mod confirmations;
 pub mod invites;
 pub mod membership;
+pub mod notes;
 pub mod pairing;
 pub mod passkeys;
 pub mod recovery;
