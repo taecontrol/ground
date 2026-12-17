@@ -12,8 +12,7 @@ import { slashStore } from './slash';
 
 export const floating = 'rounded-[19px] border border-edge bg-white shadow-[0_8px_26px_#152a501c,0_2px_4px_#182b4710]';
 
-export const option =
-    'cursor-pointer rounded-button aria-selected:bg-hover aria-selected:shadow-[inset_3px_0_0_var(--color-blue)]';
+export const option = 'cursor-pointer rounded-button aria-selected:bg-hover';
 
 export function SlashMenu({ editor }: { editor: Editor }) {
     const slash = useSyncExternalStore(slashStore.subscribe, slashStore.get);
