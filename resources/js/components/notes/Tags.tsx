@@ -1,9 +1,9 @@
-import { useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
-import { floating } from './EditorMenus';
+import { floating, option } from './EditorMenus';
 
 export const MOST_TAGS = 30;
 export const TAG_LENGTH = 60;
@@ -31,6 +31,7 @@ export function Tags({ tags, choices, onChange }: Props) {
     const has = (tag: string) => tags.some((mine) => mine.toLowerCase() === tag.toLowerCase());
     const offered = [...new Set(choices)]
         .filter((tag) => !has(tag) && tag.toLowerCase().includes(lower))
+        .sort((a, b) => Number(b.toLowerCase() === lower) - Number(a.toLowerCase() === lower))
         .slice(0, OFFERED);
     const known = has(typed) || offered.some((tag) => tag.toLowerCase() === lower);
     const options = typed && !known ? [...offered, typed] : offered;
@@ -40,6 +41,10 @@ export function Tags({ tags, choices, onChange }: Props) {
             field.current?.focus();
         }
     }, [adding]);
+
+    useEffect(() => {
+        document.getElementById(`${list}-${active}`)?.scrollIntoView({ block: 'nearest' });
+    }, [list, active, text]);
 
     if (!onChange && tags.length === 0) {
         return null;
@@ -74,7 +79,7 @@ export function Tags({ tags, choices, onChange }: Props) {
     }
 
     return (
-        <div ref={box} className="mt-3 flex flex-wrap items-center gap-1.5">
+        <div ref={box} className="relative mt-3 flex flex-wrap items-center gap-1.5">
             {tags.map((tag, place) =>
                 onChange ? (
                     <span key={tag} className={cn(chip, 'pl-2.5')}>
@@ -107,8 +112,8 @@ export function Tags({ tags, choices, onChange }: Props) {
                     {copy.addTag}
                 </Button>
             )}
-            {onChange && adding && (
-                <div className="relative">
+            {onChange && adding && tags.length < MOST_TAGS && (
+                <>
                     <input
                         ref={field}
                         role="combobox"
@@ -118,18 +123,17 @@ export function Tags({ tags, choices, onChange }: Props) {
                         aria-autocomplete="list"
                         aria-activedescendant={options[active] ? `${list}-${active}` : undefined}
                         placeholder={copy.tagName}
-                        maxLength={TAG_LENGTH}
                         value={text}
                         className="h-8 w-[170px] rounded-small border border-edge bg-white px-2.5 text-[14px] placeholder:text-sub focus:border-blue focus:outline-3 focus:outline-offset-2 focus:outline-focus max-md:h-9"
                         onChange={(event) => {
-                            setText(event.target.value.replace(/\p{Cc}+/gu, ' '));
+                            setText(
+                                Array.from(event.target.value.replace(/\p{Cc}+/gu, ' '))
+                                    .slice(0, TAG_LENGTH)
+                                    .join(''),
+                            );
                             setActive(0);
                         }}
-                        onBlur={(event) => {
-                            if (!box.current?.contains(event.relatedTarget)) {
-                                close(false);
-                            }
-                        }}
+                        onBlur={() => close(false)}
                         onKeyDown={(event) => {
                             if (event.nativeEvent.isComposing) {
                                 return;
@@ -157,10 +161,7 @@ export function Tags({ tags, choices, onChange }: Props) {
                             id={list}
                             role="listbox"
                             aria-label={copy.addTag}
-                            className={cn(
-                                floating,
-                                'absolute top-full left-0 z-20 mt-1 w-[240px] max-w-[calc(100vw-2.5rem)] p-1.5',
-                            )}
+                            className={cn(floating, 'absolute top-full left-0 z-20 mt-1 w-[320px] max-w-full p-1.5')}
                             onPointerDown={(event) => event.preventDefault()}
                         >
                             {options.map((tag, place) => (
@@ -169,7 +170,10 @@ export function Tags({ tags, choices, onChange }: Props) {
                                     id={`${list}-${place}`}
                                     role="option"
                                     aria-selected={place === active}
-                                    className="flex cursor-pointer items-center gap-2 rounded-button px-2.5 py-1.5 text-[14px] wrap-anywhere aria-selected:bg-hover"
+                                    className={cn(
+                                        option,
+                                        'flex items-center gap-2 px-2.5 py-1.5 text-[14px] wrap-anywhere',
+                                    )}
                                     onPointerMove={() => setActive(place)}
                                     onClick={() => add(tag)}
                                 >
@@ -185,7 +189,7 @@ export function Tags({ tags, choices, onChange }: Props) {
                             ))}
                         </ul>
                     )}
-                </div>
+                </>
             )}
         </div>
     );
