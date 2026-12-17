@@ -234,6 +234,10 @@ export const pickerStore = {
         if (!picker.open || !count) {
             return false;
         }
+        const handled = ['ArrowDown', 'ArrowUp', 'Enter', 'Tab'].includes(event.key);
+        if (picker.loading) {
+            return handled;
+        }
         if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
             const step = event.key === 'ArrowDown' ? 1 : count - 1;
             set({ ...picker, active: (picker.active + step) % count });

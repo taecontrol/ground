@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { pressable } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { cn } from '@/lib/cn';
@@ -18,6 +18,19 @@ export function Menu({ id, label, opens, trigger: shown, wide = false, children 
     const [open, setOpen] = useState(false);
     const menu = useRef<HTMLDivElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
+    const popup = useRef<HTMLDivElement>(null);
+
+    useLayoutEffect(() => {
+        const box = popup.current;
+        if (!open || !box) {
+            return;
+        }
+        box.style.translate = '';
+        const { left } = box.getBoundingClientRect();
+        if (left < 8) {
+            box.style.translate = `${8 - left}px 0`;
+        }
+    }, [open]);
 
     useEffect(() => {
         if (!open) {
@@ -85,6 +98,7 @@ export function Menu({ id, label, opens, trigger: shown, wide = false, children 
                 {shown ?? <Icon name="more" className="size-6" />}
             </button>
             <div
+                ref={popup}
                 id={id}
                 role="menu"
                 aria-label={label}
