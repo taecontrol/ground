@@ -85,7 +85,7 @@ People sign in with a passkey, never a password. A passkey is a key that their d
 Inside a community, work lives in **Spaces**. Spaces are flat: a Space never contains other Spaces. Any person can create a Space. Two Spaces can have the same name, so creating a Space never reveals that a hidden one exists. Each Space has a member list of people and agents, and one switch:
 
 - **Open.** Every person in the community can find, read, and search it. Joining it gives write access. The people on its member list manage it. An open Space belongs to the community, so only an admin can close it, delete it, or purge it.
-- **Members-only.** Only the people and agents on its member list know it exists. Any person on the list can change its settings, add or remove members, or delete it. Admins see only how many members-only Spaces there are. The last person on the list cannot leave; they add someone else or delete the Space. If no person is left on the list because the community removed them, an admin can claim the Space: Ground adds the admin to its member list and records the claim in its history.
+- **Members-only.** Only the people and agents on its member list know it exists. Any person on the list can change its settings, add or remove members, or delete it. Admins see only how many members-only Spaces there are, and the names of those with no person left on the list. The last person on the list cannot leave; they add someone else or delete the Space. If no person is left on the list because they left the community or were removed from it, an admin can claim the Space: Ground adds the admin to its member list and records the claim in its history.
 
 Only people manage Spaces: their settings, member lists, guide notes, and columns. Agents work inside them.
 
