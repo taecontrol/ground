@@ -10,7 +10,7 @@ import { cn } from '@/lib/cn';
 import type { CitableNote, ShownNote } from '@/types';
 import { Byline, EditLine, GuideMark } from './Attribution';
 import { CitationPickerMenu, CitedIn } from './CitationMenus';
-import { bySpace, learn, pickerStore, type Titles } from './citations';
+import { bySpace, pickerStore, titlesOf, type Titles } from './citations';
 import { replaceText, useNoteEditor } from './editor';
 import { FormatButton, PlusButton, SlashMenu, TableBar } from './EditorMenus';
 import { begin, edit, hear, listening, release, resume, useSession, type Basis } from './saving';
@@ -56,7 +56,7 @@ interface Props {
     onClose: () => void;
 }
 
-async function citable(query: string, signal: AbortSignal, here: string): Promise<CitableNote[]> {
+async function citable(query: string, signal?: AbortSignal): Promise<CitableNote[]> {
     const reply = await send<CitableNote[]>(
         'get',
         `/citable-notes?q=${encodeURIComponent(query)}`,
@@ -67,7 +67,7 @@ async function citable(query: string, signal: AbortSignal, here: string): Promis
     if (!reply.ok || !reply.body) {
         throw new Error('citable notes unavailable');
     }
-    return bySpace(reply.body, here);
+    return bySpace(reply.body);
 }
 
 export function NoteReader({
@@ -85,7 +85,7 @@ export function NoteReader({
     const [start] = useState(() => resume(note));
     const { opening } = start;
     const session = useSession(opening);
-    const [titles, setTitles] = useState<Titles>(() => learn(new Map(), note?.citations ?? []));
+    const [titles, setTitles] = useState<Titles>(() => titlesOf(note?.citations ?? []));
     const [title, setTitle] = useState(start.text.title);
     const [tags, setTags] = useState(start.text.tags);
     const editor = useNoteEditor({
@@ -97,7 +97,7 @@ export function NoteReader({
         onChange: (body) => edit(opening, { body }),
         onOpen: onOpenNote,
         onPick: (picked) => setTitles((known) => new Map(known).set(picked.number, picked.title)),
-        search: (query, signal) => citable(query, signal, space),
+        search: citable,
     });
     const titleField = useRef<HTMLTextAreaElement>(null);
     const header = useRef<HTMLDivElement>(null);
@@ -125,13 +125,14 @@ export function NoteReader({
 
     useEffect(() => {
         if (note) {
-            setTitles((known) => learn(known, note.citations));
+            setTitles(titlesOf(note.citations));
+            void pickerStore.renew(citable);
         }
     }, [note]);
 
     useEffect(() => {
         if (last) {
-            setTitles((known) => learn(known, last.citations));
+            setTitles(titlesOf(last.citations));
         }
     }, [last]);
 

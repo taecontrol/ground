@@ -112,7 +112,10 @@ fn citers(note: &Value) -> Vec<(i64, String)> {
 
 async fn citable(app: &Application, session: &TestResponse, query: &str) -> Vec<i64> {
     let found = app
-        .get(format!("/citable-notes?q={}", query.replace(' ', "%20")))
+        .get(format!(
+            "/citable-notes?q={}",
+            query.replace(' ', "%20").replace(':', "%3A")
+        ))
         .with_cookies_from(session)
         .await;
     found.assert_ok();
@@ -290,6 +293,14 @@ async fn the_picker_finds_readable_notes_by_title_words_or_number(app: Applicati
     .await;
     let queue = create(&app, &acme.marta, &acme.billing, "Refund queue triage", "Daily.").await;
     let margins = create(&app, &acme.marta, &acme.partners, "Refund margins", "Private.").await;
+    let returns = create(
+        &app,
+        &acme.marta,
+        &acme.billing,
+        "Returns: what to check first",
+        "Receipt.",
+    )
+    .await;
 
     assert_eq!(citable(&app, &acme.marta, "refund").await, vec![margins, queue]);
     assert_eq!(citable(&app, &acme.li, "refund").await, vec![queue]);
@@ -299,7 +310,13 @@ async fn the_picker_finds_readable_notes_by_title_words_or_number(app: Applicati
     assert_eq!(citable(&app, &acme.li, &queue.to_string()).await, vec![queue]);
     assert!(citable(&app, &acme.li, &margins.to_string()).await.is_empty());
     assert!(citable(&app, &acme.li, &(margins + 100).to_string()).await.is_empty());
-    assert_eq!(citable(&app, &acme.li, "").await, vec![queue, refunds]);
+    assert_eq!(
+        citable(&app, &acme.li, "Returns: what to check first").await,
+        vec![returns]
+    );
+    assert_eq!(citable(&app, &acme.li, "returns-what").await, vec![returns]);
+    assert!(citable(&app, &acme.li, ":").await.is_empty());
+    assert_eq!(citable(&app, &acme.li, "").await, vec![returns, queue, refunds]);
 
     Ok(())
 }

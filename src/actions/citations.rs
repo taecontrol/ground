@@ -149,16 +149,27 @@ fn rank(typed: &str, number: i64, title: &str) -> Option<u8> {
         };
     }
     let title = fold(title);
-    let words: Vec<&str> = title
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .collect();
-    let typed: Vec<&str> = typed.split_whitespace().collect();
-    if !typed.iter().all(|part| words.iter().any(|word| word.starts_with(part))) {
+    let in_title = words(&title);
+    let parts = words(typed);
+    let first = parts.first()?;
+    if !parts
+        .iter()
+        .all(|part| in_title.iter().any(|word| word.starts_with(part)))
+    {
         return None;
     }
 
-    Some(if title.starts_with(typed[0]) { 0 } else { 1 })
+    Some(if in_title.first().is_some_and(|word| word.starts_with(first)) {
+        0
+    } else {
+        1
+    })
+}
+
+fn words(text: &str) -> Vec<&str> {
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|word| !word.is_empty())
+        .collect()
 }
 
 fn fold(text: &str) -> String {

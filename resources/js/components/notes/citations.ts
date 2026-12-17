@@ -40,12 +40,8 @@ export function citationsIn(doc: Node): Found[] {
 
 export type Titles = Map<number, string | null>;
 
-export function learn(titles: Titles, citations: NoteCitation[]): Titles {
-    const next = new Map(titles);
-    for (const { number, title } of citations) {
-        next.set(number, title);
-    }
-    return next;
+export function titlesOf(citations: NoteCitation[]): Titles {
+    return new Map(citations.map(({ number, title }) => [number, title]));
 }
 
 interface Options {
@@ -179,8 +175,8 @@ const closed: PickerState = {
     choose: () => {},
 };
 
-export function bySpace(notes: CitableNote[], here: string): CitableNote[] {
-    const spaces = [...new Set([here, ...notes.map((note) => note.space)])];
+export function bySpace(notes: CitableNote[]): CitableNote[] {
+    const spaces = [...new Set(notes.map((note) => note.space))];
     return spaces.flatMap((space) => notes.filter((note) => note.space === space));
 }
 
@@ -226,6 +222,16 @@ export const pickerStore = {
     hide: () => {
         if (picker.open) {
             set(closed);
+        }
+    },
+    renew: async (search: (query: string) => Promise<CitableNote[]>) => {
+        if (!picker.open) {
+            return;
+        }
+        const { query } = picker;
+        const items = await search(query).catch(() => []);
+        if (picker.open && !picker.loading && picker.query === query) {
+            set({ ...picker, items, active: Math.min(picker.active, Math.max(0, items.length - 1)) });
         }
     },
     point: (active: number) => set({ ...picker, active }),
@@ -293,21 +299,24 @@ export const CitationPicker = Extension.create<PickerOptions>({
                 },
                 allow: ({ state, range, isActive }) => {
                     showing = isActive === true;
-                    const $at = state.doc.resolve(range.from);
-                    return !$at.parent.type.spec.code && !$at.marks().some((mark) => outsideProse.has(mark.type.name));
+                    const hash = state.doc.nodeAt(range.from);
+                    return (
+                        !state.doc.resolve(range.from).parent.type.spec.code &&
+                        !hash?.marks.some((mark) => outsideProse.has(mark.type.name))
+                    );
                 },
                 shouldShow: ({ transaction }) => (showing || transaction.docChanged) && options.allowed(transaction),
                 items: ({ query, signal }) => options.search(query, signal),
                 command: ({ editor, range, props }) => {
                     options.onPick(props);
-                    const next = editor.state.doc.textBetween(
-                        range.to,
-                        Math.min(range.to + 1, editor.state.doc.content.size),
-                    );
+                    const spaced = editor.state.doc.textBetween(range.to, range.to + 1, '', '') === ' ';
                     editor
                         .chain()
                         .focus()
-                        .insertContentAt(range, `#${props.number}${next === ' ' ? '' : ' '}`)
+                        .insertContentAt(
+                            { from: range.from, to: spaced ? range.to + 1 : range.to },
+                            `#${props.number} `,
+                        )
                         .run();
                 },
                 render: () => ({

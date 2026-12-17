@@ -108,7 +108,7 @@ export function CitationPickerMenu({ editor }: { editor: Editor }) {
                 role="listbox"
                 aria-label={copy.citeNote}
                 aria-busy={picker.loading}
-                className={cn('max-h-[min(380px,52dvh)] overflow-y-auto', picker.loading && 'opacity-60')}
+                className={cn('max-h-[min(380px,52dvh)] overflow-y-auto', picker.loading && 'pointer-events-none')}
             >
                 {groups.map((group) => (
                     <ul key={group.space} role="group" aria-labelledby={`${id}-${group.space}`} className="pb-1">
