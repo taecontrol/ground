@@ -9,9 +9,9 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::access::{NoteOperation, NotePermit, Refusal, SpaceOperation, SpacePermit, SpaceRule, Stamp};
-use crate::models::{Client, CreateReceipt, Member, MemberKind, Note, NoteVersion};
+use crate::models::{Client, Member, MemberKind, Note, NoteVersion, Receipt};
 
-const SESSION_SECONDS: i64 = 600;
+const SESSION_MICROSECONDS: i64 = 600_000_000;
 
 #[derive(Debug, thiserror::Error, Status)]
 pub enum Rejected {
@@ -143,17 +143,13 @@ pub struct CreateNote {
 impl SpaceOperation for CreateNote {
     type Output = Saved;
 
-    const RULE: SpaceRule = SpaceRule::Write;
+    const RULE: SpaceRule = SpaceRule::Read;
 
     fn space(&self) -> Uuid {
         self.space
     }
 
     async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<Saved> {
-        if self.title.trim().is_empty() && self.body.trim().is_empty() {
-            return Err(Rejected::Empty.into());
-        }
-
         let last: i64 = db::table("note_counter")
             .filter(col("id").eq(1))
             .lock_for_update()
@@ -164,14 +160,7 @@ impl SpaceOperation for CreateNote {
         let key_digest = digest(&("create", stamp.author(), self.request));
         let input_digest = digest(&(self.space, &self.title, &self.body));
 
-        if let Some(receipt) = CreateReceipt::query()
-            .filter(CreateReceipt::key_digest.eq(key_digest.clone()))
-            .first()
-            .await?
-        {
-            if receipt.input_digest != input_digest {
-                return Err(Rejected::Reused.into());
-            }
+        if let Some(receipt) = receipt(&key_digest, &input_digest).await? {
             let note = match receipt.note_id {
                 Some(id) => {
                     Note::query()
@@ -184,7 +173,14 @@ impl SpaceOperation for CreateNote {
             let Some(note) = note else {
                 return Err(Refusal::NotFound.into());
             };
-            return replayed(&note, &stamp, self.request, 1).await;
+            return answer(&note, &receipt, stamp.author()).await;
+        }
+
+        if !permit.may(SpaceRule::Write) {
+            return Err(Refusal::NotOnList.into());
+        }
+        if self.title.trim().is_empty() && self.body.trim().is_empty() {
+            return Err(Rejected::Empty.into());
         }
 
         let number = last + 1;
@@ -206,17 +202,19 @@ impl SpaceOperation for CreateNote {
             text_client: stamp.client(),
             text_at: stamp.at(),
             text_opening: self.opening,
-            text_request: self.request,
         })
         .await?;
-        create!(CreateReceipt {
+        let receipt = create!(Receipt {
             key_digest,
             input_digest,
             note_id: note.id,
+            text_version: 1,
+            seen_text: 0,
+            wrote: true,
         })
         .await?;
 
-        acknowledge(&note, true, false, Vec::new()).await
+        answer(&note, &receipt, stamp.author()).await
     }
 }
 
@@ -241,75 +239,62 @@ impl NoteOperation for SaveNote {
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<Saved> {
         let stamp = permit.stamp();
         let mut note = permit.into_note();
+        let key_digest = digest(&("save", stamp.author(), note.id, self.request));
+        let input_digest = digest(&(&self.title, &self.body));
 
-        if let Some(earlier) = earlier_request(&note, stamp.author(), self.request).await? {
-            if earlier.title != self.title || earlier.body != self.body {
-                return Err(Rejected::Reused.into());
-            }
-            return replayed(&note, &stamp, self.request, self.seen_text).await;
+        if let Some(receipt) = receipt(&key_digest, &input_digest).await? {
+            return answer(&note, &receipt, stamp.author()).await;
         }
 
-        let others = writers_since(&note, self.seen_text, stamp.author()).await?;
-        if note.title == self.title && note.body == self.body {
-            return acknowledge(&note, false, false, others).await;
+        let wrote = note.title != self.title || note.body != self.body;
+        if wrote {
+            let continues = note.text_client == Client::Web
+                && stamp.client() == Client::Web
+                && note.text_by == stamp.author()
+                && note.text_opening == Some(self.opening)
+                && (0..SESSION_MICROSECONDS).contains(&(stamp.at().as_microsecond() - note.text_at.as_microsecond()));
+            let text_version = note.text_version + 1;
+
+            archive(&note).await?;
+            update!(note {
+                title: self.title,
+                body: self.body,
+                text_version,
+                text_group: if continues { note.text_group } else { text_version },
+                text_by: stamp.author(),
+                text_client: stamp.client(),
+                text_at: stamp.at(),
+                text_opening: self.opening,
+            })
+            .await?;
         }
-
-        let continues = note.text_client == Client::Web
-            && stamp.client() == Client::Web
-            && note.text_by == stamp.author()
-            && note.text_opening == Some(self.opening)
-            && (0..SESSION_SECONDS).contains(&(stamp.at().as_second() - note.text_at.as_second()));
-        let text_version = note.text_version + 1;
-        let text_group = if continues { note.text_group } else { text_version };
-
-        archive(&note).await?;
-        update!(note {
-            title: self.title,
-            body: self.body,
-            text_version,
-            text_group,
-            text_by: stamp.author(),
-            text_client: stamp.client(),
-            text_at: stamp.at(),
-            text_opening: self.opening,
-            text_request: self.request,
+        let receipt = create!(Receipt {
+            key_digest,
+            input_digest,
+            note_id: note.id,
+            text_version: note.text_version,
+            seen_text: self.seen_text,
+            wrote,
         })
         .await?;
 
-        acknowledge(&note, !continues, false, others).await
+        answer(&note, &receipt, stamp.author()).await
     }
 }
 
-struct Earlier {
-    title: String,
-    body: String,
-}
-
-async fn earlier_request(note: &Note, author: i64, request: Uuid) -> laravel::Result<Option<Earlier>> {
-    if note.text_request == Some(request) && note.text_by == author {
-        return Ok(Some(Earlier {
-            title: note.title.clone(),
-            body: note.body.clone(),
-        }));
-    }
-
-    Ok(NoteVersion::query()
-        .filter(
-            NoteVersion::note_id.eq(note.id) & NoteVersion::text_request.eq(request) & NoteVersion::text_by.eq(author),
-        )
+async fn receipt(key_digest: &[u8], input_digest: &[u8]) -> laravel::Result<Option<Receipt>> {
+    let Some(receipt) = Receipt::query()
+        .filter(Receipt::key_digest.eq(key_digest.to_vec()))
         .first()
         .await?
-        .map(|version| Earlier {
-            title: version.title,
-            body: version.body,
-        }))
-}
+    else {
+        return Ok(None);
+    };
+    if receipt.input_digest != input_digest {
+        return Err(Rejected::Reused.into());
+    }
 
-async fn replayed(note: &Note, stamp: &Stamp, request: Uuid, seen_text: i32) -> laravel::Result<Saved> {
-    let current = note.text_request == Some(request) && note.text_by == stamp.author();
-    let others = writers_since(note, seen_text, stamp.author()).await?;
-
-    acknowledge(note, false, !current, others).await
+    Ok(Some(receipt))
 }
 
 async fn archive(note: &Note) -> laravel::Result<()> {
@@ -324,53 +309,102 @@ async fn archive(note: &Note) -> laravel::Result<()> {
         text_client: note.text_client,
         text_at: note.text_at,
         text_opening: note.text_opening,
-        text_request: note.text_request,
     })
     .await?;
 
     Ok(())
 }
 
-async fn writers_since(note: &Note, seen_text: i32, author: i64) -> laravel::Result<Vec<Writer>> {
-    let mut wrote: Vec<(i32, i64, Client)> = NoteVersion::query()
-        .filter(NoteVersion::note_id.eq(note.id) & NoteVersion::text_version.gt(seen_text))
+struct Text {
+    version: i32,
+    group: i32,
+    title: String,
+    body: String,
+    by: i64,
+    client: Client,
+    at: Timestamp,
+}
+
+impl From<&Note> for Text {
+    fn from(note: &Note) -> Self {
+        Text {
+            version: note.text_version,
+            group: note.text_group,
+            title: note.title.clone(),
+            body: note.body.clone(),
+            by: note.text_by,
+            client: note.text_client,
+            at: note.text_at,
+        }
+    }
+}
+
+impl From<NoteVersion> for Text {
+    fn from(version: NoteVersion) -> Self {
+        Text {
+            version: version.text_version,
+            group: version.text_group,
+            title: version.title,
+            body: version.body,
+            by: version.text_by,
+            client: version.text_client,
+            at: version.text_at,
+        }
+    }
+}
+
+async fn texts(note: &Note, after: i32, through: i32) -> laravel::Result<Vec<Text>> {
+    let mut texts: Vec<Text> = NoteVersion::query()
+        .filter(
+            NoteVersion::note_id.eq(note.id)
+                & NoteVersion::text_version.gt(after)
+                & NoteVersion::text_version.le(through),
+        )
+        .order_by(NoteVersion::text_version.asc())
         .get()
         .await?
         .into_iter()
-        .map(|version| (version.text_version, version.text_by, version.text_client))
+        .map(Text::from)
         .collect();
-    if note.text_version > seen_text {
-        wrote.push((note.text_version, note.text_by, note.text_client));
+    if (after + 1..=through).contains(&note.text_version) {
+        texts.push(Text::from(note));
     }
-    wrote.retain(|(_, member, _)| *member != author);
-    wrote.sort_by_key(|(version, _, _)| *version);
 
-    let mut latest: Vec<(i64, Client)> = Vec::new();
-    for (_, member, client) in wrote {
-        latest.retain(|(seen, _)| *seen != member);
-        latest.push((member, client));
-    }
-    let members = members(latest.iter().map(|(member, _)| *member)).await?;
-
-    Ok(latest
-        .into_iter()
-        .map(|(member, client)| writer(&members, member, client))
-        .collect())
+    Ok(texts)
 }
 
-async fn acknowledge(note: &Note, new_version: bool, superseded: bool, others: Vec<Writer>) -> laravel::Result<Saved> {
-    let members = members([note.text_by]).await?;
+async fn answer(note: &Note, receipt: &Receipt, author: i64) -> laravel::Result<Saved> {
+    let version = receipt.text_version;
+    let mut texts = texts(note, receipt.seen_text.min(version - 1), version).await?;
+    let text = texts
+        .pop()
+        .filter(|text| text.version == version)
+        .ok_or_else(|| laravel::abort(500))?;
+
+    let mut others: Vec<(i64, Client)> = Vec::new();
+    for earlier in texts.iter().filter(|earlier| earlier.by != author) {
+        others.retain(|(member, _)| *member != earlier.by);
+        others.push((earlier.by, earlier.client));
+    }
+    if text.by != author && version > receipt.seen_text {
+        others.retain(|(member, _)| *member != text.by);
+        others.push((text.by, text.client));
+    }
+    let members = members(others.iter().map(|(member, _)| *member).chain([text.by])).await?;
 
     Ok(Saved {
         number: note.number,
-        text_version: note.text_version,
-        title: note.title.clone(),
-        body: note.body.clone(),
-        by: writer(&members, note.text_by, note.text_client),
-        at: note.text_at,
-        new_version,
-        superseded,
-        also_changed_by: others,
+        text_version: version,
+        by: writer(&members, text.by, text.client),
+        at: text.at,
+        new_version: receipt.wrote && text.group == version,
+        superseded: note.text_version > version,
+        also_changed_by: others
+            .into_iter()
+            .map(|(member, client)| writer(&members, member, client))
+            .collect(),
+        title: text.title,
+        body: text.body,
     })
 }
 

@@ -1,15 +1,18 @@
 import { useSyncExternalStore } from 'react';
 import { send } from '@/lib/api';
-import type { NoteWriter, SavedNote } from '@/types';
+import type { NoteWriter, SavedNote, ShownNote } from '@/types';
 
 export interface Text {
     title: string;
     body: string;
 }
 
-export type Saving = 'idle' | 'pending' | 'retrying' | 'stopped';
+export type Saving = 'idle' | 'pending' | 'retrying' | 'refused' | 'too_long';
+
+export type Basis = Pick<SavedNote, 'title' | 'body' | 'by' | 'at' | 'text_version'>;
 
 export interface Session {
+    key: string;
     opening: string;
     space: string;
     number: number | null;
@@ -23,10 +26,18 @@ export interface Session {
     released: boolean;
 }
 
+export interface Start {
+    key: string;
+    text: Text;
+    seen: number;
+    basis: Basis | null;
+}
+
 const IDLE_MS = 900;
 const RETRY_MS = 2500;
 
 const sessions = new Map<string, Session>();
+const latest = new Map<number, SavedNote>();
 const timers = new Map<string, number>();
 const listeners = new Set<() => void>();
 let failing: number[] = [];
@@ -52,12 +63,11 @@ const waiting = (session: Session) =>
 
 const unsaved = (session: Session) => session.sending !== null || waiting(session);
 
-const settled = (session: Session) =>
-    !unsaved(session) || session.saving === 'retrying' || session.saving === 'stopped';
+const troubled = (session: Session) => session.saving !== 'idle' && session.saving !== 'pending';
 
 function notify() {
     const now = [...sessions.values()]
-        .filter((session) => session.number !== null && (session.saving === 'retrying' || session.saving === 'stopped'))
+        .filter((session) => session.number !== null && troubled(session))
         .map((session) => session.number as number);
     if (now.join() !== failing.join()) {
         failing = now;
@@ -67,16 +77,16 @@ function notify() {
     }
 }
 
-function patch(opening: string, change: Partial<Session>) {
-    const session = sessions.get(opening);
+function patch(key: string, change: Partial<Session>) {
+    const session = sessions.get(key);
     if (!session) {
         return;
     }
     const next = { ...session, ...change };
     if (next.released && !unsaved(next)) {
-        sessions.delete(opening);
+        sessions.delete(key);
     } else {
-        sessions.set(opening, next);
+        sessions.set(key, next);
     }
     notify();
 }
@@ -87,13 +97,34 @@ function warnBeforeUnload(event: BeforeUnloadEvent) {
     }
 }
 
-export function begin(opening: string, space: string, number: number | null, seen: number, baseline: Text) {
-    if (sessions.has(opening)) {
+export function resume(note: ShownNote | null): Start {
+    if (note === null) {
+        return { key: uuid(), text: { title: '', body: '' }, seen: 0, basis: null };
+    }
+    const known = latest.get(note.number);
+    const basis = known && known.text_version > note.text_version ? known : note;
+    const live = [...sessions.values()].find((session) => session.number === note.number);
+    if (live) {
+        return { key: live.key, text: live.draft, seen: live.seen, basis: live.last ?? basis };
+    }
+
+    return {
+        key: uuid(),
+        text: { title: basis.title, body: basis.body },
+        seen: basis.text_version,
+        basis,
+    };
+}
+
+export function begin(key: string, space: string, number: number | null, seen: number, baseline: Text) {
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    if (sessions.has(key)) {
+        patch(key, { released: false });
         return;
     }
-    window.addEventListener('beforeunload', warnBeforeUnload);
-    sessions.set(opening, {
-        opening,
+    sessions.set(key, {
+        key,
+        opening: uuid(),
         space,
         number,
         seen,
@@ -108,45 +139,48 @@ export function begin(opening: string, space: string, number: number | null, see
     notify();
 }
 
-export function edit(opening: string, draft: Text) {
-    const session = sessions.get(opening);
-    if (!session || session.saving === 'stopped') {
+export function edit(key: string, typed: Text) {
+    const session = sessions.get(key);
+    if (!session) {
         return;
     }
-    window.clearTimeout(timers.get(opening));
+    const draft = { title: typed.title, body: typed.body.replaceAll('\0', '') };
+    if (session.sending) {
+        patch(key, { draft });
+        return;
+    }
+    window.clearTimeout(timers.get(key));
     const next = { ...session, draft };
-    patch(opening, {
-        draft,
-        saving: session.sending ? session.saving : waiting(next) ? 'pending' : 'idle',
-    });
-    if (waiting(next) && !session.sending) {
+    patch(key, { draft, saving: waiting(next) ? 'pending' : 'idle' });
+    if (waiting(next)) {
         timers.set(
-            opening,
-            window.setTimeout(() => push(opening), IDLE_MS),
+            key,
+            window.setTimeout(() => push(key), IDLE_MS),
         );
     }
 }
 
-function push(opening: string) {
-    window.clearTimeout(timers.get(opening));
-    const session = sessions.get(opening);
-    if (!session || session.sending || session.saving === 'stopped') {
+function push(key: string) {
+    window.clearTimeout(timers.get(key));
+    const session = sessions.get(key);
+    if (!session || session.sending) {
         return;
     }
     if (!waiting(session)) {
-        patch(opening, { saving: 'idle' });
+        patch(key, { saving: 'idle' });
         return;
     }
-    void deliver(opening, { request: uuid(), text: session.draft });
+    void deliver(key, { request: uuid(), text: session.draft });
 }
 
-async function deliver(opening: string, sending: { request: string; text: Text }) {
-    const session = sessions.get(opening);
+async function deliver(key: string, sending: { request: string; text: Text }) {
+    const session = sessions.get(key);
     if (!session) {
         return;
     }
-    patch(opening, { sending, saving: session.saving === 'retrying' ? 'retrying' : 'pending' });
+    patch(key, { sending, saving: session.saving === 'retrying' ? 'retrying' : 'pending' });
     const { request, text } = sending;
+    const { opening } = session;
     const reply =
         session.number === null
             ? await send<SavedNote>('post', `/spaces/${session.space}/notes`, { opening, request, ...text })
@@ -156,56 +190,63 @@ async function deliver(opening: string, sending: { request: string; text: Text }
                   seen_text: session.seen,
                   ...text,
               });
-    const now = sessions.get(opening);
+    const now = sessions.get(key);
     if (!now) {
         return;
     }
     if (reply.ok && reply.body) {
         const ack = reply.body;
-        const also = now.also.filter((writer) => !ack.also_changed_by.some((more) => more.name === writer.name));
-        patch(opening, {
+        const known = latest.get(ack.number);
+        if (!known || known.text_version <= ack.text_version) {
+            latest.set(ack.number, ack);
+        }
+        const also = ack.new_version
+            ? []
+            : now.also.filter((writer) => !ack.also_changed_by.some((more) => more.name === writer.name));
+        patch(key, {
             sending: null,
             number: ack.number,
             seen: ack.text_version,
-            acked: { title: ack.title, body: ack.body },
+            acked: text,
             also: [...also, ...ack.also_changed_by],
             last: ack,
             saving: 'idle',
         });
-        push(opening);
+        push(key);
         return;
     }
     if (reply.status === 0 || reply.status === 408 || reply.status === 429 || reply.status >= 500) {
-        patch(opening, { saving: 'retrying' });
+        patch(key, { saving: 'retrying' });
         timers.set(
-            opening,
-            window.setTimeout(() => void deliver(opening, sending), RETRY_MS),
+            key,
+            window.setTimeout(() => void deliver(key, sending), RETRY_MS),
         );
         return;
     }
-    patch(opening, { sending: null, saving: 'stopped' });
+    patch(key, { sending: null, saving: reply.status === 422 ? 'too_long' : 'refused' });
 }
 
-export function release(opening: string) {
-    const session = sessions.get(opening);
+export function release(key: string) {
+    const session = sessions.get(key);
     if (!session) {
         return;
     }
-    if (!session.sending && waiting(session)) {
-        push(opening);
+    if (!session.sending && session.saving === 'pending') {
+        push(key);
     }
-    patch(opening, { released: true });
+    patch(key, { released: true, opening: uuid() });
 }
 
-export function saveNow(): Promise<void> {
+export function saveNow(space: string): Promise<void> {
+    const pending = (session: Session) => session.space === space && session.saving === 'pending' && unsaved(session);
     for (const session of sessions.values()) {
-        if (!session.sending && waiting(session)) {
-            push(session.opening);
+        if (pending(session) && !session.sending) {
+            push(session.key);
         }
     }
     return new Promise((resolve) => {
         const check = () => {
-            if ([...sessions.values()].every(settled)) {
+            if (![...sessions.values()].some(pending)) {
                 listeners.delete(check);
                 resolve();
             }
@@ -222,10 +263,10 @@ function subscribe(listener: () => void) {
     };
 }
 
-export function useSession(opening: string): Session | undefined {
+export function useSession(key: string): Session | undefined {
     return useSyncExternalStore(
         subscribe,
-        () => sessions.get(opening),
+        () => sessions.get(key),
         () => undefined,
     );
 }

@@ -309,9 +309,10 @@ export const en = {
     closeNote: 'Close note',
     saving: 'Saving…',
     saved: 'Saved',
-    notSavedRetrying: 'Not saved · retrying',
+    notSaved: 'Not saved',
     saveRetrying: 'Couldn’t save. Retrying…',
     saveStopped: 'Ground can’t save this note. Copy your text before you leave.',
+    saveTooLong: 'This note is too long to save. Shorten it and Ground saves it again.',
     alsoChanged:
         '{names} also changed this note while you were writing. Your version was saved, and theirs is kept as an earlier version.',
     byWriter: 'By {name}',

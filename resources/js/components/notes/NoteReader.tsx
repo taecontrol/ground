@@ -9,7 +9,7 @@ import type { ShownNote } from '@/types';
 import { Byline, EditLine } from './Attribution';
 import { useNoteEditor } from './editor';
 import { FormatButton, PlusButton, SlashMenu, TableBar } from './EditorMenus';
-import { begin, edit, release, useSession, uuid } from './saving';
+import { begin, edit, release, resume, useSession } from './saving';
 import { slashStore } from './slash';
 
 const noteText = cn(
@@ -45,36 +45,35 @@ interface Props {
 
 export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props) {
     const { copy } = useLocale();
-    const [opening] = useState(uuid);
-    const session = useSession(opening);
-    const [title, setTitle] = useState(note?.title ?? '');
+    const [start] = useState(() => resume(note));
+    const { key } = start;
+    const session = useSession(key);
+    const [title, setTitle] = useState(start.text.title);
     const titleRef = useRef(title);
     titleRef.current = title;
     const editor = useNoteEditor({
-        markdown: note?.body ?? '',
+        markdown: start.text.body,
         editable: writable,
         copy,
-        onChange: (body) => edit(opening, { title: titleRef.current, body }),
+        onChange: (body) => edit(key, { title: titleRef.current, body }),
     });
     const titleField = useRef<HTMLTextAreaElement>(null);
     const header = useRef<HTMLDivElement>(null);
     const number = session?.number ?? note?.number ?? null;
     const last = session?.last;
-    const by = last?.by ?? note?.by;
-    const at = last?.at ?? note?.at;
+    const basis = last ?? start.basis;
     const origin = note?.origin ?? (last && number !== null ? last.by : null);
-    const edited = (last?.text_version ?? note?.text_version ?? 1) > 1;
 
     useLayoutEffect(() => {
         if (editor) {
-            begin(opening, space, note?.number ?? null, note?.text_version ?? 0, {
-                title: note?.title ?? '',
+            begin(key, space, note?.number ?? null, start.seen, {
+                title: start.text.title,
                 body: editor.getMarkdown(),
             });
         }
-    }, [editor, opening, space, note?.number, note?.text_version, note?.title]);
+    }, [editor, key, space, note?.number, start]);
 
-    useEffect(() => () => release(opening), [opening]);
+    useEffect(() => () => release(key), [key]);
 
     const shownNumber = useRef(note?.number);
     shownNumber.current = note?.number;
@@ -186,9 +185,13 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
                         onClick={onClose}
                     />
                 </div>
-                {(session?.saving === 'retrying' || session?.saving === 'stopped') && (
+                {session?.saving !== undefined && session.saving !== 'idle' && session.saving !== 'pending' && (
                     <span role="alert" className="w-full px-1 py-1 text-red">
-                        {session.saving === 'retrying' ? copy.saveRetrying : copy.saveStopped}
+                        {session.saving === 'retrying'
+                            ? copy.saveRetrying
+                            : session.saving === 'too_long'
+                              ? copy.saveTooLong
+                              : copy.saveStopped}
                     </span>
                 )}
                 {session && session.also.length > 0 && (
@@ -220,7 +223,7 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
                                 onChange={(event) => {
                                     const next = event.target.value.replace(/\p{Cc}+/gu, ' ');
                                     setTitle(next);
-                                    edit(opening, { title: next, body: editor?.getMarkdown() ?? note?.body ?? '' });
+                                    edit(key, { title: next, body: editor?.getMarkdown() ?? note?.body ?? '' });
                                 }}
                                 onKeyDown={(event) => {
                                     if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
@@ -234,7 +237,7 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
                             <h2>{note?.title || copy.untitled}</h2>
                         )}
                     </div>
-                    {by && at && <EditLine by={by} at={at} edited={edited} />}
+                    {basis && <EditLine by={basis.by} at={basis.at} edited={basis.text_version > 1} />}
                     <EditorContent
                         editor={editor}
                         className={cn('mt-5', noteText, !writable && 'border-t border-rule pt-5')}

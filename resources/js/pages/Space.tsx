@@ -96,27 +96,31 @@ export default function Space() {
     async function leave() {
         if (!open) {
             over(`${base}/leave`);
-        } else if (await act('delete', `${base}/membership`)) {
+            return;
+        }
+        await saveNow(space.id);
+        if (await act('delete', `${base}/membership`)) {
             setLeft(true);
             focusSoon('[data-empty-action]');
         }
     }
 
-    const leaveForGood = async () => setProblem(await changeAndLand('delete', `${base}/membership`, '/spaces', 'land'));
+    async function leaveForGood() {
+        await saveNow(space.id);
+        setProblem(await changeAndLand('delete', `${base}/membership`, '/spaces', 'land'));
+    }
 
     const reading = note !== null || creating !== undefined;
     const member = space.on_list;
 
-    async function openNote(number: number) {
+    function openNote(number: number) {
         if (number === note?.number) {
             return;
         }
-        await saveNow();
         router.visit(`/notes/${number}`, { preserveState: true, preserveScroll: true });
     }
 
-    async function newNote() {
-        await saveNow();
+    function newNote() {
         router.push({
             url: base,
             preserveState: true,
@@ -125,9 +129,8 @@ export default function Space() {
         });
     }
 
-    async function closeNote() {
+    function closeNote() {
         const number = note?.number;
-        await saveNow();
         router.visit(base, {
             preserveState: true,
             preserveScroll: true,

@@ -30,7 +30,6 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.enumeration("text_client", ["web"]);
             table.timestamp("text_at");
             table.uuid("text_opening").nullable();
-            table.uuid("text_request").nullable();
             table.timestamps();
 
             table.index(["space_id", "text_at"]);
@@ -55,20 +54,21 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.enumeration("text_client", ["web"]);
             table.timestamp("text_at");
             table.uuid("text_opening").nullable();
-            table.uuid("text_request").nullable();
             table.timestamps();
 
             table.unique(["note_id", "text_version"]);
-            table.index(["note_id", "text_request"]);
         })
         .await?;
 
     tx.schema()
-        .create("create_receipts", |table| {
+        .create("receipts", |table| {
             table.id();
             table.binary("key_digest").unique();
             table.binary("input_digest");
             table.foreign_uuid("note_id").nullable().references("notes").null_on_delete();
+            table.integer("text_version");
+            table.integer("seen_text");
+            table.boolean("wrote");
             table.timestamps();
         })
         .await

@@ -21,7 +21,6 @@ pub struct Note {
     pub text_client: Client,
     pub text_at: Timestamp,
     pub text_opening: Option<Uuid>,
-    pub text_request: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -39,17 +38,19 @@ pub struct NoteVersion {
     pub text_client: Client,
     pub text_at: Timestamp,
     pub text_opening: Option<Uuid>,
-    pub text_request: Option<Uuid>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
 
 #[model]
-pub struct CreateReceipt {
+pub struct Receipt {
     pub id: i64,
     pub key_digest: Vec<u8>,
     pub input_digest: Vec<u8>,
     pub note_id: Option<Uuid>,
+    pub text_version: i32,
+    pub seen_text: i32,
+    pub wrote: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

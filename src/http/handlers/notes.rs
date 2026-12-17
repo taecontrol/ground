@@ -16,7 +16,7 @@ pub struct NewNote {
     pub request: Uuid,
     #[validate(max_length(200), not_regex(r"\p{Cc}"))]
     pub title: String,
-    #[validate(max_length(200000))]
+    #[validate(max_length(200000), not_regex(r"\x00"))]
     pub body: String,
 }
 
@@ -29,7 +29,7 @@ pub struct Draft {
     pub seen_text: i32,
     #[validate(max_length(200), not_regex(r"\p{Cc}"))]
     pub title: String,
-    #[validate(max_length(200000))]
+    #[validate(max_length(200000), not_regex(r"\x00"))]
     pub body: String,
 }
 

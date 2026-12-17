@@ -314,9 +314,10 @@ export const es: Copy = {
     closeNote: 'Cerrar nota',
     saving: 'Guardando…',
     saved: 'Guardado',
-    notSavedRetrying: 'Sin guardar · reintentando',
+    notSaved: 'Sin guardar',
     saveRetrying: 'No se pudo guardar. Reintentando…',
     saveStopped: 'Ground no puede guardar esta nota. Copia tu texto antes de salir.',
+    saveTooLong: 'Esta nota es demasiado larga para guardarla. Acórtala y Ground la volverá a guardar.',
     alsoChanged:
         '{names} también cambió esta nota mientras escribías. Se guardó tu versión, y la suya queda como versión anterior.',
     byWriter: 'Por {name}',

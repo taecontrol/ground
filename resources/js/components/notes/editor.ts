@@ -10,23 +10,40 @@ import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Suggestion from '@tiptap/suggestion';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import type { Copy } from '@/i18n/en';
 import { blocksFor, slashStore, type Block } from './slash';
 
 export type { Editor };
 
-const literalLineStart = /^( {0,3})(#{1,6}(?=\s|$)|>|[-+](?=\s|$)|-(?=-{2,}\s*$)|=+(?=\s*$)|\d{1,9}(?=[.)](?:\s|$)))/;
+const blockMarker = /^(#{1,6}(?=\s|$)|>|[-+](?=\s|$)|-(?=-{2,}\s*$)|=+(?=\s*$)|\d{1,9}(?=[.)](?:\s|$)))/;
 
 function literalLine(line: string): string {
-    return line.replace(literalLineStart, (_, indent: string, marker: string) =>
-        /\d/.test(marker) ? `${indent}${marker}\\` : `${indent}\\${marker}`,
+    if (/^[ \t]/.test(line)) {
+        return `&#${line.charCodeAt(0)};${line.slice(1)}`;
+    }
+
+    return line.replace(blockMarker, (marker: string) => (/\d/.test(marker) ? `${marker}\\` : `\\${marker}`));
+}
+
+const entity = (run: string) => run.replace(/[ \t]/g, (space) => `&#${space.charCodeAt(0)};`);
+
+function literalCellLine(line: string): string {
+    return line.replace(/[ \t]+/g, (run: string, at: number) =>
+        at === 0 || at + run.length === line.length || run.startsWith('\t') ? entity(run) : ` ${entity(run.slice(1))}`,
     );
 }
 
+const hardBreak = '  \n';
+
 const LiteralParagraph = Paragraph.extend({
     renderMarkdown(node, helpers, context) {
-        return (this.parent?.(node, helpers, context) ?? '').split('\n').map(literalLine).join('\n');
+        const rendered = this.parent?.(node, helpers, context) ?? '';
+        if (context.parentType === 'table') {
+            return rendered.split(hardBreak).map(literalCellLine).join(hardBreak);
+        }
+
+        return rendered.split('\n').map(literalLine).join('\n');
     },
 });
 
@@ -156,7 +173,7 @@ export function useNoteEditor({ markdown, editable, copy, onChange }: Options): 
         },
     });
 
-    return useEditor(
+    const editor = useEditor(
         {
             extensions: [
                 StarterKit.configure({ paragraph: false, link: { openOnClick: !editable } }),
@@ -202,6 +219,14 @@ export function useNoteEditor({ markdown, editable, copy, onChange }: Options): 
             },
             onUpdate: ({ editor }) => current.current.onChange?.(editor.getMarkdown()),
         },
-        [editable],
+        [],
     );
+
+    useEffect(() => {
+        if (editor && editor.isEditable !== editable) {
+            editor.setEditable(editable, false);
+        }
+    }, [editor, editable]);
+
+    return editor;
 }

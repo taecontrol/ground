@@ -80,9 +80,9 @@ function Row({
             aria-current={active ? 'page' : undefined}
             className={cn(
                 pressable,
-                'group relative grid min-h-[50px] w-full grid-cols-[64px_1fr_190px_74px] items-center gap-3 px-3 text-left text-[15px] font-normal hover:bg-tint focus-visible:-outline-offset-3',
+                'group relative grid min-h-[50px] w-full grid-cols-[64px_1fr_190px_minmax(74px,auto)] items-center gap-3 px-3 text-left text-[15px] font-normal hover:bg-tint focus-visible:-outline-offset-3',
                 'after:pointer-events-none after:absolute after:inset-x-3 after:bottom-0 after:border-b after:border-rule/65',
-                '@max-[958px]:grid-cols-[56px_1fr_68px] @max-[780px]:min-h-[68px] @max-[780px]:grid-cols-[auto_1fr_auto] @max-[780px]:gap-x-2 @max-[780px]:gap-y-1 @max-[780px]:py-2.5',
+                '@max-[958px]:grid-cols-[56px_1fr_minmax(68px,auto)] @max-[780px]:min-h-[68px] @max-[780px]:grid-cols-[auto_1fr_auto] @max-[780px]:gap-x-2 @max-[780px]:gap-y-1 @max-[780px]:py-2.5',
                 active && 'bg-sky after:border-transparent hover:bg-sky',
             )}
             onClick={() => onOpen(row.number)}
@@ -102,22 +102,22 @@ function Row({
                 title={`${row.by.name} · ${clientName(row.by, copy)}`}
                 className="flex min-w-0 items-center gap-1.5 text-[14px] text-sub @max-[958px]:hidden @max-[780px]:row-start-2 @max-[780px]:flex @max-[780px]:text-[13px]"
             >
-                {failing ? (
-                    <span className="truncate font-medium text-red">{copy.notSavedRetrying}</span>
-                ) : (
-                    <>
-                        <span className="truncate">{row.by.name}</span>
-                        <AgentBadge writer={row.by} />
-                    </>
-                )}
+                <span className="truncate">{row.by.name}</span>
+                <AgentBadge writer={row.by} />
             </span>
-            <time
-                title={fullTime(row.at, locale)}
-                dateTime={row.at}
-                className="text-right text-[14px] whitespace-nowrap text-sub @max-[780px]:row-start-2 @max-[780px]:text-[13px]"
-            >
-                {shortTime(row.at, locale)}
-            </time>
+            {failing ? (
+                <span className="text-right text-[14px] font-medium whitespace-nowrap text-red @max-[780px]:row-start-2 @max-[780px]:text-[13px]">
+                    {copy.notSaved}
+                </span>
+            ) : (
+                <time
+                    title={fullTime(row.at, locale)}
+                    dateTime={row.at}
+                    className="text-right text-[14px] whitespace-nowrap text-sub @max-[780px]:row-start-2 @max-[780px]:text-[13px]"
+                >
+                    {shortTime(row.at, locale)}
+                </time>
+            )}
         </button>
     );
 }
