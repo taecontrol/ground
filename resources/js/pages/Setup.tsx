@@ -51,13 +51,13 @@ export default function Setup() {
         flash,
     } = usePage<Props>();
     const { copy } = useLocale();
-    const [{ step, details }, setForm] = useState(() => initialSetup(status, setupStep));
+    const [form, setForm] = useState(() => initialSetup(status, setupStep));
     const [request, setRequest] = useState(status);
     const reference = request?.reference ?? '';
     const approved = request?.state === 'approved';
-    useSetupDraft(request, step, details, reopenSetup);
+    const { step, details, invalid = [] } = form;
+    useSetupDraft(request, form, reopenSetup);
     const [checked, setChecked] = useState<Set<keyof Details>>(new Set());
-    const [rejected, setRejected] = useState<Partial<Details>>({});
     const [leaving, setLeaving] = useState(false);
     const [startError, setStartError] = useState<'startFailed' | 'wrongAddress' | 'noPasskeys' | null>(null);
     const outside = useRef<HTMLDivElement>(null);
@@ -91,6 +91,14 @@ export default function Setup() {
 
     useEffect(() => {
         if (!approved || step === 'waiting' || step === 'opening' || setupStep === step) return;
+        if (setupStep && SUNK[setupStep] > SUNK[step]) {
+            const distance = SUNK[setupStep] - SUNK[step];
+            const paths = earlierPaths();
+            if (paths[distance - 1] === '/setup' && initialSetup(request).step === step) {
+                window.history.go(-distance);
+                return;
+            }
+        }
         const entry = {
             url: step === 'community' ? '/setup' : '/setup?step=' + SUNK[step],
             preserveState: true,
@@ -185,16 +193,20 @@ export default function Setup() {
         return () => window.clearTimeout(timer);
     }, [step, approved, go]);
 
-    const problems = problemsOf(details, rejected);
+    const problems = problemsOf(details, invalid);
     const errorOf = (field: keyof Details): string | null => {
-        const refused = rejected[field] !== undefined && rejected[field] === details[field];
+        const refused = invalid.includes(field);
         if (!refused && (!checked.has(field) || !problems.has(field))) {
             return null;
         }
         return { community: copy.communityError, person: copy.personError, email: copy.emailError }[field];
     };
     const change = (field: keyof Details) => (value: string) =>
-        setForm((form) => ({ ...form, details: { ...form.details, [field]: value } }));
+        setForm((form) => ({
+            ...form,
+            invalid: form.invalid?.filter((key) => key !== field),
+            details: { ...form.details, [field]: value },
+        }));
     const advance = (fields: (keyof Details)[], next: FormStep) => {
         if (fields.some((field) => problems.has(field))) {
             setChecked(new Set(fields));
@@ -206,19 +218,11 @@ export default function Setup() {
         go(next, 'forward');
     };
 
-    function back(previous: FormStep) {
-        if (earlierPaths()[0] === '/setup' && initialSetup(request).step === step) {
-            window.history.back();
-        } else {
-            go(previous, 'back');
-        }
-    }
-
     function refuse(errors: Partial<Record<'community' | 'name' | 'email', string[]>>) {
         const fields = (['community', 'person', 'email'] as const).filter(
             (field) => errors[field === 'person' ? 'name' : field],
         );
-        setRejected(Object.fromEntries(fields.map((field) => [field, details[field]])));
+        setForm((form) => ({ ...form, invalid: fields }));
         go(fields.includes('community') ? 'community' : 'person', 'back');
     }
 
@@ -355,7 +359,7 @@ export default function Setup() {
                     onPerson={change('person')}
                     onEmail={change('email')}
                     onNext={() => advance(['person', 'email'], 'passkey')}
-                    onBack={() => back('community')}
+                    onBack={() => go('community', 'back')}
                 />
             )}
             {step === 'passkey' && (
@@ -366,7 +370,7 @@ export default function Setup() {
                     name={details.person.trim()}
                     email={details.email.trim()}
                     register={register}
-                    back={() => back('person')}
+                    back={() => go('person', 'back')}
                 />
             )}
         </Outside>
@@ -387,8 +391,8 @@ function reopenSetup() {
     });
 }
 
-function problemsOf(details: Details, rejected: Partial<Details>): Set<keyof Details> {
-    const problems = new Set<keyof Details>();
+function problemsOf(details: Details, invalid: (keyof Details)[]): Set<keyof Details> {
+    const problems = new Set(invalid);
     if (!details.community.trim()) {
         problems.add('community');
     }
@@ -398,9 +402,6 @@ function problemsOf(details: Details, rejected: Partial<Details>): Set<keyof Det
     if (!isEmail(details.email.trim())) {
         problems.add('email');
     }
-    (Object.keys(rejected) as (keyof Details)[])
-        .filter((field) => rejected[field] === details[field])
-        .forEach((field) => problems.add(field));
     return problems;
 }
 

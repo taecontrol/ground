@@ -120,8 +120,7 @@ pub async fn approve(reference: &str) -> laravel::Result<Approval> {
             .filter(
                 EnrolmentGrant::kind.eq(GrantKind::Setup)
                     & EnrolmentGrant::reference.eq(EnrolmentGrant::normalize_reference(reference))
-                    & EnrolmentGrant::used_at.is_null()
-                    & EnrolmentGrant::expires_at.gt(laravel::now()),
+                    & EnrolmentGrant::used_at.is_null(),
             )
             .lock_for_update()
             .first()
@@ -129,14 +128,15 @@ pub async fn approve(reference: &str) -> laravel::Result<Approval> {
         else {
             return Ok(Approval::NotFound);
         };
+        let now = Timestamp::from(laravel::now());
+        if grant.expires_at <= now {
+            return Ok(Approval::NotFound);
+        }
         if grant.approved_at.is_some() {
             return Ok(Approval::AlreadyApproved);
         }
 
-        update!(grant {
-            approved_at: laravel::now()
-        })
-        .await?;
+        update!(grant { approved_at: now }).await?;
         Ok(Approval::Approved)
     })
     .await

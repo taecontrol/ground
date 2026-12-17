@@ -18,6 +18,7 @@ export type Step = 'opening' | 'waiting' | FormStep;
 interface Form {
     step: Step;
     details: Details;
+    invalid?: (keyof Details)[];
 }
 
 export function initialSetup(request: SetupStatus | null, historyStep?: FormStep): Form {
@@ -38,10 +39,15 @@ function readDraft(request: SetupStatus, historyStep?: FormStep): Form | null {
         if (typeof community !== 'string' || typeof person !== 'string' || typeof email !== 'string') return null;
         if (community.length > 80 || person.length > 120 || email.length > 254) return null;
         const details = { community, person, email };
+        const invalid = (['community', 'person', 'email'] as const).filter(
+            (field) => Array.isArray(draft.invalid) && draft.invalid.includes(field),
+        );
+        if (invalid.includes('community')) return { step: 'community', details, invalid };
+        if (step === 'passkey' && invalid.length) return { step: 'person', details, invalid };
         if (step !== 'community' && !community.trim()) return historyStep ? { step: 'community', details } : null;
         if (step === 'passkey' && (!person.trim() || !isEmail(email.trim())))
             return historyStep ? { step: 'person', details } : null;
-        return { step, details };
+        return { step, details, invalid };
     } catch {
         return null;
     }
@@ -55,7 +61,7 @@ export function discardSetupDraft() {
     }
 }
 
-export function useSetupDraft(request: SetupStatus | null, step: Step, details: Details, onEnd: () => void) {
+export function useSetupDraft(request: SetupStatus | null, { step, details, invalid }: Form, onEnd: () => void) {
     const expiresAt = request?.state === 'approved' ? request.expires_at : null;
     const reference = request?.reference;
 
@@ -94,9 +100,18 @@ export function useSetupDraft(request: SetupStatus | null, step: Step, details: 
             return;
         }
         try {
-            sessionStorage.setItem(KEY, JSON.stringify({ reference, expiresAt, step, ...details }));
+            sessionStorage.setItem(
+                KEY,
+                JSON.stringify({
+                    reference,
+                    expiresAt,
+                    step,
+                    ...details,
+                    invalid: invalid?.length ? invalid : undefined,
+                }),
+            );
         } catch {
             discardSetupDraft();
         }
-    }, [expiresAt, reference, step, details]);
+    }, [expiresAt, reference, step, details, invalid]);
 }
