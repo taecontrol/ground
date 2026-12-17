@@ -5,7 +5,7 @@ import { TableCell, TableHeader, TableKit } from '@tiptap/extension-table';
 import { Placeholder } from '@tiptap/extensions';
 import { Markdown } from '@tiptap/markdown';
 import type { Fragment, Node } from '@tiptap/pm/model';
-import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
+import { EditorState, Plugin, PluginKey, TextSelection, type Selection, type Transaction } from '@tiptap/pm/state';
 import { selectedRect } from '@tiptap/pm/tables';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { useEditor, type Editor } from '@tiptap/react';
@@ -138,82 +138,184 @@ interface Range {
     to: number;
 }
 
-const changedKey = new PluginKey<DecorationSet>('changed-blocks');
+interface Changed {
+    set: DecorationSet;
+    turn: number;
+}
+
+const changedKey = new PluginKey<Changed>('changed-blocks');
 
 const ChangedBlocks = Extension.create({
     name: 'changedBlocks',
     addProseMirrorPlugins() {
         return [
-            new Plugin<DecorationSet>({
+            new Plugin<Changed>({
                 key: changedKey,
                 state: {
-                    init: () => DecorationSet.empty,
-                    apply(tr, set) {
-                        const marked = tr.getMeta(changedKey) as Range[] | undefined;
+                    init: () => ({ set: DecorationSet.empty, turn: 0 }),
+                    apply(tr, changed) {
+                        const marked = tr.getMeta(changedKey) as { ranges: Range[]; turn: number } | undefined;
                         if (marked) {
-                            return DecorationSet.create(
-                                tr.doc,
-                                marked.map(({ from, to }) => Decoration.node(from, to, { 'data-changed': '' })),
-                            );
+                            const turn = marked.turn % 2 ? 'odd' : 'even';
+                            return {
+                                turn: marked.turn,
+                                set: DecorationSet.create(
+                                    tr.doc,
+                                    marked.ranges.map(({ from, to }) =>
+                                        Decoration.node(from, to, { 'data-changed': turn }),
+                                    ),
+                                ),
+                            };
                         }
                         if (tr.docChanged && !tr.getMeta('appendedTransaction')) {
-                            return DecorationSet.empty;
+                            return { ...changed, set: DecorationSet.empty };
                         }
-                        return set.map(tr.mapping, tr.doc);
+                        return { ...changed, set: changed.set.map(tr.mapping, tr.doc) };
                     },
                 },
                 props: {
-                    decorations: (state) => changedKey.getState(state),
+                    decorations: (state) => changedKey.getState(state)?.set,
                 },
             }),
         ];
     },
 });
 
-const MOST_BLOCK_PAIRS = 250_000;
-
-function changedRuns(a: Node, b: Node): { a: [number, number]; b: [number, number] }[] {
-    const n = a.childCount;
-    const m = b.childCount;
-    if (n * m > MOST_BLOCK_PAIRS) {
-        return [{ a: [0, n], b: [0, m] }];
-    }
-    const kept = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
-    for (let i = n - 1; i >= 0; i--) {
-        for (let j = m - 1; j >= 0; j--) {
-            kept[i][j] = a.child(i).eq(b.child(j)) ? kept[i + 1][j + 1] + 1 : Math.max(kept[i + 1][j], kept[i][j + 1]);
-        }
-    }
-    const runs: { a: [number, number]; b: [number, number] }[] = [];
-    let i = 0;
-    let j = 0;
-    let fromA = 0;
-    let fromB = 0;
-    while (i < n || j < m) {
-        if (i < n && j < m && a.child(i).eq(b.child(j))) {
-            if (fromA < i || fromB < j) {
-                runs.push({ a: [fromA, i], b: [fromB, j] });
+function tokens(fragment: Fragment, into: string[] = []): string[] {
+    fragment.forEach((node) => {
+        if (node.isText) {
+            const marks = JSON.stringify(node.marks);
+            const text = node.text ?? '';
+            for (let at = 0; at < text.length; at++) {
+                into.push(text[at] + marks);
             }
-            i++;
-            j++;
-            fromA = i;
-            fromB = j;
-        } else if (j < m && (i === n || kept[i][j + 1] >= kept[i + 1][j])) {
-            j++;
+        } else if (node.isLeaf) {
+            into.push(JSON.stringify(node));
         } else {
-            i++;
+            into.push(`<${node.type.name}${JSON.stringify(node.attrs)}${JSON.stringify(node.marks)}`);
+            tokens(node.content, into);
+            into.push(`>${node.type.name}`);
         }
-    }
-    if (fromA < n || fromB < m) {
-        runs.push({ a: [fromA, n], b: [fromB, m] });
-    }
-    return runs;
+    });
+    return into;
 }
 
-function offsets(doc: Node): number[] {
-    const at = [0];
-    doc.forEach((child) => at.push(at[at.length - 1] + child.nodeSize));
-    return at;
+interface Hunk {
+    a: [number, number];
+    b: [number, number];
+}
+
+const MOST_EDITS = 600;
+
+function hunks(a: string[], b: string[]): Hunk[] {
+    let start = 0;
+    while (start < a.length && start < b.length && a[start] === b[start]) {
+        start++;
+    }
+    let endA = a.length;
+    let endB = b.length;
+    while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+        endA--;
+        endB--;
+    }
+    const n = endA - start;
+    const m = endB - start;
+    if (n === 0 && m === 0) {
+        return [];
+    }
+    const whole: Hunk[] = [{ a: [start, endA], b: [start, endB] }];
+    const limit = Math.min(n + m, MOST_EDITS);
+    const mid = limit + 1;
+    const reach = new Int32Array(2 * limit + 3);
+    const trace: Int32Array[] = [];
+    let found = -1;
+    for (let d = 0; d <= limit && found < 0; d++) {
+        trace.push(reach.slice());
+        for (let k = -d; k <= d; k += 2) {
+            let x =
+                k === -d || (k !== d && reach[mid + k - 1] < reach[mid + k + 1])
+                    ? reach[mid + k + 1]
+                    : reach[mid + k - 1] + 1;
+            let y = x - k;
+            while (x < n && y < m && a[start + x] === b[start + y]) {
+                x++;
+                y++;
+            }
+            reach[mid + k] = x;
+            if (x >= n && y >= m) {
+                found = d;
+                break;
+            }
+        }
+    }
+    if (found < 0) {
+        return whole;
+    }
+    const kept: [number, number, number][] = [];
+    let x = n;
+    let y = m;
+    for (let d = found; d >= 0; d--) {
+        const before = trace[d];
+        const k = x - y;
+        const from = k === -d || (k !== d && before[mid + k - 1] < before[mid + k + 1]) ? k + 1 : k - 1;
+        const fromX = d === 0 ? 0 : before[mid + from];
+        const fromY = d === 0 ? 0 : fromX - from;
+        let run = 0;
+        while (x > fromX && y > fromY) {
+            x--;
+            y--;
+            run++;
+        }
+        if (run > 0) {
+            kept.push([x, y, run]);
+        }
+        x = fromX;
+        y = fromY;
+    }
+    kept.reverse();
+    const changes: Hunk[] = [];
+    let atA = 0;
+    let atB = 0;
+    for (const [keptA, keptB, run] of [...kept, [n, m, 0] as [number, number, number]]) {
+        if (atA < keptA || atB < keptB) {
+            changes.push({ a: [start + atA, start + keptA], b: [start + atB, start + keptB] });
+        }
+        atA = keptA + run;
+        atB = keptB + run;
+    }
+    return changes;
+}
+
+function keptSelection(tr: Transaction, selection: Selection): Selection {
+    if (!(selection instanceof TextSelection)) {
+        return selection.map(tr.doc, tr.mapping);
+    }
+    const forward = selection.anchor <= selection.head;
+    const anchor = tr.mapping.map(selection.anchor, selection.empty || !forward ? -1 : 1);
+    const head = tr.mapping.map(selection.head, selection.empty || forward ? -1 : 1);
+    return TextSelection.between(tr.doc.resolve(anchor), tr.doc.resolve(head));
+}
+
+function changedBlocks(doc: Node, ranges: Range[]): Range[] {
+    const marked = new Map<number, Range>();
+    const mark = (node: Node, pos: number) => marked.set(pos, { from: pos, to: pos + node.nodeSize });
+    for (const { from, to } of ranges) {
+        if (from === to) {
+            const $at = doc.resolve(from);
+            if ($at.parent.isTextblock) {
+                mark($at.parent, $at.before());
+            }
+            continue;
+        }
+        doc.nodesBetween(from, to, (node, pos) => {
+            if (node.isTextblock) {
+                mark(node, pos);
+                return false;
+            }
+            return true;
+        });
+    }
+    return [...marked.values()];
 }
 
 export function replaceText(editor: Editor, markdown: string) {
@@ -223,44 +325,28 @@ export function replaceText(editor: Editor, markdown: string) {
         return;
     }
     const next = state.schema.nodeFromJSON(parsed);
-    const before = offsets(state.doc);
-    const after = offsets(next);
+    const found = hunks(tokens(state.doc.content), tokens(next.content));
     let tr = state.tr;
-    const ranges: Range[] = [];
-    for (const run of changedRuns(state.doc, next).reverse()) {
-        const startA = before[run.a[0]];
-        const startB = after[run.b[0]];
-        const old = state.doc.slice(startA, before[run.a[1]]).content;
-        const now = next.slice(startB, after[run.b[1]]).content;
-        const start = old.findDiffStart(now);
-        const end = old.findDiffEnd(now);
-        if (start === null || end === null) {
-            continue;
-        }
-        const overlap = start - Math.min(end.a, end.b);
-        const endA = overlap > 0 ? end.a + overlap : end.a;
-        const endB = overlap > 0 ? end.b + overlap : end.b;
-        tr.replace(startA + start, startA + endA, next.slice(startB + start, startB + endB));
-        ranges.push({ from: startB + start, to: startB + endB });
+    for (const { a, b } of found) {
+        tr.replace(b[0], b[0] + a[1] - a[0], next.slice(b[0], b[1]));
     }
+    let ranges = found.map(({ b }) => ({ from: b[0], to: b[1] }));
     if (!tr.doc.eq(next)) {
         tr = state.tr.replaceWith(0, state.doc.content.size, next.content);
-        ranges.splice(0, ranges.length, { from: 0, to: next.content.size });
+        ranges = [{ from: 0, to: next.content.size }];
     }
-    const marked: Range[] = [];
-    for (const { from, to } of ranges) {
-        if (from < to) {
-            tr.doc.nodesBetween(from, to, (node, pos) => {
-                if (node.isTextblock) {
-                    marked.push({ from: pos, to: pos + node.nodeSize });
-                    return false;
-                }
-                return true;
-            });
-        }
-    }
-    editor.view.dispatch(tr.setMeta(changedKey, marked).setMeta('addToHistory', false).setMeta('preventUpdate', true));
+    tr.setSelection(keptSelection(tr, state.selection));
+    editor.view.updateState(EditorState.create({ doc: tr.doc, selection: tr.selection, plugins: state.plugins }));
+    const turn = (changedKey.getState(state)?.turn ?? 0) + 1;
+    editor.view.dispatch(
+        editor.state.tr
+            .setMeta(changedKey, { ranges: changedBlocks(tr.doc, ranges), turn })
+            .setMeta('addToHistory', false)
+            .setMeta('preventUpdate', true),
+    );
 }
+
+export const fromElsewhere = (tr: Transaction) => tr.getMeta(changedKey) !== undefined;
 
 interface Options {
     markdown: string;
@@ -294,6 +380,7 @@ export function useNoteEditor({ markdown, stored, editable, copy, onChange }: Op
                     char: '/',
                     allowedPrefixes: [' '],
                     allow: ({ state }) => !inTable(state),
+                    shouldShow: ({ transaction }) => !fromElsewhere(transaction),
                     items: ({ query }) => blocksFor(query, current.current.copy),
                     command: ({ editor, range, props }) => {
                         editor.chain().focus().deleteRange(range).run();

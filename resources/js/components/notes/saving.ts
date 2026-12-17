@@ -251,19 +251,18 @@ async function deliver(opening: string, sending: { request: string; text: Text }
     patch(opening, { sending: null, saving: reply.status === 422 ? 'too_long' : 'refused' });
 }
 
-export function hear(opening: string, note: ShownNote, apply: () => string): boolean {
+export function listening(session: Session | undefined): session is Session {
+    return session !== undefined && session.saving === 'idle' && !unsaved(session);
+}
+
+export function hear(opening: string, note: ShownNote, apply: () => void): boolean {
     newest(note);
     const session = sessions.get(opening);
-    if (
-        !session ||
-        session.number !== note.number ||
-        note.text_version <= session.seen ||
-        session.saving !== 'idle' ||
-        unsaved(session)
-    ) {
+    if (!listening(session) || session.number !== note.number || note.text_version <= session.seen) {
         return false;
     }
-    const text = { title: note.title, body: apply() };
+    apply();
+    const text = { title: note.title, body: note.body };
     patch(opening, { seen: note.text_version, acked: text, draft: text });
     return true;
 }

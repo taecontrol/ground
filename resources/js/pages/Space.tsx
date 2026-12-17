@@ -51,7 +51,7 @@ export default function Space() {
     const [problem, setProblem] = useState<Problem | null>(null);
     const [left, setLeft] = useState(false);
     const base = `/spaces/${space.id}`;
-    usePoll(POLL_MS, { only: ['notes', 'note'] }, { background: 'pause' });
+    usePoll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' });
     const name = community ?? '';
     const open = space.visibility === 'open';
     const alone = space.on_list && space.people.length === 1;
