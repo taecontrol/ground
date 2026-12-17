@@ -1,0 +1,63 @@
+import { Avatar } from '@/components/ui/Avatar';
+import { fill, useLocale } from '@/i18n/locale';
+import { day } from '@/lib/dates';
+import type { HistoryLine } from '@/types';
+import type { Copy } from '@/i18n/en';
+
+function told(line: HistoryLine, copy: Copy, community: string): string {
+    const values = { community, name: line.subject ?? '', from: line.from ?? '', to: line.to ?? '' };
+
+    switch (line.kind) {
+        case 'created':
+            return copy.historyCreated;
+        case 'renamed':
+            return fill(copy.historyRenamed, values);
+        case 'purpose_changed':
+            return line.to ? fill(copy.historyPurpose, values) : copy.historyPurposeCleared;
+        case 'opened':
+            return fill(copy.historyOpened, values);
+        case 'closed':
+            return copy.historyClosed;
+        case 'joined':
+            return copy.historyJoined;
+        case 'added':
+            return fill(copy.historyAdded, values);
+        case 'removed':
+            return fill(copy.historyRemoved, values);
+        case 'left':
+            return copy.historyLeft;
+        case 'claimed':
+            return copy.historyClaimed;
+        case 'deleted':
+            return copy.historyDeleted;
+        case 'restored':
+            return copy.historyRestored;
+        case 'departed':
+            return fill(copy.historyDeparted, values);
+    }
+}
+
+export function HistoryList({ lines, community }: { lines: HistoryLine[]; community: string }) {
+    const { copy, locale } = useLocale();
+
+    return (
+        <ol>
+            {lines.map((line, place) => {
+                const who = (line.kind === 'departed' ? line.subject : line.actor) ?? '';
+
+                return (
+                    <li
+                        key={lines.length - place}
+                        className="flex items-start gap-3 border-b border-rule py-4 last:border-none"
+                    >
+                        <Avatar name={who} className="size-9 text-[13px]" />
+                        <div className="min-w-0 flex-1 text-[15px] leading-[1.45] wrap-anywhere">
+                            <strong className="font-semibold">{who}</strong> {told(line, copy, community)}
+                            <div className="mt-1 text-[13px] text-sub">{day(line.at, locale)}</div>
+                        </div>
+                    </li>
+                );
+            })}
+        </ol>
+    );
+}

@@ -6,13 +6,25 @@ import { Button } from './Button';
 import { IconButton } from './IconButton';
 import type { IconName } from './Icon';
 
+const widths = {
+    text: 'w-[428px]',
+    form: 'w-[476px]',
+    list: cn(
+        'w-[790px] overflow-hidden open:flex open:flex-col md:mt-[max(5dvh,calc(50dvh-410px))]',
+        'max-md:h-[calc(100dvh-14px)] md:max-h-[min(780px,calc(100dvh-10dvh))]',
+    ),
+};
+
 interface Props {
     title: string;
+    subtitle?: string;
     icon?: IconName;
     align?: 'center' | 'start';
+    width?: keyof typeof widths;
     clearsClose?: boolean;
     described?: boolean;
     staysOpen?: boolean;
+    onBack?: () => void;
     onClose: () => void;
     children: ReactNode;
 }
@@ -22,17 +34,21 @@ const DIALOG_EFFECT = 'effect';
 
 export function Dialog({
     title,
+    subtitle,
     icon,
     align = 'center',
+    width = 'text',
     clearsClose = false,
     described = false,
     staysOpen = false,
+    onBack,
     onClose,
     children,
 }: Props) {
     const { copy } = useLocale();
     const dialog = useRef<HTMLDialogElement>(null);
     const start = align === 'start';
+    const list = width === 'list';
 
     useLayoutEffect(() => {
         const node = dialog.current;
@@ -47,7 +63,8 @@ export function Dialog({
     return (
         <dialog
             className={cn(
-                'm-auto max-h-[calc(100dvh-40px)] w-[428px] max-w-[calc(100%-40px)] rounded-pane border-0 bg-white p-0',
+                'm-auto max-h-[calc(100dvh-40px)] max-w-[calc(100%-40px)] rounded-pane border-0 bg-white p-0',
+                widths[width],
                 'wrap-anywhere text-ink shadow-[0_18px_58px_#152a5030,0_2px_6px_#182b4710]',
                 '[--color-focus:var(--color-ink)] [--inset:32px] backdrop:bg-[rgb(23_32_53/0.35)]',
                 'motion-safe:open:animate-[open_150ms_ease-out_both]',
@@ -69,7 +86,12 @@ export function Dialog({
                 }
             }}
         >
-            <div className="relative px-(--inset) pt-(--inset) pb-[18px] max-md:pt-[26px]">
+            <div
+                className={cn(
+                    'relative px-(--inset) pt-(--inset) max-md:pt-[26px]',
+                    list ? 'flex-none pb-4' : 'pb-[18px]',
+                )}
+            >
                 {icon && (
                     <Avatar
                         icon={icon}
@@ -84,10 +106,23 @@ export function Dialog({
                         'text-[25px] leading-[1.2] font-bold tracking-[-0.025em] text-balance outline-none max-md:text-[23px]',
                         start && 'pr-9',
                         clearsClose && 'px-[35px]',
+                        onBack && 'pl-11',
                     )}
                 >
                     {title}
                 </h2>
+                {subtitle && <p className={cn('mt-1 text-[15px]', onBack && 'pl-11')}>{subtitle}</p>}
+                {onBack && (
+                    <IconButton
+                        icon="back"
+                        label={copy.back}
+                        className={cn(
+                            'absolute top-[25px] left-4 size-11 rounded-button max-md:top-[18px] max-md:left-2.5',
+                            'hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
+                        )}
+                        onClick={() => onBack()}
+                    />
+                )}
                 <IconButton
                     icon="close"
                     label={copy.close}
@@ -98,8 +133,9 @@ export function Dialog({
                     iconClassName="size-[22px]"
                     onClick={() => onClose()}
                 />
-                {children}
+                {!list && children}
             </div>
+            {list && children}
         </dialog>
     );
 }
@@ -149,7 +185,7 @@ export function Choices({ label, onConfirm, onCancel }: ChoicesProps) {
 
 export function useDialogFocus(view: string) {
     useLayoutEffect(() => {
-        const field = document.querySelector<HTMLInputElement>('dialog input');
+        const field = document.querySelector<HTMLInputElement>('dialog input:not([type=radio])');
         const target = field ?? document.getElementById(DIALOG_TITLE);
         target?.focus({ preventScroll: true });
         field?.select();

@@ -8,22 +8,25 @@ import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
 import { cn } from '@/lib/cn';
+import { openOver } from '@/lib/overlay';
 import type { NewLink, SharedProps } from '@/types';
 
 interface Props extends SharedProps {
     is_admin: boolean;
     alone: boolean;
+    spaces_to_find: number;
 }
 
 export default function Home() {
     const { copy } = useLocale();
     const page = usePage<Props>();
-    const { community, is_admin: admin, alone } = page.props;
+    const { community, is_admin: admin, alone, spaces_to_find: toFind } = page.props;
     const [welcome] = useState(page.flash.welcome === true);
     const [link, setLink] = useState<NewLink | null>(null);
     const [failed, setFailed] = useState(false);
     const first = admin && alone;
-    const heading = welcome ? fill(copy.welcome, { community: community ?? '' }) : copy.empty;
+    const found = toFind > 0;
+    const heading = welcome ? fill(copy.welcome, { community: community ?? '' }) : found ? copy.findSpace : copy.empty;
 
     return (
         <Inside admin={admin}>
@@ -62,9 +65,17 @@ export default function Home() {
                     )}
                 </EmptyState>
             ) : (
-                <EmptyState title={heading} layers={1}>
-                    <p className={emptyStateText}>{copy.orient}</p>
-                    <AboutLink className="mt-4" />
+                <EmptyState title={heading} layers={found ? 3 : 1}>
+                    {!found && <p className={emptyStateText}>{copy.orient}</p>}
+                    <Button
+                        variant="primary"
+                        className="mt-6"
+                        onClick={() => openOver(found ? '/spaces' : '/spaces/new')}
+                    >
+                        <Icon name={found ? 'find' : 'add'} />
+                        {found ? copy.browseSpaces : copy.createSpace}
+                    </Button>
+                    <AboutLink className="mt-2" />
                 </EmptyState>
             )}
         </Inside>

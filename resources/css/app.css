@@ -211,6 +211,20 @@
     }
 }
 
+@keyframes dock {
+    from {
+        opacity: 0;
+        translate: 24px 0;
+    }
+}
+
+@keyframes settle {
+    from {
+        opacity: 0;
+        translate: 0 -12px;
+    }
+}
+
 @keyframes depart {
     to {
         opacity: 0;

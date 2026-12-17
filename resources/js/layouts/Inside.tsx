@@ -2,7 +2,10 @@ import { Link, usePage } from '@inertiajs/react';
 import { useState, type ReactNode } from 'react';
 import { BrandLink } from '@/components/brand/Brand';
 import { AccountMenu } from '@/components/AccountMenu';
+import { SpacesNav, navRow } from '@/components/spaces/SpacesNav';
+import { Dialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
+import { IconButton } from '@/components/ui/IconButton';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import { useHistoryOf } from '@/lib/history';
@@ -12,14 +15,16 @@ import type { SharedProps } from '@/types';
 interface Props {
     admin: boolean;
     startsAtTop?: boolean;
+    fills?: boolean;
     children: ReactNode;
 }
 
-export function Inside({ admin, startsAtTop = false, children }: Props) {
+export function Inside({ admin, startsAtTop = false, fills = false, children }: Props) {
     const page = usePage<SharedProps>();
     const { community, person } = page.props;
     const { copy } = useLocale();
     const [arriving] = useState(takeArrival);
+    const [browsing, setBrowsing] = useState(false);
     useHistoryOf(`${person?.id}:${admin ? 'admin' : 'person'}`);
     const long = (community ?? '').length + (person?.name ?? '').length > 27;
     const onPeople = page.url.startsWith('/people');
@@ -65,33 +70,68 @@ export function Inside({ admin, startsAtTop = false, children }: Props) {
                     href="/people"
                     className={cn(
                         'flex min-h-[42px] items-center gap-2.5 rounded-button px-2.5 text-[15px] leading-[1.35] font-semibold',
-                        '-mt-3 max-md:my-[-2px] max-md:min-h-11 max-md:min-w-11 max-md:justify-center max-md:p-0',
-                        long && 'max-md:col-start-2 max-md:row-start-1 max-md:justify-self-end',
+                        '-mt-3 max-md:hidden',
                         onPeople ? 'bg-selected text-blue' : 'hover:bg-tint',
                     )}
                     aria-current={onPeople ? 'page' : undefined}
-                    aria-label={copy.people}
                 >
-                    <Icon name="people" className={cn('max-md:size-[21px]', !onPeople && 'text-sub')} />
-                    <span className="max-md:hidden">{copy.people}</span>
+                    <Icon name="people" className={cn(!onPeople && 'text-sub')} />
+                    {copy.people}
                 </Link>
+                <div className="-mt-3 flex min-h-0 flex-col border-t border-rule pt-2 max-md:hidden">
+                    <SpacesNav />
+                </div>
+                <IconButton
+                    icon="sidebar"
+                    label={copy.spaces}
+                    className={cn(
+                        'my-[-2px] size-11 text-ink md:hidden',
+                        long && 'col-start-2 row-start-1 justify-self-end',
+                    )}
+                    iconClassName="size-[21px]"
+                    aria-haspopup="dialog"
+                    onClick={() => setBrowsing(true)}
+                />
                 {person && <AccountMenu name={person.name} isAdmin={admin} long={long} />}
             </aside>
             <main
                 tabIndex={-1}
                 className={cn(
-                    'flex flex-col items-center overflow-auto rounded-pane border border-rule bg-white p-8',
-                    'shadow-[0_1px_3px_#182b4710] outline-none',
-                    "before:content-[''] after:flex-[1.4] after:content-['']",
-                    startsAtTop
-                        ? 'before:h-[clamp(0px,calc(14vh-42px),104px)] before:flex-none max-md:before:h-2.5'
-                        : 'before:flex-1',
-                    'max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0 max-md:px-5 max-md:py-[22px] max-xs:px-4',
+                    'rounded-pane border border-rule bg-white shadow-[0_1px_3px_#182b4710] outline-none',
+                    'max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0',
+                    fills
+                        ? 'flex min-h-0 flex-col overflow-hidden'
+                        : cn(
+                              'flex flex-col items-center overflow-auto p-8',
+                              "before:content-[''] after:flex-[1.4] after:content-['']",
+                              startsAtTop
+                                  ? 'before:h-[clamp(0px,calc(14vh-42px),104px)] before:flex-none max-md:before:h-2.5'
+                                  : 'before:flex-1',
+                              'max-md:px-5 max-md:py-[22px] max-xs:px-4',
+                          ),
                     arriving && 'motion-safe:animate-[unfold_540ms_cubic-bezier(0.22,0.8,0.22,1)_both]',
                 )}
             >
                 {children}
             </main>
+            {browsing && (
+                <Dialog title={community ?? ''} align="start" onClose={() => setBrowsing(false)}>
+                    <div className="-mx-2.5 mt-3 flex min-h-0 flex-col">
+                        <Link
+                            href="/people"
+                            className={cn(navRow, onPeople && 'bg-selected text-blue hover:bg-selected')}
+                            aria-current={onPeople ? 'page' : undefined}
+                            onClick={() => setBrowsing(false)}
+                        >
+                            <Icon name="people" className={cn(!onPeople && 'text-sub')} />
+                            {copy.people}
+                        </Link>
+                        <div className="mt-2 flex min-h-0 flex-col border-t border-rule pt-2">
+                            <SpacesNav onLeave={() => setBrowsing(false)} />
+                        </div>
+                    </div>
+                </Dialog>
+            )}
         </div>
     );
 }

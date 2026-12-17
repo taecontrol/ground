@@ -49,6 +49,14 @@ export function reread(): Promise<boolean> {
     });
 }
 
+export async function change<T>(method: Method, url: string, data?: unknown): Promise<Reply<T> & { fresh: boolean }> {
+    const reply = await send<T>(method, url, data);
+    router.clearHistory();
+    const fresh = await reread();
+
+    return { ...reply, fresh };
+}
+
 export function refresh<T>(only: string[]): Promise<T | null> {
     return new Promise((resolve) => {
         let props: T | null = null;

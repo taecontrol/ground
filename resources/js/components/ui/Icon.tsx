@@ -90,6 +90,46 @@ const paths = {
     ),
     pencil: <path d="M4 20h4L19 9a2.83 2.83 0 0 0-4-4L4 16v4Zm9.5-13.5 4 4" />,
     trash: <path d="M4 7h16M10 11v6m4-6v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />,
+    lock: (
+        <>
+            <rect x="5" y="10" width="14" height="11" rx="2.25" />
+            <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 4v3" />
+        </>
+    ),
+    more: (
+        <g fill="currentColor" stroke="none">
+            <circle cx="5" cy="12" r="1.8" />
+            <circle cx="12" cy="12" r="1.8" />
+            <circle cx="19" cy="12" r="1.8" />
+        </g>
+    ),
+    find: (
+        <>
+            <circle cx="10.5" cy="10.5" r="7" />
+            <path d="m16 16 5 5" />
+        </>
+    ),
+    history: <path d="M3 4v5h5M3.4 9a9 9 0 1 1 .7 8M12 7v5l3 2" />,
+    undo: <path d="m9 4-6 6 6 6M4 10h9q8 0 8 9" />,
+    settings: (
+        <>
+            <path d="M3 7h8m6 0h4M3 17h4m6 0h8" />
+            <circle cx="14" cy="7" r="3" />
+            <circle cx="10" cy="17" r="3" />
+        </>
+    ),
+    addPerson: (
+        <>
+            <circle cx="9" cy="8" r="3.5" />
+            <path d="M2 20v-1.5c0-6.6 14-6.6 14 0V20m0-10h6m-3-3v6" />
+        </>
+    ),
+    sidebar: (
+        <>
+            <rect x="2.5" y="4" width="19" height="16" rx="3" />
+            <path d="M9 4v16" />
+        </>
+    ),
 };
 
 export type IconName = keyof typeof paths;
