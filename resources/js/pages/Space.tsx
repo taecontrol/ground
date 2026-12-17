@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, router, usePage, usePoll } from '@inertiajs/react';
 import { useLayoutEffect, useState } from 'react';
 import { NoteList } from '@/components/notes/NoteList';
 import { NoteReader } from '@/components/notes/NoteReader';
@@ -28,6 +28,8 @@ interface Props extends SharedProps {
     creating?: string;
 }
 
+const POLL_MS = 5000;
+
 let shown: { space: string; panel: SpacePanel | null } | null = null;
 
 function opener(panel: SpacePanel): HTMLElement | null {
@@ -49,6 +51,7 @@ export default function Space() {
     const [problem, setProblem] = useState<Problem | null>(null);
     const [left, setLeft] = useState(false);
     const base = `/spaces/${space.id}`;
+    usePoll(POLL_MS, { only: ['notes', 'note'] }, { background: 'pause' });
     const name = community ?? '';
     const open = space.visibility === 'open';
     const alone = space.on_list && space.people.length === 1;

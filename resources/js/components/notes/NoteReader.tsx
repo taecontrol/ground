@@ -1,15 +1,15 @@
 import { router } from '@inertiajs/react';
 import { EditorContent } from '@tiptap/react';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import type { ShownNote } from '@/types';
 import { Byline, EditLine } from './Attribution';
-import { useNoteEditor } from './editor';
+import { replaceText, useNoteEditor } from './editor';
 import { FormatButton, PlusButton, SlashMenu, TableBar } from './EditorMenus';
-import { begin, edit, release, resume, useSession } from './saving';
+import { begin, edit, hear, release, resume, useSession, type Basis } from './saving';
 import { slashStore } from './slash';
 
 const noteText = cn(
@@ -27,6 +27,7 @@ const noteText = cn(
     '[&_.tableWrapper]:mt-[1em] [&_.tableWrapper]:overflow-x-auto [&_.tableWrapper]:overscroll-x-contain [&_.tiptap[contenteditable=true]_.tableWrapper]:mb-14',
     '[&_.tiptap_table]:w-full [&_.tiptap_table]:border-collapse [&_.tiptap_table]:text-[15px]',
     '[&_.tiptap_:is(th,td)]:min-w-[7em] [&_.tiptap_:is(th,td)]:border [&_.tiptap_:is(th,td)]:border-rule [&_.tiptap_:is(th,td)]:px-[11px] [&_.tiptap_:is(th,td)]:py-[7px] [&_.tiptap_:is(th,td)]:text-left [&_.tiptap_:is(th,td)]:align-top [&_.tiptap_:is(th,td)]:wrap-normal',
+    '[&_.tiptap_[data-changed]]:rounded-[6px] [&_.tiptap_[data-changed]]:bg-sky [&_.tiptap_[data-changed]]:shadow-[0_0_0_5px_var(--color-sky)] motion-safe:[&_.tiptap_[data-changed]]:animate-[changed_7s_ease-out_both]',
     '[&_.tiptap_.selectedCell]:bg-sky [&_.tiptap_[data-doomed]]:bg-blush [&_.tiptap_[data-doomed]]:text-red [&_.tiptap_th]:bg-tint [&_.tiptap_th]:font-semibold',
     '[&_.tiptap_code]:rounded-[6px] [&_.tiptap_code]:bg-tint [&_.tiptap_code]:px-[0.35em] [&_.tiptap_code]:py-[0.1em] [&_.tiptap_code]:text-[0.9em] [&_.tiptap_strong]:font-bold',
     '[&_.tiptap_a]:text-blue [&_.tiptap_a]:underline [&_.tiptap_blockquote]:border-l-3 [&_.tiptap_blockquote]:border-rule [&_.tiptap_blockquote]:pl-4',
@@ -60,7 +61,13 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
     const header = useRef<HTMLDivElement>(null);
     const number = session?.number ?? note?.number ?? null;
     const last = session?.last;
-    const basis = last ?? start.basis;
+    const [heard, setHeard] = useState<Basis | null>(null);
+    const slashOpen = useSyncExternalStore(slashStore.subscribe, () => slashStore.get().open);
+    const basis = [last, heard, start.basis].reduce<Basis | null>(
+        (shown, text) => (text && (!shown || text.text_version > shown.text_version) ? text : shown),
+        null,
+    );
+    const fresh = basis !== null && basis === heard;
     const origin = note?.origin ?? (last && number !== null ? last.by : null);
 
     useLayoutEffect(() => {
@@ -70,6 +77,20 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
     }, [editor, space, note?.number, start]);
 
     useEffect(() => () => release(opening), [opening]);
+
+    useEffect(() => {
+        if (!editor || !note || slashOpen || editor.view.composing) {
+            return;
+        }
+        const applied = hear(opening, note, () => {
+            replaceText(editor, note.body);
+            return editor.getMarkdown();
+        });
+        if (applied) {
+            setTitle(note.title);
+            setHeard(note);
+        }
+    }, [editor, note, opening, slashOpen]);
 
     const shownNumber = useRef(note?.number);
     shownNumber.current = note?.number;
@@ -233,7 +254,10 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
                             <h2>{note?.title || copy.untitled}</h2>
                         )}
                     </div>
-                    {basis && <EditLine by={basis.by} at={basis.at} edited={basis.text_version > 1} />}
+                    {basis && <EditLine by={basis.by} at={basis.at} edited={basis.text_version > 1} fresh={fresh} />}
+                    <span role="status" className="sr-only">
+                        {fresh && heard ? fill(copy.editedBy, { name: heard.by.name }) : ''}
+                    </span>
                     <EditorContent
                         editor={editor}
                         className={cn('mt-5', noteText, !writable && 'border-t border-rule pt-5')}

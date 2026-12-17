@@ -2,6 +2,7 @@ mod support;
 
 use app::models::{Note, NoteVersion, Person};
 use laravel::db::{self, col};
+use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
@@ -125,6 +126,31 @@ async fn a_person_on_the_list_creates_numbered_notes_and_the_space_lists_them(ap
         .equals("note.origin.name", "Marta Ruiz")
         .equals("note.can_write", false)
         .equals("space.name", "Billing");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_list_marks_a_note_someone_else_changed_in_the_last_five_minutes(app: Application) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let (number, _) = create(&app, &acme.marta, &acme.billing, "Terms", "Monthly").await;
+    let fresh_for = async |session: &TestResponse, fresh: bool| {
+        app.get(format!("/spaces/{}", acme.billing))
+            .with_cookies_from(session)
+            .await
+            .assert_inertia()
+            .equals("notes.0.fresh", fresh);
+    };
+
+    fresh_for(&acme.li, true).await;
+    fresh_for(&acme.marta, false).await;
+
+    let mut changed = note(number).await?;
+    update!(changed {
+        text_at: (laravel::now() - 6.minutes()).timestamp()
+    })
+    .await?;
+    fresh_for(&acme.li, false).await;
 
     Ok(())
 }

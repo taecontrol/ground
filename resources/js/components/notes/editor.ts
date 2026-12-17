@@ -133,6 +133,135 @@ export function deleteRow(editor: Editor) {
     }
 }
 
+interface Range {
+    from: number;
+    to: number;
+}
+
+const changedKey = new PluginKey<DecorationSet>('changed-blocks');
+
+const ChangedBlocks = Extension.create({
+    name: 'changedBlocks',
+    addProseMirrorPlugins() {
+        return [
+            new Plugin<DecorationSet>({
+                key: changedKey,
+                state: {
+                    init: () => DecorationSet.empty,
+                    apply(tr, set) {
+                        const marked = tr.getMeta(changedKey) as Range[] | undefined;
+                        if (marked) {
+                            return DecorationSet.create(
+                                tr.doc,
+                                marked.map(({ from, to }) => Decoration.node(from, to, { 'data-changed': '' })),
+                            );
+                        }
+                        if (tr.docChanged && !tr.getMeta('appendedTransaction')) {
+                            return DecorationSet.empty;
+                        }
+                        return set.map(tr.mapping, tr.doc);
+                    },
+                },
+                props: {
+                    decorations: (state) => changedKey.getState(state),
+                },
+            }),
+        ];
+    },
+});
+
+const MOST_BLOCK_PAIRS = 250_000;
+
+function changedRuns(a: Node, b: Node): { a: [number, number]; b: [number, number] }[] {
+    const n = a.childCount;
+    const m = b.childCount;
+    if (n * m > MOST_BLOCK_PAIRS) {
+        return [{ a: [0, n], b: [0, m] }];
+    }
+    const kept = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) {
+        for (let j = m - 1; j >= 0; j--) {
+            kept[i][j] = a.child(i).eq(b.child(j)) ? kept[i + 1][j + 1] + 1 : Math.max(kept[i + 1][j], kept[i][j + 1]);
+        }
+    }
+    const runs: { a: [number, number]; b: [number, number] }[] = [];
+    let i = 0;
+    let j = 0;
+    let fromA = 0;
+    let fromB = 0;
+    while (i < n || j < m) {
+        if (i < n && j < m && a.child(i).eq(b.child(j))) {
+            if (fromA < i || fromB < j) {
+                runs.push({ a: [fromA, i], b: [fromB, j] });
+            }
+            i++;
+            j++;
+            fromA = i;
+            fromB = j;
+        } else if (j < m && (i === n || kept[i][j + 1] >= kept[i + 1][j])) {
+            j++;
+        } else {
+            i++;
+        }
+    }
+    if (fromA < n || fromB < m) {
+        runs.push({ a: [fromA, n], b: [fromB, m] });
+    }
+    return runs;
+}
+
+function offsets(doc: Node): number[] {
+    const at = [0];
+    doc.forEach((child) => at.push(at[at.length - 1] + child.nodeSize));
+    return at;
+}
+
+export function replaceText(editor: Editor, markdown: string) {
+    const { state } = editor;
+    const parsed = editor.markdown?.parse(markdown);
+    if (!parsed) {
+        return;
+    }
+    const next = state.schema.nodeFromJSON(parsed);
+    const before = offsets(state.doc);
+    const after = offsets(next);
+    let tr = state.tr;
+    const ranges: Range[] = [];
+    for (const run of changedRuns(state.doc, next).reverse()) {
+        const startA = before[run.a[0]];
+        const startB = after[run.b[0]];
+        const old = state.doc.slice(startA, before[run.a[1]]).content;
+        const now = next.slice(startB, after[run.b[1]]).content;
+        const start = old.findDiffStart(now);
+        const end = old.findDiffEnd(now);
+        if (start === null || end === null) {
+            continue;
+        }
+        const overlap = start - Math.min(end.a, end.b);
+        const endA = overlap > 0 ? end.a + overlap : end.a;
+        const endB = overlap > 0 ? end.b + overlap : end.b;
+        tr.replace(startA + start, startA + endA, next.slice(startB + start, startB + endB));
+        ranges.push({ from: startB + start, to: startB + endB });
+    }
+    if (!tr.doc.eq(next)) {
+        tr = state.tr.replaceWith(0, state.doc.content.size, next.content);
+        ranges.splice(0, ranges.length, { from: 0, to: next.content.size });
+    }
+    const marked: Range[] = [];
+    for (const { from, to } of ranges) {
+        if (from < to) {
+            tr.doc.nodesBetween(from, to, (node, pos) => {
+                if (node.isTextblock) {
+                    marked.push({ from: pos, to: pos + node.nodeSize });
+                    return false;
+                }
+                return true;
+            });
+        }
+    }
+    editor.view.dispatch(tr.setMeta(changedKey, marked).setMeta('addToHistory', false).setMeta('preventUpdate', true));
+}
+
 interface Options {
     markdown: string;
     stored: string;
@@ -228,6 +357,7 @@ export function useNoteEditor({ markdown, stored, editable, copy, onChange }: Op
                 Markdown,
                 SlashCommand,
                 DoomedCells,
+                ChangedBlocks,
             ],
             content: markdown,
             contentType: 'markdown',

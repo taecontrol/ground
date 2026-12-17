@@ -251,6 +251,23 @@ async function deliver(opening: string, sending: { request: string; text: Text }
     patch(opening, { sending: null, saving: reply.status === 422 ? 'too_long' : 'refused' });
 }
 
+export function hear(opening: string, note: ShownNote, apply: () => string): boolean {
+    newest(note);
+    const session = sessions.get(opening);
+    if (
+        !session ||
+        session.number !== note.number ||
+        note.text_version <= session.seen ||
+        session.saving !== 'idle' ||
+        unsaved(session)
+    ) {
+        return false;
+    }
+    const text = { title: note.title, body: apply() };
+    patch(opening, { seen: note.text_version, acked: text, draft: text });
+    return true;
+}
+
 export function release(opening: string) {
     const session = sessions.get(opening);
     if (!session) {

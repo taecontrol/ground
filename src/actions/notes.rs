@@ -12,6 +12,7 @@ use crate::access::{NoteOperation, NotePermit, Refusal, SpaceOperation, SpacePer
 use crate::models::{Client, Member, MemberKind, Note, NoteVersion, Receipt};
 
 const SESSION_MICROSECONDS: i64 = 600_000_000;
+const FRESH_MICROSECONDS: i64 = 300_000_000;
 
 #[derive(Debug, thiserror::Error, Status)]
 pub enum Rejected {
@@ -36,6 +37,7 @@ pub struct Row {
     pub title: String,
     pub by: Writer,
     pub at: Timestamp,
+    pub fresh: bool,
 }
 
 #[derive(Serialize)]
@@ -79,6 +81,7 @@ impl SpaceOperation for ListNotes {
     }
 
     async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<Vec<Row>> {
+        let stamp = permit.stamp();
         let notes = Note::query()
             .filter(Note::space_id.eq(permit.space().id))
             .order_by(Note::text_at.desc())
@@ -91,6 +94,8 @@ impl SpaceOperation for ListNotes {
             .into_iter()
             .map(|note| Row {
                 by: writer(&members, note.text_by, note.text_client),
+                fresh: note.text_by != stamp.author()
+                    && (0..FRESH_MICROSECONDS).contains(&(stamp.at().as_microsecond() - note.text_at.as_microsecond())),
                 number: note.number,
                 title: note.title,
                 at: note.text_at,

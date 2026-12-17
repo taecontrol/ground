@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { pressable } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import type { NoteRow } from '@/types';
@@ -72,6 +73,7 @@ function Row({
 }) {
     const { copy, locale } = useLocale();
     const title = row.title.trim() || copy.untitled;
+    const fresh = row.fresh && !failing;
 
     return (
         <button
@@ -100,10 +102,20 @@ function Row({
             </span>
             <span
                 title={`${row.by.name} · ${clientName(row.by, copy)}`}
-                className="flex min-w-0 items-center gap-1.5 text-[14px] text-sub @max-[780px]:row-start-2 @max-[780px]:text-[13px]"
+                className={cn(
+                    'flex min-w-0 items-center gap-1.5 text-[14px] text-sub @max-[780px]:row-start-2 @max-[780px]:text-[13px]',
+                    fresh && 'font-medium text-blue',
+                )}
             >
+                {fresh && <Icon name="history" className="size-4 flex-none" />}
                 <span className="truncate">{row.by.name}</span>
                 <AgentBadge writer={row.by} />
+                {fresh && (
+                    <>
+                        <span aria-hidden="true">·</span>
+                        <span className="min-w-0 shrink-[4] truncate">{clientName(row.by, copy)}</span>
+                    </>
+                )}
             </span>
             {failing ? (
                 <span className="text-right text-[14px] font-medium whitespace-nowrap text-red @max-[780px]:row-start-2 @max-[780px]:text-[13px]">
@@ -113,7 +125,10 @@ function Row({
                 <time
                     title={fullTime(row.at, locale)}
                     dateTime={row.at}
-                    className="text-right text-[14px] whitespace-nowrap text-sub @max-[780px]:row-start-2 @max-[780px]:text-[13px]"
+                    className={cn(
+                        'text-right text-[14px] whitespace-nowrap text-sub @max-[780px]:row-start-2 @max-[780px]:text-[13px]',
+                        fresh && 'font-medium text-blue',
+                    )}
                 >
                     {shortTime(row.at, locale)}
                 </time>
