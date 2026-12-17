@@ -1,5 +1,5 @@
 import { Head, router, usePage, usePoll } from '@inertiajs/react';
-import { useLayoutEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NoteList } from '@/components/notes/NoteList';
 import { NoteReader } from '@/components/notes/NoteReader';
 import { saveNow, uuid } from '@/components/notes/saving';
@@ -49,6 +49,7 @@ export default function Space() {
     const { space, panel, community, notes, note, creating } = usePage<Props>().props;
     const { copy } = useLocale();
     const [problem, setProblem] = useState<Problem | null>(null);
+    const alertBox = useRef<HTMLDivElement>(null);
     const [left, setLeft] = useState(false);
     const base = `/spaces/${space.id}`;
     usePoll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' });
@@ -82,7 +83,13 @@ export default function Space() {
         shown = { space: space.id, panel };
     }, [panel, space.id]);
 
-    async function act(method: 'post' | 'delete', url: string, data?: unknown): Promise<boolean> {
+    useEffect(() => {
+        if (problem) {
+            alertBox.current?.scrollIntoView({ block: 'nearest' });
+        }
+    }, [problem]);
+
+    async function act(method: 'post' | 'put' | 'delete', url: string, data?: unknown): Promise<boolean> {
         const reply = await change(method, url, data);
         setProblem(reply.problem);
 
@@ -111,6 +118,10 @@ export default function Space() {
     async function leaveForGood() {
         await saveNow(space.id);
         setProblem(await changeAndLand('delete', `${base}/membership`, '/spaces', 'land'));
+    }
+
+    async function guideBy(number: number, on: boolean) {
+        await (on ? act('put', `${base}/guide`, { note: number }) : act('delete', `${base}/guide/${number}`));
     }
 
     const reading = note !== null || creating !== undefined;
@@ -168,9 +179,13 @@ export default function Space() {
                     onLeave={leave}
                 />
             </div>
+            {!docked && !leaving && alert && (
+                <div ref={alertBox} className="mx-7 mt-4 flex-none max-md:mx-4">
+                    {alert}
+                </div>
+            )}
             <div className="flex min-h-0 flex-1 max-md:min-h-80">
                 <div className={cn('flex min-h-0 min-w-0 flex-col', reading ? 'contents' : 'flex-1')}>
-                    {!docked && !leaving && alert && <div className="mx-7 mt-4 flex-none max-md:mx-4">{alert}</div>}
                     {notes.length > 0 || reading ? (
                         <NoteList
                             rows={notes}
@@ -236,6 +251,8 @@ export default function Space() {
                         note={note}
                         tagChoices={notes.flatMap((row) => row.tags)}
                         writable={note ? note.can_write : member}
+                        guide={notes.some((row) => row.guide && row.number === note?.number)}
+                        onGuide={member ? guideBy : undefined}
                         onClose={closeNote}
                         joinPrompt={
                             !member && (

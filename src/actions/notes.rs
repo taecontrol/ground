@@ -39,6 +39,7 @@ pub struct Row {
     pub by: Writer,
     pub at: Timestamp,
     pub fresh: bool,
+    pub guide: bool,
 }
 
 #[derive(Serialize)]
@@ -85,12 +86,14 @@ impl SpaceOperation for ListNotes {
 
     async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<Vec<Row>> {
         let stamp = permit.stamp();
-        let notes = Note::query()
+        let guide = permit.space().guide_note;
+        let mut notes = Note::query()
             .filter(Note::space_id.eq(permit.space().id))
             .order_by(Note::text_at.desc())
             .order_by(Note::number.desc())
             .get()
             .await?;
+        notes.sort_by_key(|note| Some(note.number) != guide);
         let members = members(notes.iter().map(|note| note.text_by)).await?;
 
         Ok(notes
@@ -102,6 +105,7 @@ impl SpaceOperation for ListNotes {
                 number: note.number,
                 title: note.title,
                 tags: note.tags.0,
+                guide: Some(note.number) == guide,
                 at: note.text_at,
             })
             .collect())

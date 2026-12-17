@@ -3,10 +3,11 @@ import { EditorContent } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
+import { Menu, MenuAction } from '@/components/ui/Menu';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import type { ShownNote } from '@/types';
-import { Byline, EditLine } from './Attribution';
+import { Byline, EditLine, GuideMark } from './Attribution';
 import { replaceText, useNoteEditor } from './editor';
 import { FormatButton, PlusButton, SlashMenu, TableBar } from './EditorMenus';
 import { begin, edit, hear, listening, release, resume, useSession, type Basis } from './saving';
@@ -43,10 +44,12 @@ interface Props {
     tagChoices: string[];
     writable: boolean;
     joinPrompt: ReactNode;
+    guide: boolean;
+    onGuide?: (number: number, on: boolean) => void;
     onClose: () => void;
 }
 
-export function NoteReader({ space, note, tagChoices, writable, joinPrompt, onClose }: Props) {
+export function NoteReader({ space, note, tagChoices, writable, joinPrompt, guide, onGuide, onClose }: Props) {
     const { copy } = useLocale();
     const [start] = useState(() => resume(note));
     const { opening } = start;
@@ -209,10 +212,24 @@ export function NoteReader({ space, note, tagChoices, writable, joinPrompt, onCl
                 <span className="font-semibold text-ink">
                     {number === null ? copy.newNote : fill(copy.noteNumber, { n: String(number) })}
                 </span>
+                {guide && <GuideMark />}
                 <div className="ml-auto flex items-center gap-0.5">
                     <span role="status" className="mr-1 text-[13px]">
                         {status}
                     </span>
+                    {onGuide && number !== null && (
+                        <Menu id="note-menu" label={copy.noteMenu}>
+                            {(choose) => (
+                                <MenuAction
+                                    key={guide ? 'clear' : 'set'}
+                                    icon="guide"
+                                    onClick={choose(() => onGuide(number, !guide))}
+                                >
+                                    {guide ? copy.clearGuide : copy.setGuide}
+                                </MenuAction>
+                            )}
+                        </Menu>
+                    )}
                     <IconButton
                         icon="close"
                         label={copy.closeNote}

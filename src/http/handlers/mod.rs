@@ -23,6 +23,7 @@ pub mod sessions;
 pub mod setup_passkey_options;
 pub mod setup_requests;
 pub mod sign_in_options;
+pub mod space_guide;
 pub mod space_history;
 pub mod space_membership;
 pub mod space_people;
