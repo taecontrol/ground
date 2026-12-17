@@ -181,20 +181,29 @@ const ChangedBlocks = Extension.create({
     },
 });
 
-function tokens(fragment: Fragment, into: string[] = []): string[] {
+interface Tokens {
+    keys: string[];
+    at: number[];
+}
+
+function tokens(fragment: Fragment, into: Tokens = { keys: [], at: [0] }): Tokens {
+    const push = (key: string, size: number) => {
+        into.keys.push(key);
+        into.at.push(into.at[into.at.length - 1] + size);
+    };
     fragment.forEach((node) => {
         if (node.isText) {
             const marks = JSON.stringify(node.marks);
             const text = node.text ?? '';
             for (let at = 0; at < text.length; at++) {
-                into.push(text[at] + marks);
+                push(text[at] + marks, 1);
             }
         } else if (node.isLeaf) {
-            into.push(JSON.stringify(node));
+            push(JSON.stringify(node), 1);
         } else {
-            into.push(`<${node.type.name}${JSON.stringify(node.attrs)}${JSON.stringify(node.marks)}`);
+            push(`<${node.type.name}${JSON.stringify(node.attrs)}${JSON.stringify(node.marks)}`, 1);
             tokens(node.content, into);
-            into.push(`>${node.type.name}`);
+            push(`>${node.type.name}`, 1);
         }
     });
     return into;
@@ -205,7 +214,7 @@ interface Hunk {
     b: [number, number];
 }
 
-const MOST_EDITS = 600;
+const MOST_EDITS = 1500;
 
 function hunks(a: string[], b: string[]): Hunk[] {
     let start = 0;
@@ -223,14 +232,13 @@ function hunks(a: string[], b: string[]): Hunk[] {
     if (n === 0 && m === 0) {
         return [];
     }
-    const whole: Hunk[] = [{ a: [start, endA], b: [start, endB] }];
     const limit = Math.min(n + m, MOST_EDITS);
     const mid = limit + 1;
     const reach = new Int32Array(2 * limit + 3);
     const trace: Int32Array[] = [];
     let found = -1;
     for (let d = 0; d <= limit && found < 0; d++) {
-        trace.push(reach.slice());
+        trace.push(reach.slice(mid - d, mid + d + 1));
         for (let k = -d; k <= d; k += 2) {
             let x =
                 k === -d || (k !== d && reach[mid + k - 1] < reach[mid + k + 1])
@@ -249,7 +257,7 @@ function hunks(a: string[], b: string[]): Hunk[] {
         }
     }
     if (found < 0) {
-        return whole;
+        return [{ a: [start, endA], b: [start, endB] }];
     }
     const kept: [number, number, number][] = [];
     let x = n;
@@ -257,8 +265,8 @@ function hunks(a: string[], b: string[]): Hunk[] {
     for (let d = found; d >= 0; d--) {
         const before = trace[d];
         const k = x - y;
-        const from = k === -d || (k !== d && before[mid + k - 1] < before[mid + k + 1]) ? k + 1 : k - 1;
-        const fromX = d === 0 ? 0 : before[mid + from];
+        const from = k === -d || (k !== d && before[d + k - 1] < before[d + k + 1]) ? k + 1 : k - 1;
+        const fromX = d === 0 ? 0 : before[d + from];
         const fromY = d === 0 ? 0 : fromX - from;
         let run = 0;
         while (x > fromX && y > fromY) {
@@ -291,9 +299,12 @@ function keptSelection(tr: Transaction, selection: Selection): Selection {
         return selection.map(tr.doc, tr.mapping);
     }
     const forward = selection.anchor <= selection.head;
-    const anchor = tr.mapping.map(selection.anchor, selection.empty || !forward ? -1 : 1);
-    const head = tr.mapping.map(selection.head, selection.empty || forward ? -1 : 1);
-    return TextSelection.between(tr.doc.resolve(anchor), tr.doc.resolve(head));
+    const anchor = tr.mapping.mapResult(selection.anchor, selection.empty || !forward ? -1 : 1);
+    const head = tr.mapping.mapResult(selection.head, selection.empty || forward ? -1 : 1);
+    if (anchor.deletedAcross || head.deletedAcross) {
+        return TextSelection.near(tr.doc.resolve(head.pos), -1);
+    }
+    return TextSelection.between(tr.doc.resolve(anchor.pos), tr.doc.resolve(head.pos));
 }
 
 function changedBlocks(doc: Node, ranges: Range[]): Range[] {
@@ -325,7 +336,12 @@ export function replaceText(editor: Editor, markdown: string) {
         return;
     }
     const next = state.schema.nodeFromJSON(parsed);
-    const found = hunks(tokens(state.doc.content), tokens(next.content));
+    const old = tokens(state.doc.content);
+    const now = tokens(next.content);
+    const found = hunks(old.keys, now.keys).map(({ a, b }) => ({
+        a: [old.at[a[0]], old.at[a[1]]],
+        b: [now.at[b[0]], now.at[b[1]]],
+    }));
     let tr = state.tr;
     for (const { a, b } of found) {
         tr.replace(b[0], b[0] + a[1] - a[0], next.slice(b[0], b[1]));
