@@ -66,12 +66,9 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
 
     useLayoutEffect(() => {
         if (editor) {
-            begin(opening, space, note?.number ?? null, start.seen, {
-                title: start.text.title,
-                body: editor.getMarkdown(),
-            });
+            begin(start, space, note?.number ?? null, editor.getMarkdown());
         }
-    }, [editor, opening, space, note?.number, start]);
+    }, [editor, space, note?.number, start]);
 
     useEffect(() => () => release(opening), [opening]);
 

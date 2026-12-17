@@ -30,6 +30,7 @@ export interface Start {
     text: Text;
     seen: number;
     basis: Basis | null;
+    from: string | null;
 }
 
 const IDLE_MS = 900;
@@ -107,12 +108,12 @@ function warnBeforeUnload(event: BeforeUnloadEvent) {
 
 export function resume(note: ShownNote | null): Start {
     if (note === null) {
-        return { opening: uuid(), text: { title: '', body: '' }, seen: 0, basis: null };
+        return { opening: uuid(), text: { title: '', body: '' }, seen: 0, basis: null, from: null };
     }
     const basis = newest(note);
     const live = [...sessions.values()].find((session) => session.number === note.number);
     if (live) {
-        return { opening: live.opening, text: live.draft, seen: live.seen, basis: live.last ?? basis };
+        return { opening: uuid(), text: live.draft, seen: live.seen, basis: live.last ?? basis, from: live.opening };
     }
 
     return {
@@ -120,22 +121,30 @@ export function resume(note: ShownNote | null): Start {
         text: { title: basis.title, body: basis.body },
         seen: basis.text_version,
         basis,
+        from: null,
     };
 }
 
-export function begin(opening: string, space: string, number: number | null, seen: number, baseline: Text) {
+export function begin(start: Start, space: string, number: number | null, body: string) {
     window.addEventListener('beforeunload', warnBeforeUnload);
+    const { opening } = start;
     if (sessions.has(opening)) {
         patch(opening, { released: false });
         return;
     }
+    const earlier = start.from === null ? undefined : sessions.get(start.from);
+    if (earlier) {
+        window.clearTimeout(timers.get(earlier.opening));
+        sessions.delete(earlier.opening);
+    }
+    const draft = { title: start.text.title, body };
     sessions.set(opening, {
         opening,
         space,
         number,
-        seen,
-        acked: baseline,
-        draft: baseline,
+        seen: start.seen,
+        acked: earlier?.acked ?? draft,
+        draft,
         sending: null,
         saving: 'idle',
         also: [],
@@ -143,6 +152,9 @@ export function begin(opening: string, space: string, number: number | null, see
         released: false,
     });
     notify();
+    if (earlier) {
+        edit(opening, draft);
+    }
 }
 
 export function edit(opening: string, typed: Text) {
@@ -195,13 +207,15 @@ async function deliver(opening: string, sending: { request: string; text: Text }
                   seen_text: session.seen,
                   ...text,
               });
+    if (reply.ok && reply.body) {
+        newest(reply.body);
+    }
     const now = sessions.get(opening);
     if (!now) {
         return;
     }
     if (reply.ok && reply.body) {
         const ack = reply.body;
-        newest(ack);
         const also = ack.new_version
             ? []
             : now.also.filter((writer) => !ack.also_changed_by.some((more) => more.name === writer.name));
