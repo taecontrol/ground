@@ -4,6 +4,7 @@ import { Paragraph } from '@tiptap/extension-paragraph';
 import { TableCell, TableHeader, TableKit } from '@tiptap/extension-table';
 import { Placeholder } from '@tiptap/extensions';
 import { Markdown } from '@tiptap/markdown';
+import type { Fragment, Node } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { selectedRect } from '@tiptap/pm/tables';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
@@ -49,6 +50,14 @@ const LiteralParagraph = Paragraph.extend({
 
 const InlineCell = TableCell.extend({ content: 'paragraph' });
 const InlineHeader = TableHeader.extend({ content: 'paragraph' });
+
+function written(doc: Node): Fragment {
+    let content = doc.content;
+    while (content.lastChild?.type.name === 'paragraph' && content.lastChild.content.size === 0) {
+        content = content.cut(0, content.size - content.lastChild.nodeSize);
+    }
+    return content;
+}
 
 export function inTable(state: EditorState): boolean {
     const { $from } = state.selection;
@@ -135,16 +144,16 @@ interface Options {
 export function useNoteEditor({ markdown, stored, editable, copy, onChange }: Options): Editor | null {
     const current = useRef({ copy, onChange, stored });
     current.current = { copy, onChange, stored };
-    const rendering = useRef({ of: '', as: '' });
+    const storedDoc = useRef<{ of: string; doc: Node | null }>({ of: '', doc: null });
 
     function asWritten(editor: Editor): string {
-        const shown = editor.getMarkdown();
         const { stored } = current.current;
-        if (rendering.current.of !== stored) {
+        if (storedDoc.current.of !== stored) {
             const parsed = editor.markdown?.parse(stored);
-            rendering.current = { of: stored, as: parsed ? (editor.markdown?.serialize(parsed) ?? '') : '' };
+            storedDoc.current = { of: stored, doc: parsed ? editor.schema.nodeFromJSON(parsed) : null };
         }
-        return shown.trimEnd() === rendering.current.as.trimEnd() ? stored : shown;
+        const { doc } = storedDoc.current;
+        return doc && written(editor.state.doc).eq(written(doc)) ? stored : editor.getMarkdown();
     }
 
     const SlashCommand = Extension.create({
