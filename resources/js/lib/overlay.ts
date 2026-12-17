@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import type { SharedProps } from '@/types';
+import type { Browsing, SharedProps } from '@/types';
 
 const DIALOG = /^\/spaces(\/(new|unattended|deleted(\/[^/]+)?))?$/;
 const SPACE = /^\/spaces\/([^/]+)/;
@@ -42,14 +42,14 @@ export function closePanels(space: string): void {
     }
 }
 
-export function useCloseDialogs(found: { id: string }[] = []): () => void {
-    const own = usePage<SharedProps>().props.spaces ?? [];
+export function useCloseDialogs(): () => void {
+    const readable = usePage<SharedProps & { browsing: Browsing }>().props.browsing.spaces;
 
     return () => {
         const paths = earlier();
         const steps = paths.findIndex((path) => !DIALOG.test(path));
         const space = SPACE.exec(paths[steps] ?? '')?.[1];
-        if (steps >= 0 && (!space || [...own, ...found].some((reachable) => reachable.id === space))) {
+        if (steps >= 0 && (!space || readable.some((found) => found.id === space))) {
             window.history.go(-steps - 1);
         } else {
             replace('/');

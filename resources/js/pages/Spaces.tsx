@@ -10,7 +10,7 @@ import type { Browsing, SharedProps, TrashedSpace, Unclaimed } from '@/types';
 interface Props extends SharedProps {
     view: 'browse' | 'new' | 'deleted' | 'unattended';
     is_admin: boolean;
-    browsing?: Browsing;
+    browsing: Browsing;
     trash?: TrashedSpace[];
     purging?: string;
     unclaimed?: Unclaimed;
@@ -31,7 +31,7 @@ export default function Spaces() {
         <Inside admin={admin}>
             <Head title={`${titles[view]} · Ground`} />
             <EmptyState title={name} layers={3} />
-            {view === 'browse' && browsing && <BrowseDialog browsing={browsing} />}
+            {view === 'browse' && <BrowseDialog browsing={browsing} />}
             {view === 'new' && <CreateDialog community={name} />}
             {view === 'deleted' && trash && <TrashDialog trash={trash} purging={purging ?? null} />}
             {view === 'unattended' && unclaimed && <UnattendedDialog unclaimed={unclaimed} />}

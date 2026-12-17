@@ -6,7 +6,7 @@ import { Message } from '@/components/ui/Message';
 import { StepCount } from '@/components/ui/StepCount';
 import { TextField, fieldProblemInside } from '@/components/ui/TextField';
 import { fill, useLocale } from '@/i18n/locale';
-import { land, send } from '@/lib/api';
+import { land, load, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useCloseDialogs } from '@/lib/overlay';
 import type { Visibility } from '@/types';
@@ -45,7 +45,7 @@ export function CreateDialog({ community }: { community: string }) {
         if (reply.ok && reply.body) {
             const made = `/spaces/${reply.body.id}`;
             if (!(await land(made))) {
-                window.location.replace(made);
+                await load(made);
             }
         } else if (reply.status === 0) {
             setProblem((await land('/spaces', { problem: 'unanswered' })) ? null : 'unconfirmed');

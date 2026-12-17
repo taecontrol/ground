@@ -6,7 +6,6 @@ use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::access::{self, Evidence};
-use crate::actions::membership::OwnStanding;
 use crate::actions::spaces::{Browse, ChangeSpace, CreateSpace, DeleteSpace, Panel, ShowSpace};
 use crate::models::{Person, Visibility};
 
@@ -45,11 +44,11 @@ pub async fn index(session: Session, Authenticated(person): Authenticated<Person
 }
 
 pub async fn create(session: Session, Authenticated(person): Authenticated<Person>) -> laravel::Result<Page> {
-    let standing = access::execute(Evidence::of(&person, &session), OwnStanding).await?;
+    let browsing = access::execute(Evidence::of(&person, &session), Browse).await?;
 
     Ok(inertia::render(
         "Spaces",
-        props! { view => "new", is_admin => standing.is_admin },
+        props! { view => "new", is_admin => browsing.is_admin, browsing => browsing },
     ))
 }
 

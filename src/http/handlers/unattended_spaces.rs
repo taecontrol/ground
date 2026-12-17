@@ -5,15 +5,16 @@ use laravel::session::Session;
 use laravel::str::Uuid;
 
 use crate::access::{self, Evidence};
-use crate::actions::spaces::{ClaimSpace, UnattendedSpaces};
+use crate::actions::spaces::{Browse, ClaimSpace, UnattendedSpaces};
 use crate::models::Person;
 
 pub async fn index(session: Session, Authenticated(person): Authenticated<Person>) -> laravel::Result<Page> {
     let unclaimed = access::execute(Evidence::of(&person, &session), UnattendedSpaces).await?;
+    let browsing = access::execute(Evidence::of(&person, &session), Browse).await?;
 
     Ok(inertia::render(
         "Spaces",
-        props! { view => "unattended", is_admin => true, unclaimed => unclaimed },
+        props! { view => "unattended", is_admin => true, browsing => browsing, unclaimed => unclaimed },
     ))
 }
 

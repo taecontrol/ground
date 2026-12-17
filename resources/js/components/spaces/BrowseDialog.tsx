@@ -28,7 +28,7 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
     const [word] = useState(takeWord);
     const [problem, setProblem] = useState<Problem | null>(word && 'problem' in word ? word.problem : null);
     const note = word && 'line' in word ? word.line : null;
-    const close = useCloseDialogs(browsing.spaces);
+    const close = useCloseDialogs();
     const rows = browsing.spaces
         .filter((space) => plain(`${space.name} ${space.purpose ?? ''}`).includes(plain(query)))
         .sort((one, other) => Number(one.on_list) - Number(other.on_list));

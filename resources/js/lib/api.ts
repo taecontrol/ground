@@ -138,6 +138,11 @@ export function refresh<T>(only: string[]): Promise<T | null> {
     });
 }
 
+export function load(url: string): Promise<never> {
+    window.location.replace(url);
+    return new Promise(() => {});
+}
+
 function loadWhereTheServerSent(): Promise<never> {
     window.location.reload();
     return new Promise(() => {});
