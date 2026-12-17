@@ -2,6 +2,8 @@ use laravel::inertia::{self, Props, props};
 use laravel::prelude::*;
 use serde::Serialize;
 
+use crate::access::{self, Evidence};
+use crate::actions::spaces::OwnSpaces;
 use crate::models::{Community, Person};
 use crate::support::locale::Locale;
 
@@ -16,12 +18,13 @@ struct SignedInPerson {
 
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
-        let person: Option<Person> = request.user().await?;
-        let person = person.map(|person| SignedInPerson {
+        let viewer: Option<Person> = request.user().await?;
+        let person = viewer.as_ref().map(|person| SignedInPerson {
             id: person.member_id,
             name: person.name().to_owned(),
             email: person.email.clone(),
         });
+        let session = request.session()?.clone();
         let community = Community::current().await?.map(|community| community.name);
 
         Ok(props! {
@@ -29,6 +32,10 @@ impl inertia::Middleware for HandleInertiaRequests {
             community => community,
             person => person,
             app_url => laravel::config().app.url.clone(),
+            spaces => inertia::lazy(async move || match viewer {
+                Some(person) => access::execute(Evidence::of(&person, &session), OwnSpaces).await.map(Some),
+                None => Ok(None),
+            }),
         })
     }
 

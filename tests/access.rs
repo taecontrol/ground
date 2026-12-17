@@ -118,7 +118,16 @@ async fn every_signed_in_page_passes_the_same_boundary(app: Application) -> lara
     let admin = support::community().await?;
     let session = support::sign_in(&app, &admin).await;
 
-    for page in ["/", "/about", "/people", "/account"] {
+    for page in [
+        "/",
+        "/about",
+        "/people",
+        "/account",
+        "/spaces",
+        "/spaces/new",
+        "/spaces/deleted",
+        "/spaces/unattended",
+    ] {
         app.get(page).with_cookies_from(&session).await.assert_ok();
         app.get(page)
             .acting_as(&admin)

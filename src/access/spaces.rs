@@ -1,0 +1,185 @@
+use std::collections::HashMap;
+use std::marker::PhantomData;
+
+use laravel::db::{self, col};
+use laravel::str::Uuid;
+
+use super::{Admitted, Evidence, Permit, Refusal, Stamp, admit};
+use crate::models::{Person, Space};
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum SpaceRule {
+    Read,
+    Write,
+    Keep,
+    Recover,
+    Claim,
+}
+
+pub trait SpaceOperation: Sized + Send {
+    type Output: Send;
+
+    const RULE: SpaceRule;
+    const CHANGES_SPACE: bool = false;
+
+    fn space(&self) -> Uuid;
+
+    fn perform(self, permit: SpacePermit<Self>) -> impl Future<Output = laravel::Result<Self::Output>> + Send;
+}
+
+pub struct Reached {
+    pub space: Space,
+    pub people: Vec<i64>,
+}
+
+pub struct SpacePermit<O> {
+    actor: Person,
+    stamp: Stamp,
+    reached: Reached,
+    operation: PhantomData<O>,
+}
+
+impl<O> SpacePermit<O> {
+    pub fn actor(&self) -> &Person {
+        &self.actor
+    }
+
+    pub fn stamp(&self) -> Stamp {
+        self.stamp
+    }
+
+    pub fn space(&self) -> &Space {
+        &self.reached.space
+    }
+
+    pub fn people(&self) -> &[i64] {
+        &self.reached.people
+    }
+
+    pub fn may(&self, rule: SpaceRule) -> bool {
+        admits(rule, &self.actor, &self.reached).is_ok()
+    }
+
+    pub fn into_space(self) -> Space {
+        self.reached.space
+    }
+}
+
+pub struct Reach {
+    actor: Person,
+    spaces: Vec<Reached>,
+}
+
+impl Reach {
+    pub fn under(&self, rule: SpaceRule) -> impl Iterator<Item = &Reached> {
+        self.spaces
+            .iter()
+            .filter(move |reached| admits(rule, &self.actor, reached).is_ok())
+    }
+
+    pub fn members_only(&self) -> Option<usize> {
+        self.actor.is_admin.then(|| {
+            self.spaces
+                .iter()
+                .filter(|reached| !reached.space.is_open() && reached.space.deleted_at.is_none())
+                .count()
+        })
+    }
+}
+
+impl<O> Permit<O> {
+    pub async fn reach(&self) -> laravel::Result<Reach> {
+        let mut lists = lists(None).await?;
+        let spaces = Space::query()
+            .get()
+            .await?
+            .into_iter()
+            .map(|space| Reached {
+                people: lists.remove(&space.id).unwrap_or_default(),
+                space,
+            })
+            .collect();
+
+        Ok(Reach {
+            actor: self.actor().clone(),
+            spaces,
+        })
+    }
+}
+
+pub async fn execute_in<O: SpaceOperation>(evidence: Evidence, operation: O) -> laravel::Result<O::Output> {
+    db::transaction(async |_| {
+        let Admitted { actor, stamp, .. } = admit(evidence, false).await?;
+        if O::RULE == SpaceRule::Claim && !actor.is_admin {
+            return Err(Refusal::AdminsOnly.into());
+        }
+
+        let id = operation.space();
+        let space = Space::query().filter(Space::id.eq(id));
+        let space = if O::CHANGES_SPACE {
+            space.lock_for_update()
+        } else {
+            space.shared_lock()
+        };
+        let Some(space) = space.first().await? else {
+            return Err(Refusal::NotFound.into());
+        };
+        let reached = Reached {
+            people: lists(Some(id)).await?.remove(&id).unwrap_or_default(),
+            space,
+        };
+        admits(O::RULE, &actor, &reached)?;
+
+        operation
+            .perform(SpacePermit {
+                actor,
+                stamp,
+                reached,
+                operation: PhantomData,
+            })
+            .await
+    })
+    .await
+}
+
+fn admits(rule: SpaceRule, actor: &Person, reached: &Reached) -> Result<(), Refusal> {
+    let space = &reached.space;
+    let open = space.is_open();
+    let deleted = space.deleted_at.is_some();
+    let on_list = reached.people.contains(&actor.member_id);
+    let reads = open || on_list;
+    let keeps = if open { actor.is_admin } else { on_list };
+    let unattended = !open && reached.people.is_empty();
+    let visible = !deleted && reads;
+
+    let admitted = match rule {
+        SpaceRule::Read => visible,
+        SpaceRule::Write if visible && !on_list => return Err(Refusal::NotOnList),
+        SpaceRule::Write => visible,
+        SpaceRule::Keep if visible && !keeps => return Err(Refusal::AdminsOnly),
+        SpaceRule::Keep => visible,
+        SpaceRule::Recover => deleted && (keeps || (actor.is_admin && unattended)),
+        SpaceRule::Claim if !actor.is_admin => return Err(Refusal::AdminsOnly),
+        SpaceRule::Claim => !deleted && unattended,
+    };
+
+    if admitted { Ok(()) } else { Err(Refusal::NotFound) }
+}
+
+async fn lists(space: Option<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<i64>>> {
+    let entries = db::table("space_members as entry")
+        .join("people as person", col("person.member_id").eq(col("entry.member_id")))
+        .filter(col("person.removed_at").is_null());
+    let entries = match space {
+        Some(space) => entries.filter(col("entry.space_id").eq(space)),
+        None => entries,
+    };
+    let entries: Vec<(Uuid, i64)> = entries.select(["entry.space_id", "entry.member_id"]).get().await?;
+
+    let mut lists: HashMap<Uuid, Vec<i64>> = HashMap::new();
+    for (space, person) in entries {
+        lists.entry(space).or_default().push(person);
+    }
+
+    Ok(lists)
+}
