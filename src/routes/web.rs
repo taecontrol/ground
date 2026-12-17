@@ -4,9 +4,10 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account, admins, communities, confirmation_options, confirmations, deleted_spaces, home, invites,
-    join_passkey_options, joins, pairing_links, pairing_passkey_options, pairings, passkey_options, passkeys, people,
-    recoveries, recovery_passkey_options, recovery_requests, sessions, setup_passkey_options, setup_requests,
-    sign_in_options, space_history, space_membership, space_people, space_visibility, spaces, unattended_spaces,
+    join_passkey_options, joins, note_openings, notes, pairing_links, pairing_passkey_options, pairings,
+    passkey_options, passkeys, people, recoveries, recovery_passkey_options, recovery_requests, sessions,
+    setup_passkey_options, setup_requests, sign_in_options, space_history, space_membership, space_people,
+    space_visibility, spaces, unattended_spaces,
 };
 use crate::http::middleware::close_finished_setup;
 
@@ -48,6 +49,10 @@ pub fn routes(route: &mut Router) {
         route.post("/spaces/{space}/people", space_people::store);
         route.get("/spaces/{space}/people/new", space_people::create);
         route.delete("/spaces/{space}/people/{person}", space_people::destroy);
+        route.post("/spaces/{space}/notes", notes::store);
+        route.get("/notes/{number}", notes::show);
+        route.put("/notes/{number}", notes::update);
+        route.delete("/notes/{number}/openings/{opening}", note_openings::destroy);
 
         route.get("/account", account::show);
         route.delete("/account/{person}", account::destroy);

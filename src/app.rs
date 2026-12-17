@@ -1,5 +1,6 @@
 use laravel::cookie::EncryptCookies;
 use laravel::foundation::ApplicationBuilder;
+use laravel::http::middleware::{ConvertEmptyStringsToNull, TrimStrings};
 use laravel::{Application, inertia};
 
 use crate::config::proxies::Proxies;
@@ -26,6 +27,8 @@ pub fn configure() -> ApplicationBuilder {
                 middleware.trust_proxies(proxies);
             }
             middleware.replace(EncryptCookies::except([locale::COOKIE]));
+            middleware.replace(TrimStrings::except(["title", "body"]));
+            middleware.replace(ConvertEmptyStringsToNull::except(["title", "body"]));
             middleware.web(|web| {
                 web.append(end_outlived_sessions)
                     .append(inertia::middleware(HandleInertiaRequests));

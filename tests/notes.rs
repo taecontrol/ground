@@ -1,0 +1,448 @@
+mod support;
+
+use app::models::{Note, NoteVersion, Person};
+use laravel::db::{self, col};
+use laravel::str::Uuid;
+use laravel::testing::TestResponse;
+use laravel::testing::prelude::*;
+
+struct Acme {
+    marta: TestResponse,
+    li: TestResponse,
+    li_person: Person,
+    billing: String,
+}
+
+async fn acme(app: &Application) -> laravel::Result<Acme> {
+    support::community().await?;
+    let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
+    let li = support::person("Li Wei", "li@acme.example", false).await?;
+    let marta_session = support::sign_in(app, &marta).await;
+    let li_session = support::sign_in(app, &li).await;
+
+    let created = app
+        .post("/spaces")
+        .with_cookies_from(&marta_session)
+        .json(json!({ "name": "Billing", "visibility": "open" }))
+        .await;
+    created.assert_ok();
+    let billing = created.json()["id"].as_str().expect("the Space has an id").to_owned();
+
+    Ok(Acme {
+        marta: marta_session,
+        li: li_session,
+        li_person: li,
+        billing,
+    })
+}
+
+async fn join(app: &Application, session: &TestResponse, space: &str) {
+    app.post(format!("/spaces/{space}/membership"))
+        .with_cookies_from(session)
+        .await
+        .assert_successful();
+}
+
+async fn create(app: &Application, session: &TestResponse, space: &str, title: &str, body: &str) -> (i64, Uuid) {
+    let opening = Uuid::new_v4();
+    let created = app
+        .post(format!("/spaces/{space}/notes"))
+        .with_cookies_from(session)
+        .json(json!({ "opening": opening, "request": Uuid::new_v4(), "title": title, "body": body }))
+        .await;
+    created.assert_ok();
+
+    (
+        created.json()["number"].as_i64().expect("the note has a number"),
+        opening,
+    )
+}
+
+async fn save(
+    app: &Application,
+    session: &TestResponse,
+    number: i64,
+    opening: Uuid,
+    request: Uuid,
+    seen_text: i64,
+    body: &str,
+) -> TestResponse {
+    app.put(format!("/notes/{number}"))
+        .with_cookies_from(session)
+        .json(json!({ "opening": opening, "request": request, "seen_text": seen_text, "title": "Terms", "body": body }))
+        .await
+}
+
+async fn note(number: i64) -> laravel::Result<Note> {
+    Note::query().filter(Note::number.eq(number)).first_or_fail().await
+}
+
+async fn versions(number: i64) -> laravel::Result<Vec<NoteVersion>> {
+    let note = note(number).await?;
+
+    NoteVersion::query()
+        .filter(NoteVersion::note_id.eq(note.id))
+        .order_by(NoteVersion::text_version.asc())
+        .get()
+        .await
+}
+
+async fn counter() -> laravel::Result<i64> {
+    Ok(db::table("note_counter")
+        .filter(col("id").eq(1))
+        .value("last")
+        .await?
+        .expect("the counter has its row"))
+}
+
+#[laravel::test]
+async fn a_person_on_the_list_creates_numbered_notes_and_the_space_lists_them(app: Application) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+
+    let (first, _) = create(&app, &acme.marta, &acme.billing, "Terms", "We bill **monthly**.").await;
+    let (second, _) = create(&app, &acme.marta, &acme.billing, "", "Only text").await;
+    assert_eq!(second, first + 1);
+
+    app.get(format!("/spaces/{}", acme.billing))
+        .with_cookies_from(&acme.li)
+        .await
+        .assert_inertia()
+        .component("Space")
+        .has_count("notes", 2)
+        .equals("notes.0.number", second)
+        .equals("notes.1.title", "Terms")
+        .equals("notes.1.by.name", "Marta Ruiz")
+        .equals("notes.1.by.kind", "person")
+        .equals("notes.1.by.client", "web");
+
+    app.get(format!("/notes/{first}"))
+        .with_cookies_from(&acme.li)
+        .await
+        .assert_inertia()
+        .component("Space")
+        .equals("note.number", first)
+        .equals("note.body", "We bill **monthly**.")
+        .equals("note.origin.name", "Marta Ruiz")
+        .equals("note.can_write", false)
+        .equals("space.name", "Billing");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_note_needs_a_title_or_text_and_a_refused_create_spends_no_number(app: Application) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+
+    for (title, body) in [("", ""), ("   ", "\n\n"), ("Terms", "left\u{0}right")] {
+        app.post(format!("/spaces/{}/notes", acme.billing))
+            .with_cookies_from(&acme.marta)
+            .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": title, "body": body }))
+            .await
+            .assert_unprocessable();
+    }
+    app.post(format!("/spaces/{}/notes", acme.billing))
+        .with_cookies_from(&acme.li)
+        .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "" }))
+        .await
+        .assert_forbidden();
+
+    app.assert_database_count("notes", 0).await;
+    assert_eq!(counter().await?, 0);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_resent_create_returns_the_same_note_and_other_content_under_its_id_conflicts(
+    app: Application,
+) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let sent = json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "Monthly." });
+
+    let first = app
+        .post(format!("/spaces/{}/notes", acme.billing))
+        .with_cookies_from(&acme.marta)
+        .json(sent.clone())
+        .await;
+    first.assert_ok();
+    let again = app
+        .post(format!("/spaces/{}/notes", acme.billing))
+        .with_cookies_from(&acme.marta)
+        .json(sent.clone())
+        .await;
+    again.assert_ok();
+    assert_eq!(again.json()["number"], first.json()["number"]);
+
+    let mut changed = sent.clone();
+    changed["body"] = json!("Weekly.");
+    app.post(format!("/spaces/{}/notes", acme.billing))
+        .with_cookies_from(&acme.marta)
+        .json(changed)
+        .await
+        .assert_status(409);
+
+    app.assert_database_count("notes", 1).await;
+    assert_eq!(counter().await?, 1);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn one_editing_session_is_one_version_and_every_save_keeps_the_text_it_replaced(
+    app: Application,
+) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let (number, opening) = create(&app, &acme.marta, &acme.billing, "Terms", "Draft").await;
+
+    let saved = save(&app, &acme.marta, number, opening, Uuid::new_v4(), 1, "Draft one").await;
+    saved.assert_ok();
+    assert_eq!(saved.json()["text_version"], 2);
+    assert_eq!(saved.json()["new_version"], false);
+    let saved = save(&app, &acme.marta, number, opening, Uuid::new_v4(), 2, "Draft two").await;
+    saved.assert_ok();
+
+    let note = note(number).await?;
+    assert_eq!((note.text_version, note.text_group), (3, 1));
+    let kept: Vec<(i32, i32, String)> = versions(number)
+        .await?
+        .into_iter()
+        .map(|version| (version.text_version, version.text_group, version.body))
+        .collect();
+    assert_eq!(kept, vec![(1, 1, "Draft".to_owned()), (2, 1, "Draft one".to_owned())]);
+
+    app.travel(10.minutes());
+    let later = save(&app, &acme.marta, number, opening, Uuid::new_v4(), 3, "After a pause").await;
+    later.assert_ok();
+    assert_eq!(later.json()["new_version"], true);
+    let after = save(
+        &app,
+        &acme.marta,
+        number,
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        4,
+        "From another tab",
+    )
+    .await;
+    assert_eq!(after.json()["new_version"], true);
+
+    let note = self::note(number).await?;
+    assert_eq!((note.text_version, note.text_group), (5, 5));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_save_that_arrives_after_its_writer_left_the_note_starts_a_new_version(
+    app: Application,
+) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    join(&app, &acme.li, &acme.billing).await;
+    let (number, opening) = create(&app, &acme.marta, &acme.billing, "Terms", "Friday").await;
+
+    app.delete(format!("/notes/{number}/openings/{opening}"))
+        .with_cookies_from(&acme.li)
+        .await
+        .assert_no_content();
+    let kept = save(
+        &app,
+        &acme.marta,
+        number,
+        opening,
+        Uuid::new_v4(),
+        1,
+        "Friday, then Monday",
+    )
+    .await;
+    assert_eq!(kept.json()["new_version"], false);
+
+    app.delete(format!("/notes/{number}/openings/{opening}"))
+        .with_cookies_from(&acme.marta)
+        .await
+        .assert_no_content();
+    let late = save(&app, &acme.marta, number, opening, Uuid::new_v4(), 2, "Tuesday").await;
+    assert_eq!(late.json()["new_version"], true);
+
+    let note = note(number).await?;
+    assert_eq!((note.text_version, note.text_group), (3, 3));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_web_save_after_another_writer_wins_starts_a_new_version_and_names_that_writer(
+    app: Application,
+) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    join(&app, &acme.li, &acme.billing).await;
+    let (number, marta) = create(&app, &acme.marta, &acme.billing, "Terms", "Monthly").await;
+    let li = Uuid::new_v4();
+
+    save(&app, &acme.li, number, li, Uuid::new_v4(), 1, "Weekly")
+        .await
+        .assert_ok();
+    let won = save(&app, &acme.marta, number, marta, Uuid::new_v4(), 1, "Monthly, net 30").await;
+    won.assert_ok();
+    assert_eq!(won.json()["body"], "Monthly, net 30");
+    assert_eq!(won.json()["new_version"], true);
+    assert_eq!(
+        won.json()["also_changed_by"],
+        json!([{ "name": "Li Wei", "kind": "person", "client": "web" }])
+    );
+
+    let note = note(number).await?;
+    assert_eq!((note.text_version, note.text_group), (3, 3));
+    let kept: Vec<(i32, i64, String)> = versions(number)
+        .await?
+        .into_iter()
+        .map(|version| (version.text_group, version.text_by, version.body))
+        .collect();
+    assert_eq!(kept[1], (2, acme.li_person.member_id, "Weekly".to_owned()));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_resent_save_writes_nothing_and_says_when_a_later_write_replaced_it(app: Application) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    join(&app, &acme.li, &acme.billing).await;
+    let (number, opening) = create(&app, &acme.marta, &acme.billing, "Terms", "Monthly").await;
+    let request = Uuid::new_v4();
+
+    save(&app, &acme.marta, number, opening, request, 1, "Net 30")
+        .await
+        .assert_ok();
+    save(&app, &acme.li, number, Uuid::new_v4(), Uuid::new_v4(), 2, "Net 45")
+        .await
+        .assert_ok();
+    let resent = save(&app, &acme.marta, number, opening, request, 1, "Net 30").await;
+    resent.assert_ok();
+    assert_eq!(resent.json()["superseded"], true);
+    assert_eq!(resent.json()["text_version"], 2);
+    assert_eq!(resent.json()["body"], "Net 30");
+    save(&app, &acme.marta, number, opening, request, 1, "Net 60")
+        .await
+        .assert_status(409);
+
+    assert_eq!(note(number).await?.text_version, 3);
+    assert_eq!(versions(number).await?.len(), 2);
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_resent_save_of_unchanged_text_answers_as_first_and_does_not_undo_a_later_write(
+    app: Application,
+) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    join(&app, &acme.li, &acme.billing).await;
+    let (number, opening) = create(&app, &acme.marta, &acme.billing, "Terms", "Monthly").await;
+    let request = Uuid::new_v4();
+
+    let first = save(&app, &acme.marta, number, opening, request, 1, "Monthly").await;
+    first.assert_ok();
+    assert_eq!(first.json()["text_version"], 1);
+    save(&app, &acme.li, number, Uuid::new_v4(), Uuid::new_v4(), 1, "Net 45")
+        .await
+        .assert_ok();
+    let resent = save(&app, &acme.marta, number, opening, request, 1, "Monthly").await;
+    resent.assert_ok();
+    assert_eq!(resent.json()["text_version"], 1);
+    assert_eq!(resent.json()["body"], "Monthly");
+    assert_eq!(resent.json()["superseded"], true);
+
+    let note = note(number).await?;
+    assert_eq!((note.text_version, note.body.as_str()), (2, "Net 45"));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_resent_create_still_returns_the_note_to_its_author_after_they_leave_the_space(
+    app: Application,
+) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let sent = json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "Monthly." });
+    let first = app
+        .post(format!("/spaces/{}/notes", acme.billing))
+        .with_cookies_from(&acme.marta)
+        .json(sent.clone())
+        .await;
+    first.assert_ok();
+
+    join(&app, &acme.li, &acme.billing).await;
+    app.delete(format!("/spaces/{}/membership", acme.billing))
+        .with_cookies_from(&acme.marta)
+        .await
+        .assert_successful();
+    let again = app
+        .post(format!("/spaces/{}/notes", acme.billing))
+        .with_cookies_from(&acme.marta)
+        .json(sent)
+        .await;
+    again.assert_ok();
+    assert_eq!(again.json()["number"], first.json()["number"]);
+    app.post(format!("/spaces/{}/notes", acme.billing))
+        .with_cookies_from(&acme.marta)
+        .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "New", "body": "" }))
+        .await
+        .assert_forbidden();
+
+    app.assert_database_count("notes", 1).await;
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn note_text_is_stored_exactly_as_sent(app: Application) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let body = "  indented\n\n- [ ] task\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nline with break  \n";
+    let (number, opening) = create(&app, &acme.marta, &acme.billing, " Terms ", body).await;
+
+    assert_eq!(note(number).await?.body, body);
+    assert_eq!(note(number).await?.title, " Terms ");
+    save(&app, &acme.marta, number, opening, Uuid::new_v4(), 1, "")
+        .await
+        .assert_ok();
+    assert_eq!(note(number).await?.body, "");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_note_in_a_members_only_space_answers_like_a_missing_one(app: Application) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let created = app
+        .post("/spaces")
+        .with_cookies_from(&acme.marta)
+        .json(json!({ "name": "Payroll", "visibility": "members_only" }))
+        .await;
+    let payroll = created.json()["id"].as_str().expect("the Space has an id").to_owned();
+    let (number, _) = create(&app, &acme.marta, &payroll, "Salaries", "Private").await;
+
+    let hidden = app.get(format!("/notes/{number}")).with_cookies_from(&acme.li).await;
+    let missing = app
+        .get(format!("/notes/{}", number + 100))
+        .with_cookies_from(&acme.li)
+        .await;
+    hidden.assert_not_found();
+    missing.assert_not_found();
+    assert_eq!(
+        hidden.text().replace(&format!("notes\\/{number}\""), "notes\\/N\""),
+        missing
+            .text()
+            .replace(&format!("notes\\/{}\"", number + 100), "notes\\/N\"")
+    );
+    save(&app, &acme.li, number, Uuid::new_v4(), Uuid::new_v4(), 1, "Mine")
+        .await
+        .assert_not_found();
+    app.post(format!("/spaces/{payroll}/notes"))
+        .with_cookies_from(&acme.li)
+        .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "x", "body": "" }))
+        .await
+        .assert_not_found();
+
+    assert_eq!(note(number).await?.body, "Private");
+
+    Ok(())
+}

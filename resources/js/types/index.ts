@@ -195,3 +195,41 @@ export interface ListedSecurityEvent {
     subject: string | null;
     created_at: string;
 }
+
+export interface NoteWriter {
+    name: string;
+    kind: 'person' | 'agent';
+    client: 'web';
+}
+
+export interface NoteRow {
+    number: number;
+    title: string;
+    by: NoteWriter;
+    at: string;
+}
+
+export interface ShownNote {
+    number: number;
+    space: string;
+    title: string;
+    body: string;
+    text_version: number;
+    origin: NoteWriter;
+    created_at: string;
+    by: NoteWriter;
+    at: string;
+    can_write: boolean;
+}
+
+export interface SavedNote {
+    number: number;
+    text_version: number;
+    title: string;
+    body: string;
+    by: NoteWriter;
+    at: string;
+    new_version: boolean;
+    superseded: boolean;
+    also_changed_by: NoteWriter[];
+}

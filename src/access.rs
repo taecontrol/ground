@@ -10,8 +10,10 @@ use crate::actions::{confirmations, sessions};
 use crate::config::session::SessionLimits;
 use crate::models::{Client, Community, Person};
 
+mod notes;
 mod spaces;
 
+pub use notes::{NoteOperation, NotePermit, execute_on_note};
 pub use spaces::{Reach, Reached, SpaceOperation, SpacePermit, SpaceRule, execute_in};
 
 pub enum Evidence {

@@ -1,0 +1,308 @@
+import { useSyncExternalStore } from 'react';
+import { send } from '@/lib/api';
+import type { NoteWriter, SavedNote, ShownNote } from '@/types';
+
+export interface Text {
+    title: string;
+    body: string;
+}
+
+export type Saving = 'idle' | 'pending' | 'retrying' | 'refused' | 'too_long';
+
+export type Basis = Pick<SavedNote, 'title' | 'body' | 'by' | 'at' | 'text_version'>;
+
+export interface Session {
+    opening: string;
+    space: string;
+    number: number | null;
+    seen: number;
+    acked: Text;
+    draft: Text;
+    sending: { request: string; text: Text } | null;
+    saving: Saving;
+    also: NoteWriter[];
+    last: SavedNote | null;
+    released: boolean;
+}
+
+export interface Start {
+    opening: string;
+    text: Text;
+    seen: number;
+    basis: Basis | null;
+    from: string | null;
+}
+
+const IDLE_MS = 900;
+const RETRY_MS = 2500;
+
+const sessions = new Map<string, Session>();
+const latest = new Map<number, Basis>();
+const timers = new Map<string, number>();
+const listeners = new Set<() => void>();
+let failing: number[] = [];
+
+export function uuid(): string {
+    if (typeof crypto.randomUUID === 'function') {
+        return crypto.randomUUID();
+    }
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function newest(text: Basis & { number: number }): Basis {
+    const known = latest.get(text.number);
+    if (known && known.text_version >= text.text_version) {
+        return known;
+    }
+    latest.set(text.number, text);
+    return text;
+}
+
+const same = (a: Text, b: Text) => a.title === b.title && a.body === b.body;
+
+const blank = (text: Text) => !text.title.trim() && !text.body.trim();
+
+const waiting = (session: Session) =>
+    !same(session.draft, session.acked) && !(session.number === null && blank(session.draft));
+
+const unsaved = (session: Session) => session.sending !== null || waiting(session);
+
+const troubled = (session: Session) => session.saving !== 'idle' && session.saving !== 'pending';
+
+function notify() {
+    const now = [...sessions.values()]
+        .filter((session) => session.number !== null && troubled(session))
+        .map((session) => session.number as number);
+    if (now.join() !== failing.join()) {
+        failing = now;
+    }
+    for (const listener of listeners) {
+        listener();
+    }
+}
+
+function patch(opening: string, change: Partial<Session>) {
+    const session = sessions.get(opening);
+    if (!session) {
+        return;
+    }
+    const next = { ...session, ...change };
+    if (next.released && !unsaved(next)) {
+        sessions.delete(opening);
+    } else {
+        sessions.set(opening, next);
+    }
+    notify();
+}
+
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+    if ([...sessions.values()].some(unsaved)) {
+        event.preventDefault();
+    }
+}
+
+export function resume(note: ShownNote | null): Start {
+    if (note === null) {
+        return { opening: uuid(), text: { title: '', body: '' }, seen: 0, basis: null, from: null };
+    }
+    const basis = newest(note);
+    const live = [...sessions.values()].find((session) => session.number === note.number);
+    if (live) {
+        return { opening: uuid(), text: live.draft, seen: live.seen, basis: live.last ?? basis, from: live.opening };
+    }
+
+    return {
+        opening: uuid(),
+        text: { title: basis.title, body: basis.body },
+        seen: basis.text_version,
+        basis,
+        from: null,
+    };
+}
+
+export function begin(start: Start, space: string, number: number | null) {
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    const { opening } = start;
+    if (sessions.has(opening)) {
+        patch(opening, { released: false });
+        return;
+    }
+    const earlier = start.from === null ? undefined : sessions.get(start.from);
+    if (earlier) {
+        window.clearTimeout(timers.get(earlier.opening));
+        sessions.delete(earlier.opening);
+    }
+    const draft = start.text;
+    sessions.set(opening, {
+        opening,
+        space,
+        number,
+        seen: start.seen,
+        acked: earlier?.acked ?? draft,
+        draft,
+        sending: null,
+        saving: 'idle',
+        also: [],
+        last: null,
+        released: false,
+    });
+    notify();
+    if (earlier?.sending) {
+        void deliver(opening, earlier.sending);
+    } else if (earlier) {
+        edit(opening, {});
+    }
+}
+
+export function edit(opening: string, change: Partial<Text>) {
+    const session = sessions.get(opening);
+    if (!session) {
+        return;
+    }
+    const typed = { ...session.draft, ...change };
+    const draft = { ...typed, body: typed.body.replaceAll('\0', '') };
+    if (session.sending) {
+        patch(opening, { draft });
+        return;
+    }
+    window.clearTimeout(timers.get(opening));
+    const next = { ...session, draft };
+    patch(opening, { draft, saving: waiting(next) ? 'pending' : 'idle' });
+    if (waiting(next)) {
+        timers.set(
+            opening,
+            window.setTimeout(() => push(opening), IDLE_MS),
+        );
+    }
+}
+
+function push(opening: string) {
+    window.clearTimeout(timers.get(opening));
+    const session = sessions.get(opening);
+    if (!session || session.sending) {
+        return;
+    }
+    if (!waiting(session)) {
+        patch(opening, { saving: 'idle' });
+        return;
+    }
+    void deliver(opening, { request: uuid(), text: session.draft });
+}
+
+async function deliver(opening: string, sending: { request: string; text: Text }) {
+    const session = sessions.get(opening);
+    if (!session) {
+        return;
+    }
+    patch(opening, { sending, saving: session.saving === 'retrying' ? 'retrying' : 'pending' });
+    const { request, text } = sending;
+    const reply =
+        session.number === null
+            ? await send<SavedNote>('post', `/spaces/${session.space}/notes`, { opening, request, ...text })
+            : await send<SavedNote>('put', `/notes/${session.number}`, {
+                  opening,
+                  request,
+                  seen_text: session.seen,
+                  ...text,
+              });
+    if (reply.ok && reply.body) {
+        newest(reply.body);
+    }
+    const now = sessions.get(opening);
+    if (!now) {
+        return;
+    }
+    if (reply.ok && reply.body) {
+        const ack = reply.body;
+        const also = ack.new_version
+            ? []
+            : now.also.filter((writer) => !ack.also_changed_by.some((more) => more.name === writer.name));
+        const next = { ...now, number: ack.number, sending: null, acked: text };
+        patch(opening, {
+            sending: null,
+            number: ack.number,
+            seen: ack.text_version,
+            acked: text,
+            also: [...also, ...ack.also_changed_by],
+            last: ack,
+            saving: waiting(next) ? 'pending' : 'idle',
+        });
+        push(opening);
+        return;
+    }
+    if (reply.status === 0 || reply.status === 408 || reply.status === 429 || reply.status >= 500) {
+        patch(opening, { saving: 'retrying' });
+        timers.set(
+            opening,
+            window.setTimeout(() => void deliver(opening, sending), RETRY_MS),
+        );
+        return;
+    }
+    if (!same(now.draft, text)) {
+        patch(opening, { sending: null, saving: 'pending' });
+        push(opening);
+        return;
+    }
+    patch(opening, { sending: null, saving: reply.status === 422 ? 'too_long' : 'refused' });
+}
+
+export function release(opening: string) {
+    const session = sessions.get(opening);
+    if (!session) {
+        return;
+    }
+    if (!session.sending && session.saving === 'pending') {
+        push(opening);
+    }
+    if (session.number !== null) {
+        void send('delete', `/notes/${session.number}/openings/${opening}`);
+    }
+    patch(opening, { released: true });
+}
+
+export function saveNow(space: string): Promise<void> {
+    const pending = (session: Session) => session.space === space && session.saving === 'pending' && unsaved(session);
+    for (const session of sessions.values()) {
+        if (pending(session) && !session.sending) {
+            push(session.opening);
+        }
+    }
+    return new Promise((resolve) => {
+        const check = () => {
+            if (![...sessions.values()].some(pending)) {
+                listeners.delete(check);
+                resolve();
+            }
+        };
+        listeners.add(check);
+        check();
+    });
+}
+
+function subscribe(listener: () => void) {
+    listeners.add(listener);
+    return () => {
+        listeners.delete(listener);
+    };
+}
+
+export function useSession(opening: string): Session | undefined {
+    return useSyncExternalStore(
+        subscribe,
+        () => sessions.get(opening),
+        () => undefined,
+    );
+}
+
+export function useFailing(): number[] {
+    return useSyncExternalStore(
+        subscribe,
+        () => failing,
+        () => failing,
+    );
+}

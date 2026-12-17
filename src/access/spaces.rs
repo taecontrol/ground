@@ -142,7 +142,7 @@ pub async fn execute_in<O: SpaceOperation>(evidence: Evidence, operation: O) -> 
     .await
 }
 
-fn admits(rule: SpaceRule, actor: &Person, reached: &Reached) -> Result<(), Refusal> {
+pub(super) fn admits(rule: SpaceRule, actor: &Person, reached: &Reached) -> Result<(), Refusal> {
     let space = &reached.space;
     let open = space.is_open();
     let deleted = space.deleted_at.is_some();
@@ -166,7 +166,7 @@ fn admits(rule: SpaceRule, actor: &Person, reached: &Reached) -> Result<(), Refu
     if admitted { Ok(()) } else { Err(Refusal::NotFound) }
 }
 
-async fn lists(space: Option<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<i64>>> {
+pub(super) async fn lists(space: Option<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<i64>>> {
     let entries = db::table("space_members as entry")
         .join("people as person", col("person.member_id").eq(col("entry.member_id")))
         .filter(col("person.removed_at").is_null());
