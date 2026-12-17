@@ -49,13 +49,11 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
     const { opening } = start;
     const session = useSession(opening);
     const [title, setTitle] = useState(start.text.title);
-    const titleRef = useRef(title);
-    titleRef.current = title;
     const editor = useNoteEditor({
         markdown: start.text.body,
         editable: writable,
         copy,
-        onChange: (body) => edit(opening, { title: titleRef.current, body }),
+        onChange: (body) => edit(opening, { body }),
     });
     const titleField = useRef<HTMLTextAreaElement>(null);
     const header = useRef<HTMLDivElement>(null);
@@ -66,7 +64,7 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
 
     useLayoutEffect(() => {
         if (editor) {
-            begin(start, space, note?.number ?? null, editor.getMarkdown());
+            begin(start, space, note?.number ?? null);
         }
     }, [editor, space, note?.number, start]);
 
@@ -220,7 +218,7 @@ export function NoteReader({ space, note, writable, joinPrompt, onClose }: Props
                                 onChange={(event) => {
                                     const next = event.target.value.replace(/\p{Cc}+/gu, ' ');
                                     setTitle(next);
-                                    edit(opening, { title: next, body: editor?.getMarkdown() ?? note?.body ?? '' });
+                                    edit(opening, { title: next });
                                 }}
                                 onKeyDown={(event) => {
                                     if (event.key === 'Enter' && !event.nativeEvent.isComposing) {

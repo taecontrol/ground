@@ -217,7 +217,11 @@ export function useNoteEditor({ markdown, editable, copy, onChange }: Options): 
                 scrollMargin: { top: 24, bottom: 88, left: 0, right: 0 },
                 scrollThreshold: { top: 24, bottom: 88, left: 0, right: 0 },
             },
-            onUpdate: ({ editor }) => current.current.onChange?.(editor.getMarkdown()),
+            onUpdate: ({ editor, transaction }) => {
+                if (transaction.docChanged) {
+                    current.current.onChange?.(editor.getMarkdown());
+                }
+            },
         },
         [],
     );

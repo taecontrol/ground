@@ -125,7 +125,7 @@ export function resume(note: ShownNote | null): Start {
     };
 }
 
-export function begin(start: Start, space: string, number: number | null, body: string) {
+export function begin(start: Start, space: string, number: number | null) {
     window.addEventListener('beforeunload', warnBeforeUnload);
     const { opening } = start;
     if (sessions.has(opening)) {
@@ -137,7 +137,7 @@ export function begin(start: Start, space: string, number: number | null, body: 
         window.clearTimeout(timers.get(earlier.opening));
         sessions.delete(earlier.opening);
     }
-    const draft = { title: start.text.title, body };
+    const draft = start.text;
     sessions.set(opening, {
         opening,
         space,
@@ -152,17 +152,20 @@ export function begin(start: Start, space: string, number: number | null, body: 
         released: false,
     });
     notify();
-    if (earlier) {
-        edit(opening, draft);
+    if (earlier?.sending) {
+        void deliver(opening, earlier.sending);
+    } else if (earlier) {
+        edit(opening, {});
     }
 }
 
-export function edit(opening: string, typed: Text) {
+export function edit(opening: string, change: Partial<Text>) {
     const session = sessions.get(opening);
     if (!session) {
         return;
     }
-    const draft = { title: typed.title, body: typed.body.replaceAll('\0', '') };
+    const typed = { ...session.draft, ...change };
+    const draft = { ...typed, body: typed.body.replaceAll('\0', '') };
     if (session.sending) {
         patch(opening, { draft });
         return;
