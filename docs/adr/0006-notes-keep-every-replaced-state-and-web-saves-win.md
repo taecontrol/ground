@@ -7,7 +7,7 @@ Status: Accepted
 
 Ground stores its first notes with issue #6. Every write must record its author, its client, and its time, and must keep the previous version. Once notes exist, how they are stored and how writes are checked are hard to change, because history (#9), agent writes (#17), the changes feed (#18), webhooks (#21), and the OS import (#25) all build on them.
 
-Two kinds of writer change the same note. People edit in the web app, which saves while they type. The project owner chose last write wins there: a person's save is never refused, and the web tells them who else changed the note in the meantime. One web editing session is one version in history. It ends when the person leaves the note, after 10 minutes without a save, or when another person or an agent writes the text in between. Agents edit through MCP and HTTP, where [ADR 0005](0005-one-operation-catalog-for-mcp-and-http.md) requires the versions the agent last read and fails if they are stale, without revealing the current version. Each agent call is its own version.
+Two kinds of writer change the same note. People edit in the web app, which saves while they type. The project owner chose last write wins there: a web save never fails because its text version is stale, and the web tells the person who else changed the note in the meantime. One web editing session is one version in history. It ends when the person leaves the note, after 10 minutes without a save, or when another person or an agent writes the text in between. Agents edit through MCP and HTTP, where [ADR 0005](0005-one-operation-catalog-for-mcp-and-http.md) requires the versions the agent last read and fails if they are stale, without revealing the current version. Each successful agent write is its own version.
 
 Saves get lost and retried. A browser can resend a save whose first attempt committed, after someone else has already written. An agent can retry a create after its note was purged. Neither may overwrite someone else's text or create a second note.
 
@@ -19,7 +19,7 @@ The text version and the card version are separate counters, and each rises on e
 
 A web save never fails for being stale. It says which version it last saw, and the answer names every member who wrote the text since then. An agent edit, card update, or delete sends the versions it read and fails as ADR 0005 says. The operation decides which rule applies. A caller cannot choose to overwrite.
 
-Each web save carries a request id. A resent request returns its first answer and writes nothing. Note numbers come from a one-row counter, locked in the create transaction after a retry key is looked up, so a refused or rolled-back create spends no number. The counter never goes down. A create records its retry key as digests of the key and of the input. Purge removes the note and its earlier states but keeps those digests, so the same key never creates a second note.
+Each web save carries a request id. A resent request returns its first answer and writes nothing. Note numbers come from a one-row counter. A create locks the counter, checks the retry key, and takes a number only for a new note, so a refused or rolled-back create spends no number. The counter never goes down. A create records its retry key as digests of the key and of the input. Purge removes the note and its earlier states but keeps those digests, so the same key never creates a second note.
 
 ## Consequences
 
@@ -27,9 +27,9 @@ Each web save carries a request id. A resent request returns its first answer an
 - Every save copies the whole previous state, card moves included, and the intermediate autosaves of a session stay stored although history does not show them. Storage has to be measured on long notes. Pruning those intermediate states would remove data and needs a new decision.
 - An agent sees the text version jump many times during one long web session. Nobody should show that counter to people as a count of versions.
 - All creates in a community wait on the counter row, one after another.
-- A web session's final version is known only at its next write, when the person leaves, or after 10 idle minutes, so a webhook for it (#21) waits until then.
+- A web session's final version is known only at the next text write, when the person leaves, or after 10 idle minutes. Webhooks (#21) must choose between delivering each save and delivering a session once it ends.
 - The changes feed (#18) cannot resume from a timestamp, because a transaction can commit after a later one. It needs a position that follows commit order.
-- Bodies must reach storage unchanged. The framework's default trimming of request strings must not apply to note text.
+- Ground stores note text exactly as sent, because whitespace changes Markdown formatting.
 
 ## Alternatives considered
 
