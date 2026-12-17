@@ -6,8 +6,8 @@ import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
 import { TextField } from '@/components/ui/TextField';
 import { fill, useLocale } from '@/i18n/locale';
-import { land, problemOf, reread, send, type Problem } from '@/lib/api';
-import { leaveNote, openOver, stepBack, takeNote } from '@/lib/overlay';
+import { land, problemOf, reread, send, type Problem, type Word } from '@/lib/api';
+import { openOver, stepBack } from '@/lib/overlay';
 import type { ShownSpace } from '@/types';
 import { Access } from './Access';
 
@@ -24,8 +24,9 @@ interface Props {
 
 export function SettingsDialog({ space, review, community, onClose }: Props) {
     const { copy } = useLocale();
-    const [name, setName] = useState(space.name);
-    const [purpose, setPurpose] = useState(space.purpose ?? '');
+    const [draft, setDraft] = useState<{ name: string; purpose: string } | null>(null);
+    const name = draft?.name ?? space.name;
+    const purpose = draft?.purpose ?? space.purpose ?? '';
     const [unnamed, setUnnamed] = useState(false);
     const [problem, setProblem] = useState<Problem | null>(null);
     const open = space.visibility === 'open';
@@ -51,20 +52,16 @@ export function SettingsDialog({ space, review, community, onClose }: Props) {
         }
         const reply = await send('put', base, { name: name.trim(), purpose: purpose.trim() || null });
         router.clearHistory();
-        if (reply.ok) {
-            setName(name.trim());
-            setPurpose(purpose.trim());
+        const unsolved = problemOf(reply, await reread());
+        setProblem(unsolved);
+        if (!unsolved || unsolved === 'unanswered') {
+            setDraft(null);
         }
-        setProblem(problemOf(reply, await reread()));
         document.querySelector<HTMLElement>('dialog h2')?.focus({ preventScroll: true });
     }
 
-    async function leaveFor(note: string | null) {
-        if (note) {
-            leaveNote(note);
-        }
-        if (!(await land('/spaces'))) {
-            takeNote();
+    async function leaveWith(word: Word | null) {
+        if (!(await land('/spaces', word))) {
             setProblem('unconfirmed');
         }
     }
@@ -78,10 +75,13 @@ export function SettingsDialog({ space, review, community, onClose }: Props) {
                   });
         router.clearHistory();
         if (reply.ok && review === 'delete') {
-            return leaveFor(null);
+            return leaveWith(null);
         }
         if (reply.ok && reply.body?.still_visible === false) {
-            return leaveFor(fill(copy.nowMembersOnly, values));
+            return leaveWith({ line: fill(copy.nowMembersOnly, values) });
+        }
+        if (reply.status === 0 && (review === 'delete' || !space.on_list)) {
+            return leaveWith({ problem: 'unanswered' });
         }
         const unsolved = problemOf(reply, await reread());
         setProblem(unsolved);
@@ -143,7 +143,7 @@ export function SettingsDialog({ space, review, community, onClose }: Props) {
                         value={name}
                         error={unnamed ? copy.spaceNameRequired : null}
                         onChange={(value) => {
-                            setName(value);
+                            setDraft({ name: value, purpose });
                             setUnnamed(false);
                         }}
                         onSubmit={save}
@@ -160,7 +160,7 @@ export function SettingsDialog({ space, review, community, onClose }: Props) {
                         optional
                         value={purpose}
                         error={null}
-                        onChange={setPurpose}
+                        onChange={(value) => setDraft({ name, purpose: value })}
                         onSubmit={save}
                     />
                     <Button

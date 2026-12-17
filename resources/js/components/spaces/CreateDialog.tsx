@@ -8,7 +8,7 @@ import { TextField, fieldProblemInside } from '@/components/ui/TextField';
 import { fill, useLocale } from '@/i18n/locale';
 import { land, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { closeOver } from '@/lib/overlay';
+import { useCloseDialogs } from '@/lib/overlay';
 import type { Visibility } from '@/types';
 import { Access } from './Access';
 
@@ -16,13 +16,13 @@ const choices: Visibility[] = ['open', 'members_only'];
 
 export function CreateDialog({ community }: { community: string }) {
     const { copy } = useLocale();
-    const [id] = useState(() => crypto.randomUUID());
     const [step, setStep] = useState<1 | 2>(1);
     const [name, setName] = useState('');
     const [unnamed, setUnnamed] = useState(false);
     const [visibility, setVisibility] = useState<Visibility | null>(null);
     const [unchosen, setUnchosen] = useState(false);
-    const [failed, setFailed] = useState(false);
+    const [problem, setProblem] = useState<'spaceNotCreated' | 'unconfirmed' | null>(null);
+    const close = useCloseDialogs();
     useDialogFocus(String(step));
 
     function next() {
@@ -40,9 +40,18 @@ export function CreateDialog({ community }: { community: string }) {
             document.querySelector<HTMLElement>('input[name=visibility]')?.focus();
             return;
         }
-        const reply = await send<{ id: string }>('post', '/spaces', { id, name: name.trim(), visibility });
+        const reply = await send<{ id: string }>('post', '/spaces', { name: name.trim(), visibility });
         router.clearHistory();
-        setFailed(!reply.ok || !reply.body || !(await land(`/spaces/${reply.body.id}`)));
+        if (reply.ok && reply.body) {
+            const made = `/spaces/${reply.body.id}`;
+            if (!(await land(made))) {
+                window.location.replace(made);
+            }
+        } else if (reply.status === 0) {
+            setProblem((await land('/spaces', { problem: 'unanswered' })) ? null : 'unconfirmed');
+        } else {
+            setProblem('spaceNotCreated');
+        }
     }
 
     return (
@@ -51,7 +60,7 @@ export function CreateDialog({ community }: { community: string }) {
             align="start"
             width="form"
             onBack={step === 2 ? () => setStep(1) : undefined}
-            onClose={() => closeOver('/')}
+            onClose={close}
         >
             <div className="mt-4 mb-4 flex items-start justify-between gap-4">
                 <StepCount number={step} total={2} className="mb-0 flex-none text-blue" />
@@ -113,9 +122,9 @@ export function CreateDialog({ community }: { community: string }) {
                     )}
                 </fieldset>
             )}
-            {failed && (
+            {problem && (
                 <Message problem className="mt-4">
-                    {copy.spaceNotCreated}
+                    {copy[problem]}
                 </Message>
             )}
             <Button

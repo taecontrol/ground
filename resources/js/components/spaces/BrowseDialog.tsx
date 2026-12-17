@@ -8,9 +8,9 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Message } from '@/components/ui/Message';
 import { RowText } from '@/components/ui/Row';
 import { fill, useLocale } from '@/i18n/locale';
-import { land, problemOf, reread, send, type Problem } from '@/lib/api';
+import { changeAndLand, takeWord, type Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { closeOver, openOver, takeNote } from '@/lib/overlay';
+import { openOver, useCloseDialogs } from '@/lib/overlay';
 import type { Browsing, FoundSpace } from '@/types';
 import { Access } from './Access';
 
@@ -25,8 +25,10 @@ function plain(text: string) {
 export function BrowseDialog({ browsing }: { browsing: Browsing }) {
     const { copy } = useLocale();
     const [query, setQuery] = useState('');
-    const [note] = useState(takeNote);
-    const [problem, setProblem] = useState<Problem | null>(null);
+    const [word] = useState(takeWord);
+    const [problem, setProblem] = useState<Problem | null>(word && 'problem' in word ? word.problem : null);
+    const note = word && 'line' in word ? word.line : null;
+    const close = useCloseDialogs(browsing.spaces);
     const rows = browsing.spaces
         .filter((space) => plain(`${space.name} ${space.purpose ?? ''}`).includes(plain(query)))
         .sort((one, other) => Number(one.on_list) - Number(other.on_list));
@@ -37,15 +39,8 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
             ? copy.oneMembersOnly
             : fill(copy.manyMembersOnly, { n: String(unseen.members_only) }));
 
-    async function join(space: FoundSpace) {
-        const reply = await send('post', `/spaces/${space.id}/membership`);
-        router.clearHistory();
-        if (reply.ok) {
-            setProblem((await land(`/spaces/${space.id}`)) ? null : 'unconfirmed');
-        } else {
-            setProblem(problemOf(reply, await reread()));
-        }
-    }
+    const join = async (space: FoundSpace) =>
+        setProblem(await changeAndLand('post', `/spaces/${space.id}/membership`, `/spaces/${space.id}`));
 
     function clear() {
         setQuery('');
@@ -53,7 +48,7 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
     }
 
     return (
-        <Dialog title={copy.browseSpaces} align="start" width="list" onClose={() => closeOver('/')}>
+        <Dialog title={copy.browseSpaces} align="start" width="list" onClose={close}>
             <div
                 className={cn(
                     'mx-(--inset) mb-4 flex flex-none items-center gap-2.5 rounded-field border border-sub px-3.5 text-sub',

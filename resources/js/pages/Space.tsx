@@ -1,4 +1,4 @@
-import { Head, router, usePage } from '@inertiajs/react';
+import { Head, usePage } from '@inertiajs/react';
 import { useLayoutEffect, useState } from 'react';
 import { HistoryList } from '@/components/spaces/HistoryList';
 import { PeoplePanel } from '@/components/spaces/PeoplePanel';
@@ -12,8 +12,8 @@ import { Message } from '@/components/ui/Message';
 import { Panel } from '@/components/ui/Panel';
 import { useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
-import { change, land, problemOf, reread, send, type Problem } from '@/lib/api';
-import { closeOver, openOver, stepBack } from '@/lib/overlay';
+import { change, changeAndLand, type Problem } from '@/lib/api';
+import { closePanels, openOver, stepBack } from '@/lib/overlay';
 import type { SharedProps, ShownSpace, SpacePanel, SpacePerson } from '@/types';
 
 interface Props extends SharedProps {
@@ -21,7 +21,16 @@ interface Props extends SharedProps {
     panel: SpacePanel | null;
 }
 
-let opened: { space: string; from: string } | null = null;
+let shown: { space: string; panel: SpacePanel | null } | null = null;
+
+function opener(panel: SpacePanel): HTMLElement | null {
+    const people = panel === 'people' || panel === 'adding';
+
+    return (
+        (panel === 'adding' ? document.querySelector<HTMLElement>('[data-opens=adding]') : null) ??
+        document.querySelector<HTMLElement>(people ? '[data-opens=people]' : '[data-opens=menu]')
+    );
+}
 
 function focusSoon(selector: string) {
     window.requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }));
@@ -57,19 +66,11 @@ export default function Space() {
     );
 
     useLayoutEffect(() => {
-        if (!panel && opened?.space === space.id) {
-            document.querySelector<HTMLElement>(`[data-opens=${opened.from}]`)?.focus({ preventScroll: true });
-            opened = null;
+        if (!panel && shown?.space === space.id && shown.panel) {
+            opener(shown.panel)?.focus({ preventScroll: true });
         }
+        shown = { space: space.id, panel };
     }, [panel, space.id]);
-
-    function over(url: string) {
-        const from = document.activeElement?.closest('[data-opens]')?.getAttribute('data-opens');
-        if (from) {
-            opened = { space: space.id, from };
-        }
-        openOver(url);
-    }
 
     async function act(method: 'post' | 'delete', url: string, data?: unknown): Promise<boolean> {
         const reply = await change(method, url, data);
@@ -94,19 +95,12 @@ export default function Space() {
         }
     }
 
-    async function leaveForGood() {
-        const reply = await send('delete', `${base}/membership`);
-        router.clearHistory();
-        if (reply.ok) {
-            setProblem((await land('/spaces')) ? null : 'unconfirmed');
-        } else {
-            setProblem(problemOf(reply, await reread()));
-        }
-    }
+    const leaveForGood = async () => setProblem(await changeAndLand('delete', `${base}/membership`, '/spaces', 'land'));
 
     const adds = (person: SpacePerson) => act('post', `${base}/people`, { person: person.id });
     const removes = (person: SpacePerson) => act('delete', `${base}/people/${person.id}`);
-    const close = () => closeOver(base);
+    const close = () => closePanels(base);
+    const over = openOver;
 
     return (
         <Inside admin={space.is_admin} fills>
@@ -191,13 +185,23 @@ export default function Space() {
             </div>
             {settings && <SettingsDialog space={space} review={review} community={name} onClose={close} />}
             {leaving && (
-                <Dialog title={copy.leaveSpaceTitle} icon="exit" clearsClose described onClose={() => stepBack(base)}>
+                <Dialog
+                    title={copy.leaveSpaceTitle}
+                    icon="exit"
+                    clearsClose
+                    described
+                    onClose={() => stepBack(base, `${base}/people`)}
+                >
                     <DialogSubject>
                         <strong className={dialogSubjectName}>{space.name}</strong>
                     </DialogSubject>
                     <DialogEffect>{copy.leaveSpaceEffect}</DialogEffect>
                     {alert}
-                    <Choices label={copy.leaveSpace} onConfirm={leaveForGood} onCancel={() => stepBack(base)} />
+                    <Choices
+                        label={copy.leaveSpace}
+                        onConfirm={leaveForGood}
+                        onCancel={() => stepBack(base, `${base}/people`)}
+                    />
                 </Dialog>
             )}
         </Inside>

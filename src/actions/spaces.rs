@@ -36,7 +36,6 @@ impl Listed {
 }
 
 pub struct CreateSpace {
-    pub id: Uuid,
     pub name: String,
     pub purpose: Option<String>,
     pub visibility: Visibility,
@@ -49,12 +48,7 @@ impl Operation for CreateSpace {
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Uuid> {
         let stamp = permit.stamp();
-        let taken = Space::query().filter(Space::id.eq(self.id)).exists().await?;
-        if taken && created_by(self.id, stamp.author()).await? {
-            return Ok(self.id);
-        }
         let space = create!(Space {
-            id: if taken { Uuid::new_v4() } else { self.id },
             name: self.name,
             purpose: self.purpose,
             visibility: self.visibility,
@@ -661,17 +655,6 @@ impl SpaceOperation for ClaimSpace {
         enlist(self.space, stamp.author()).await?;
         record(self.space, SpaceEventKind::Claimed, stamp, None, None).await
     }
-}
-
-async fn created_by(space: Uuid, member: i64) -> laravel::Result<bool> {
-    SpaceEvent::query()
-        .filter(
-            SpaceEvent::space_id.eq(space)
-                & SpaceEvent::kind.eq(SpaceEventKind::Created)
-                & SpaceEvent::actor_id.eq(member),
-        )
-        .exists()
-        .await
 }
 
 async fn enlist(space_id: Uuid, member_id: i64) -> laravel::Result<()> {

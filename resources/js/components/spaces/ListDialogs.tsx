@@ -1,4 +1,3 @@
-import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Dialog, useDialogFocus } from '@/components/ui/Dialog';
@@ -7,19 +6,20 @@ import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
 import { RowText } from '@/components/ui/Row';
 import { fill, useLocale } from '@/i18n/locale';
-import { land, problemOf, reread, send, type Problem } from '@/lib/api';
+import { change, changeAndLand, takeWord, type Problem } from '@/lib/api';
 import { day } from '@/lib/dates';
-import { closeOver, openOver, stepBack } from '@/lib/overlay';
+import { openOver, stepBack, useCloseDialogs } from '@/lib/overlay';
 import type { TrashedSpace, Unclaimed } from '@/types';
 import { Access } from './Access';
 
 const DELETED = '/spaces/deleted';
 const back = () => stepBack('/spaces');
-const close = () => closeOver('/');
 
 export function TrashDialog({ trash, purging }: { trash: TrashedSpace[]; purging: string | null }) {
     const { copy, locale } = useLocale();
-    const [problem, setProblem] = useState<Problem | null>(null);
+    const [word] = useState(takeWord);
+    const [problem, setProblem] = useState<Problem | null>(word && 'problem' in word ? word.problem : null);
+    const close = useCloseDialogs();
     const confirming = trash.find((space) => space.id === purging) ?? null;
     const alert = problem && (
         <Message problem className="mt-4">
@@ -28,21 +28,10 @@ export function TrashDialog({ trash, purging }: { trash: TrashedSpace[]; purging
     );
     useDialogFocus(confirming ? 'purge' : 'deleted');
 
-    async function restore(space: TrashedSpace) {
-        const reply = await send('put', `${DELETED}/${space.id}`);
-        router.clearHistory();
-        setProblem(problemOf(reply, await reread()));
-    }
+    const restore = async (space: TrashedSpace) => setProblem((await change('put', `${DELETED}/${space.id}`)).problem);
 
-    async function purge(space: TrashedSpace) {
-        const reply = await send('delete', `${DELETED}/${space.id}`);
-        router.clearHistory();
-        if (reply.ok) {
-            setProblem((await land(DELETED)) ? null : 'unconfirmed');
-        } else {
-            setProblem(problemOf(reply, await reread()));
-        }
-    }
+    const purge = async (space: TrashedSpace) =>
+        setProblem(await changeAndLand('delete', `${DELETED}/${space.id}`, DELETED, 'land'));
 
     if (confirming) {
         return (
@@ -115,16 +104,9 @@ export function TrashDialog({ trash, purging }: { trash: TrashedSpace[]; purging
 export function UnattendedDialog({ unclaimed }: { unclaimed: Unclaimed }) {
     const { copy, locale } = useLocale();
     const [problem, setProblem] = useState<Problem | null>(null);
-
-    async function claim(id: string) {
-        const reply = await send('put', `/spaces/unattended/${id}`);
-        router.clearHistory();
-        if (reply.ok) {
-            setProblem((await land(`/spaces/${id}/history`)) ? null : 'unconfirmed');
-        } else {
-            setProblem(problemOf(reply, await reread()));
-        }
-    }
+    const close = useCloseDialogs();
+    const claim = async (id: string) =>
+        setProblem(await changeAndLand('put', `/spaces/unattended/${id}`, `/spaces/${id}/history`));
 
     return (
         <Dialog title={copy.unattended} align="start" width="form" onBack={back} onClose={close}>

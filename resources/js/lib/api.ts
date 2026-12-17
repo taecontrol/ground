@@ -73,7 +73,14 @@ export async function change<T>(
     return { ...reply, problem: problemOf(reply, fresh) };
 }
 
-export function land(url: string): Promise<boolean> {
+const WORD = 'ground.word';
+
+export type Word = { line: string } | { problem: Problem };
+
+export function land(url: string, word: Word | null = null): Promise<boolean> {
+    if (word) {
+        sessionStorage.setItem(WORD, JSON.stringify(word));
+    }
     return new Promise((resolve) => {
         let arrived = false;
         router.visit(url, {
@@ -82,9 +89,39 @@ export function land(url: string): Promise<boolean> {
                 arrived = true;
             },
             onNetworkError: () => false,
-            onFinish: () => resolve(arrived),
+            onFinish: () => {
+                if (!arrived) {
+                    sessionStorage.removeItem(WORD);
+                }
+                resolve(arrived);
+            },
         });
     });
+}
+
+export function takeWord(): Word | null {
+    const word = parse<Word>(sessionStorage.getItem(WORD) ?? '');
+    sessionStorage.removeItem(WORD);
+
+    return word;
+}
+
+export async function changeAndLand(
+    method: Method,
+    url: string,
+    destination: string,
+    unanswered: 'stay' | 'land' = 'stay',
+): Promise<Problem | null> {
+    const reply = await send(method, url);
+    router.clearHistory();
+    if (reply.ok) {
+        return (await land(destination)) ? null : 'unconfirmed';
+    }
+    if (reply.status === 0 && unanswered === 'land') {
+        return (await land(destination, { problem: 'unanswered' })) ? null : 'unconfirmed';
+    }
+
+    return problemOf(reply, await reread());
 }
 
 export function refresh<T>(only: string[]): Promise<T | null> {
