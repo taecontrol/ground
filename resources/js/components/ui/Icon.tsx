@@ -27,6 +27,7 @@ const paths = {
             <path d="M11 11h1v5h1M12 8h.01" />
         </>
     ),
+    guide: <path d="M12 6c-3-2-6-2-10-1v14c4-1 7-1 10 1 3-2 6-2 10-1V5c-4-1-7-1-10 1Zm0 0v14" />,
     exit: <path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m-1-8h12m-5-5 5 5-5 5" />,
     check: <path d="m4 12 5 5L20 6" />,
     share: <path d="M12 15V2m-5 5 5-5 5 5M6 10H4v11h16V10h-2" />,

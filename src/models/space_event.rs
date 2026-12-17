@@ -21,6 +21,8 @@ pub enum SpaceEventKind {
     Claimed,
     Deleted,
     Restored,
+    GuideSet,
+    GuideCleared,
 }
 
 #[model]

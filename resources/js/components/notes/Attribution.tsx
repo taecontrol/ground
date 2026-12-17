@@ -36,6 +36,17 @@ export function AgentBadge({ writer }: { writer: NoteWriter }) {
     );
 }
 
+export function GuideMark() {
+    const { copy } = useLocale();
+
+    return (
+        <span className="inline-flex flex-none items-center gap-1 text-[13px] font-semibold text-blue">
+            <Icon name="guide" className="size-4" />
+            {copy.guide}
+        </span>
+    );
+}
+
 export function Byline({ origin }: { origin: NoteWriter }) {
     const { copy } = useLocale();
 

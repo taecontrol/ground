@@ -520,3 +520,87 @@ async fn a_note_in_a_members_only_space_answers_like_a_missing_one(app: Applicat
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_person_on_the_list_points_the_space_to_a_guide_note_and_a_stale_removal_keeps_the_newer_one(
+    app: Application,
+) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let (first, _) = create(&app, &acme.marta, &acme.billing, "How we write here", "").await;
+    let (second, _) = create(&app, &acme.marta, &acme.billing, "Terms", "Monthly").await;
+    let created = app
+        .post("/spaces")
+        .with_cookies_from(&acme.marta)
+        .json(json!({ "name": "Payroll", "visibility": "members_only" }))
+        .await;
+    let payroll = created.json()["id"].as_str().expect("the Space has an id").to_owned();
+    let (elsewhere, _) = create(&app, &acme.marta, &payroll, "Salaries", "Private").await;
+
+    let set = async |session: &TestResponse, note: serde_json::Value| {
+        app.put(format!("/spaces/{}/guide", acme.billing))
+            .with_cookies_from(session)
+            .json(json!({ "note": note }))
+            .await
+    };
+    let clear = async |note: i64| {
+        app.delete(format!("/spaces/{}/guide/{note}", acme.billing))
+            .with_cookies_from(&acme.marta)
+            .await
+            .assert_no_content();
+    };
+    let events = async || -> laravel::Result<Vec<(String, Option<serde_json::Value>)>> {
+        db::table("space_events")
+            .filter(col("kind").is_in(["guide_set", "guide_cleared"]))
+            .order_by("id")
+            .select(["kind", "detail"])
+            .get()
+            .await
+    };
+    let guide_is = async |number: Option<i64>| -> laravel::Result<()> {
+        let listed = app
+            .get(format!("/spaces/{}", acme.billing))
+            .with_cookies_from(&acme.li)
+            .await;
+        let page = listed.assert_inertia();
+        match number {
+            Some(number) => page.equals("notes.0.number", number).equals("notes.0.guide", true),
+            None => page.equals("notes.0.number", second).equals("notes.0.guide", false),
+        };
+        Ok(())
+    };
+
+    set(&acme.marta, json!(first)).await.assert_no_content();
+    guide_is(Some(first)).await?;
+
+    set(&acme.li, json!(second)).await.assert_forbidden();
+    set(&acme.marta, json!(elsewhere)).await.assert_not_found();
+    set(&acme.marta, json!(elsewhere + 100)).await.assert_not_found();
+    set(&acme.marta, json!(null)).await.assert_unprocessable();
+    guide_is(Some(first)).await?;
+
+    set(&acme.marta, json!(second)).await.assert_no_content();
+    clear(first).await;
+    guide_is(Some(second)).await?;
+    clear(second).await;
+    guide_is(None).await?;
+
+    assert_eq!(
+        events().await?,
+        [
+            (
+                "guide_set".to_owned(),
+                Some(json!({ "from": null, "to": first.to_string() }))
+            ),
+            (
+                "guide_set".to_owned(),
+                Some(json!({ "from": first.to_string(), "to": second.to_string() }))
+            ),
+            (
+                "guide_cleared".to_owned(),
+                Some(json!({ "from": second.to_string(), "to": null }))
+            ),
+        ]
+    );
+
+    Ok(())
+}

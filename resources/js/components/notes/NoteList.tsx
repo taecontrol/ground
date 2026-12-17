@@ -4,7 +4,7 @@ import { Icon } from '@/components/ui/Icon';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import type { NoteRow } from '@/types';
-import { AgentBadge, clientName, fullTime, shortTime } from './Attribution';
+import { AgentBadge, clientName, fullTime, shortTime, GuideMark } from './Attribution';
 import { useFailing } from './saving';
 
 const ROW_TAGS = 2;
@@ -95,13 +95,16 @@ function Row({
             <code className={cn('text-[13px] text-sub @max-[780px]:row-start-2', active && 'text-blue')}>
                 {row.number}
             </code>
-            <span
-                className={cn(
-                    'min-w-0 truncate text-[16px] font-semibold tracking-[-0.012em] group-hover:text-blue @max-[780px]:col-span-full @max-[780px]:row-start-1',
-                    active && 'text-blue',
-                )}
-            >
-                {title}
+            <span className="flex min-w-0 items-center gap-2 @max-[780px]:col-span-full @max-[780px]:row-start-1">
+                <span
+                    className={cn(
+                        'min-w-0 truncate text-[16px] font-semibold tracking-[-0.012em] group-hover:text-blue',
+                        active && 'text-blue',
+                    )}
+                >
+                    {title}
+                </span>
+                {row.guide && <GuideMark />}
             </span>
             <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-sub @max-[958px]:hidden">
                 {shownTags.map((tag) => (

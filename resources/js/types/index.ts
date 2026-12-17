@@ -69,7 +69,9 @@ export type SpaceEventKind =
     | 'claimed'
     | 'deleted'
     | 'restored'
-    | 'departed';
+    | 'departed'
+    | 'guide_set'
+    | 'guide_cleared';
 
 export interface HistoryLine {
     kind: SpaceEventKind;
@@ -209,6 +211,7 @@ export interface NoteRow {
     by: NoteWriter;
     at: string;
     fresh: boolean;
+    guide: boolean;
 }
 
 export interface ShownNote {

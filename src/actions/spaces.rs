@@ -7,7 +7,9 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::access::{Operation, Permit, Reached, Refusal, Rule, SpaceOperation, SpacePermit, SpaceRule, Stamp};
-use crate::models::{Change, Member, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, SpacePurge, Visibility};
+use crate::models::{
+    Change, Member, Note, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, SpacePurge, Visibility,
+};
 
 #[derive(Serialize)]
 pub struct Listed {
@@ -371,6 +373,78 @@ impl SpaceOperation for ChangeSpace {
         }
 
         Ok(())
+    }
+}
+
+pub struct SetGuide {
+    pub space: Uuid,
+    pub note: i64,
+}
+
+impl SpaceOperation for SetGuide {
+    type Output = ();
+
+    const RULE: SpaceRule = SpaceRule::Write;
+    const CHANGES_SPACE: bool = true;
+
+    fn space(&self) -> Uuid {
+        self.space
+    }
+
+    async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<()> {
+        let stamp = permit.stamp();
+        let mut space = permit.into_space();
+        let found = Note::query()
+            .filter(Note::number.eq(self.note) & Note::space_id.eq(space.id))
+            .exists()
+            .await?;
+        if !found {
+            return Err(Refusal::NotFound.into());
+        }
+        if space.guide_note == Some(self.note) {
+            return Ok(());
+        }
+
+        let change = Change {
+            from: space.guide_note.map(|number| number.to_string()),
+            to: Some(self.note.to_string()),
+        };
+        update!(space { guide_note: self.note }).await?;
+        record(space.id, SpaceEventKind::GuideSet, stamp, None, Some(change)).await
+    }
+}
+
+pub struct ClearGuide {
+    pub space: Uuid,
+    pub note: i64,
+}
+
+impl SpaceOperation for ClearGuide {
+    type Output = ();
+
+    const RULE: SpaceRule = SpaceRule::Write;
+    const CHANGES_SPACE: bool = true;
+
+    fn space(&self) -> Uuid {
+        self.space
+    }
+
+    async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<()> {
+        let stamp = permit.stamp();
+        let mut space = permit.into_space();
+        if space.guide_note != Some(self.note) {
+            return Ok(());
+        }
+
+        let change = Change {
+            from: Some(self.note.to_string()),
+            to: None,
+        };
+        update!(space {
+            guide_note: None::<i64>
+        })
+        .await?;
+        record(space.id, SpaceEventKind::GuideCleared, stamp, None, Some(change)).await
     }
 }
 

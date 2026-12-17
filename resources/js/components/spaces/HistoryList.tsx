@@ -34,6 +34,10 @@ function told(line: HistoryLine, copy: Copy, community: string): string {
             return copy.historyRestored;
         case 'departed':
             return fill(copy.historyDeparted, values);
+        case 'guide_set':
+            return fill(copy.historyGuideSet, values);
+        case 'guide_cleared':
+            return fill(copy.historyGuideCleared, values);
     }
 }
 

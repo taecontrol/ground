@@ -82,7 +82,7 @@ export default function Space() {
         shown = { space: space.id, panel };
     }, [panel, space.id]);
 
-    async function act(method: 'post' | 'delete', url: string, data?: unknown): Promise<boolean> {
+    async function act(method: 'post' | 'put' | 'delete', url: string, data?: unknown): Promise<boolean> {
         const reply = await change(method, url, data);
         setProblem(reply.problem);
 
@@ -111,6 +111,10 @@ export default function Space() {
     async function leaveForGood() {
         await saveNow(space.id);
         setProblem(await changeAndLand('delete', `${base}/membership`, '/spaces', 'land'));
+    }
+
+    async function guideBy(number: number, on: boolean) {
+        await (on ? act('put', `${base}/guide`, { note: number }) : act('delete', `${base}/guide/${number}`));
     }
 
     const reading = note !== null || creating !== undefined;
@@ -236,6 +240,8 @@ export default function Space() {
                         note={note}
                         tagChoices={notes.flatMap((row) => row.tags)}
                         writable={note ? note.can_write : member}
+                        guide={notes.some((row) => row.guide && row.number === note?.number)}
+                        onGuide={member ? guideBy : undefined}
                         onClose={closeNote}
                         joinPrompt={
                             !member && (

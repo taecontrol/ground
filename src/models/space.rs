@@ -19,6 +19,7 @@ pub struct Space {
     pub name: String,
     pub purpose: Option<String>,
     pub visibility: Visibility,
+    pub guide_note: Option<i64>,
     pub deleted_at: Option<Timestamp>,
     pub deleted_by: Option<i64>,
     pub created_at: Timestamp,
