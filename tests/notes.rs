@@ -49,7 +49,7 @@ async fn create(app: &Application, session: &TestResponse, space: &str, title: &
     let created = app
         .post(format!("/spaces/{space}/notes"))
         .with_cookies_from(session)
-        .json(json!({ "opening": opening, "request": Uuid::new_v4(), "title": title, "body": body }))
+        .json(json!({ "opening": opening, "request": Uuid::new_v4(), "title": title, "body": body, "tags": [] }))
         .await;
     created.assert_ok();
 
@@ -70,7 +70,7 @@ async fn save(
 ) -> TestResponse {
     app.put(format!("/notes/{number}"))
         .with_cookies_from(session)
-        .json(json!({ "opening": opening, "request": request, "seen_text": seen_text, "title": "Terms", "body": body }))
+        .json(json!({ "opening": opening, "request": request, "seen_text": seen_text, "title": "Terms", "body": body, "tags": [] }))
         .await
 }
 
@@ -156,19 +156,67 @@ async fn the_list_marks_a_note_someone_else_changed_in_the_last_five_minutes(app
 }
 
 #[laravel::test]
+async fn tags_belong_to_the_text_and_a_save_keeps_the_tags_it_replaced(app: Application) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let opening = Uuid::new_v4();
+    let created = app
+        .post(format!("/spaces/{}/notes", acme.billing))
+        .with_cookies_from(&acme.marta)
+        .json(json!({ "opening": opening, "request": Uuid::new_v4(), "title": "Terms", "body": "Monthly", "tags": ["billing", "Net terms"] }))
+        .await;
+    created.assert_ok();
+    let number = created.json()["number"].as_i64().expect("the note has a number");
+
+    app.get(format!("/spaces/{}", acme.billing))
+        .with_cookies_from(&acme.li)
+        .await
+        .assert_inertia()
+        .equals("notes.0.tags", json!(["billing", "Net terms"]));
+
+    let retag = async |tags: serde_json::Value| {
+        app.put(format!("/notes/{number}"))
+            .with_cookies_from(&acme.marta)
+            .json(json!({ "opening": opening, "request": Uuid::new_v4(), "seen_text": 1, "title": "Terms", "body": "Monthly", "tags": tags }))
+            .await
+    };
+    let saved = retag(json!(["billing"])).await;
+    saved.assert_ok();
+    assert_eq!(saved.json()["text_version"], 2);
+    assert_eq!(saved.json()["tags"], json!(["billing"]));
+    assert_eq!(versions(number).await?[0].tags.0, ["billing", "Net terms"]);
+
+    let many: Vec<String> = (0..31).map(|tag| format!("tag {tag}")).collect();
+    for refused in [
+        json!(["billing", "billing"]),
+        json!([""]),
+        json!(["   "]),
+        json!(["bill\ning"]),
+        json!(["x".repeat(61)]),
+        json!(many),
+    ] {
+        retag(refused).await.assert_unprocessable();
+    }
+    retag(json!(many[..30])).await.assert_ok();
+    retag(json!(["x".repeat(60), "Billing", "billing"])).await.assert_ok();
+    assert_eq!(note(number).await?.text_version, 4);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_note_needs_a_title_or_text_and_a_refused_create_spends_no_number(app: Application) -> laravel::Result<()> {
     let acme = acme(&app).await?;
 
     for (title, body) in [("", ""), ("   ", "\n\n"), ("Terms", "left\u{0}right")] {
         app.post(format!("/spaces/{}/notes", acme.billing))
             .with_cookies_from(&acme.marta)
-            .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": title, "body": body }))
+            .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": title, "body": body, "tags": [] }))
             .await
             .assert_unprocessable();
     }
     app.post(format!("/spaces/{}/notes", acme.billing))
         .with_cookies_from(&acme.li)
-        .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "" }))
+        .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "", "tags": [] }))
         .await
         .assert_forbidden();
 
@@ -183,7 +231,7 @@ async fn a_resent_create_returns_the_same_note_and_other_content_under_its_id_co
     app: Application,
 ) -> laravel::Result<()> {
     let acme = acme(&app).await?;
-    let sent = json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "Monthly." });
+    let sent = json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "Monthly.", "tags": [] });
 
     let first = app
         .post(format!("/spaces/{}/notes", acme.billing))
@@ -388,7 +436,7 @@ async fn a_resent_create_still_returns_the_note_to_its_author_after_they_leave_t
     app: Application,
 ) -> laravel::Result<()> {
     let acme = acme(&app).await?;
-    let sent = json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "Monthly." });
+    let sent = json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "Monthly.", "tags": [] });
     let first = app
         .post(format!("/spaces/{}/notes", acme.billing))
         .with_cookies_from(&acme.marta)
@@ -410,7 +458,7 @@ async fn a_resent_create_still_returns_the_note_to_its_author_after_they_leave_t
     assert_eq!(again.json()["number"], first.json()["number"]);
     app.post(format!("/spaces/{}/notes", acme.billing))
         .with_cookies_from(&acme.marta)
-        .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "New", "body": "" }))
+        .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "New", "body": "", "tags": [] }))
         .await
         .assert_forbidden();
 
@@ -464,7 +512,7 @@ async fn a_note_in_a_members_only_space_answers_like_a_missing_one(app: Applicat
         .assert_not_found();
     app.post(format!("/spaces/{payroll}/notes"))
         .with_cookies_from(&acme.li)
-        .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "x", "body": "" }))
+        .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "x", "body": "", "tags": [] }))
         .await
         .assert_not_found();
 

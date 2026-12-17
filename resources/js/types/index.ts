@@ -205,6 +205,7 @@ export interface NoteWriter {
 export interface NoteRow {
     number: number;
     title: string;
+    tags: string[];
     by: NoteWriter;
     at: string;
     fresh: boolean;
@@ -215,6 +216,7 @@ export interface ShownNote {
     space: string;
     title: string;
     body: string;
+    tags: string[];
     text_version: number;
     origin: NoteWriter;
     created_at: string;
@@ -228,6 +230,7 @@ export interface SavedNote {
     text_version: number;
     title: string;
     body: string;
+    tags: string[];
     by: NoteWriter;
     at: string;
     new_version: boolean;

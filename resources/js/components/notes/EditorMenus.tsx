@@ -10,7 +10,7 @@ import { deleteRow, markDoomed, type Doomed, type Editor } from './editor';
 import { Glyph } from './Glyph';
 import { slashStore } from './slash';
 
-const floating = 'rounded-[19px] border border-edge bg-white shadow-[0_8px_26px_#152a501c,0_2px_4px_#182b4710]';
+export const floating = 'rounded-[19px] border border-edge bg-white shadow-[0_8px_26px_#152a501c,0_2px_4px_#182b4710]';
 
 export function SlashMenu({ editor }: { editor: Editor }) {
     const slash = useSyncExternalStore(slashStore.subscribe, slashStore.get);

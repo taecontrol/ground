@@ -5,11 +5,12 @@ import type { NoteWriter, SavedNote, ShownNote } from '@/types';
 export interface Text {
     title: string;
     body: string;
+    tags: string[];
 }
 
 export type Saving = 'idle' | 'pending' | 'retrying' | 'refused' | 'too_long';
 
-export type Basis = Pick<SavedNote, 'title' | 'body' | 'by' | 'at' | 'text_version'>;
+export type Basis = Pick<SavedNote, 'title' | 'body' | 'tags' | 'by' | 'at' | 'text_version'>;
 
 export interface Session {
     opening: string;
@@ -63,7 +64,11 @@ function newest(text: Basis & { number: number }): Basis {
     return text;
 }
 
-const same = (a: Text, b: Text) => a.title === b.title && a.body === b.body;
+const same = (a: Text, b: Text) =>
+    a.title === b.title &&
+    a.body === b.body &&
+    a.tags.length === b.tags.length &&
+    a.tags.every((tag, place) => tag === b.tags[place]);
 
 const blank = (text: Text) => !text.title.trim() && !text.body.trim();
 
@@ -108,7 +113,7 @@ function warnBeforeUnload(event: BeforeUnloadEvent) {
 
 export function resume(note: ShownNote | null): Start {
     if (note === null) {
-        return { opening: uuid(), text: { title: '', body: '' }, seen: 0, basis: null, from: null };
+        return { opening: uuid(), text: { title: '', body: '', tags: [] }, seen: 0, basis: null, from: null };
     }
     const basis = newest(note);
     const live = [...sessions.values()].find((session) => session.number === note.number);
@@ -118,7 +123,7 @@ export function resume(note: ShownNote | null): Start {
 
     return {
         opening: uuid(),
-        text: { title: basis.title, body: basis.body },
+        text: { title: basis.title, body: basis.body, tags: basis.tags },
         seen: basis.text_version,
         basis,
         from: null,
@@ -262,7 +267,7 @@ export function hear(opening: string, note: ShownNote, apply: () => void): boole
         return false;
     }
     apply();
-    const text = { title: note.title, body: note.body };
+    const text = { title: note.title, body: note.body, tags: note.tags };
     patch(opening, { seen: note.text_version, acked: text, draft: text });
     return true;
 }
