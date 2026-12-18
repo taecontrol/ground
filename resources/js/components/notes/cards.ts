@@ -3,13 +3,20 @@ import { send } from '@/lib/api';
 import type { Card, CardRevision, CardState } from '@/types';
 
 export type Change =
-    | { kind: 'create'; state: number; assignee: number; due: string | null }
+    | { kind: 'create'; state: number; assignee: number; due: string | null; external_reference: string | null }
+    | { kind: 'reference'; external_reference: string }
     | { kind: 'remove' | 'clear_date' }
     | { kind: 'state'; state: number }
     | { kind: 'assignee'; assignee: number }
     | { kind: 'date'; due: string };
 export type Edit = { request: string; seen_card: number; change: Change };
-type Answer = { states: CardState[]; current: Card; superseded: boolean; conflict: CardRevision | null };
+type Answer = {
+    reference_in_use?: boolean;
+    states: CardState[];
+    current: Card;
+    superseded: boolean;
+    conflict: CardRevision | null;
+};
 
 export async function saveCard(number: number, edit: Edit) {
     const reply = await send<Answer>('put', `/notes/${number}/card`, edit, {}, AbortSignal.timeout(15000));

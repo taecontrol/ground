@@ -14,7 +14,7 @@ test('a focused state button keeps showing new card values between edits', () =>
         const note = {
             number: 12,
             can_write: true,
-            card: { version, value: { state: 2, assignee, due } },
+            card: { version, value: { state: 2, assignee, due, external_reference: null } },
             states: [{ id: 2, en: 'Doing', es: 'En curso', finished: false }],
             assignees: [mara, ana],
             assignee_has_access: true,

@@ -18,7 +18,7 @@ test('list filters intersect by id and tag, even when two states have the same n
         title: 'Card ' + number,
         tags: [tag],
         assignee_has_access: true,
-        card: { version: 1, value: { state, assignee: { id, name: 'Ana' }, due: null } },
+        card: { version: 1, value: { state, assignee: { id, name: 'Ana' }, due: null, external_reference: null } },
     })) as NoteRow[];
     function List() {
         const [filters, setFilters] = useState<Filters>({});

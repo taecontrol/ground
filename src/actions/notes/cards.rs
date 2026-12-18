@@ -35,6 +35,7 @@ pub struct Values {
     state: i32,
     assignee: Assignee,
     due: Option<Date>,
+    external_reference: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -49,6 +50,7 @@ impl Card {
         state: Option<i32>,
         assignee: Option<i64>,
         due: Option<Date>,
+        external_reference: Option<String>,
         members: &HashMap<i64, Member>,
     ) -> Self {
         let value = state.zip(assignee).map(|(state, id)| Values {
@@ -58,12 +60,20 @@ impl Card {
                 name: members[&id].name.clone(),
             },
             due,
+            external_reference,
         });
         Self { version, value }
     }
 
     pub fn of(note: &Note, members: &HashMap<i64, Member>) -> Self {
-        Self::new(note.card_version, note.state, note.assignee, note.due, members)
+        Self::new(
+            note.card_version,
+            note.state,
+            note.assignee,
+            note.due,
+            note.external_reference.clone(),
+            members,
+        )
     }
 }
 
@@ -93,10 +103,20 @@ pub async fn history(note: &Note, from: i32) -> laravel::Result<Vec<Revision>> {
             "card_by",
             "card_client",
             "card_at",
+            "external_reference",
         ])
         .distinct()
         .order_by(col("card_version").asc())
-        .get::<(i32, Option<i32>, Option<i64>, Option<Date>, i64, Client, Timestamp)>()
+        .get::<(
+            i32,
+            Option<i32>,
+            Option<i64>,
+            Option<Date>,
+            i64,
+            Client,
+            Timestamp,
+            Option<String>,
+        )>()
         .await?;
     rows.push((
         note.card_version,
@@ -106,15 +126,18 @@ pub async fn history(note: &Note, from: i32) -> laravel::Result<Vec<Revision>> {
         note.card_by.ok_or_else(|| laravel::abort(500))?,
         note.card_client.ok_or_else(|| laravel::abort(500))?,
         note.card_at.ok_or_else(|| laravel::abort(500))?,
+        note.external_reference.clone(),
     ));
     let members = members(rows.iter().flat_map(|row| row.2.into_iter().chain([row.4]))).await?;
     Ok(rows
         .into_iter()
-        .map(|(version, state, assignee, due, by, client, at)| Revision {
-            card: Card::new(version, state, assignee, due, &members),
-            by: writer(&members, by, client),
-            at,
-        })
+        .map(
+            |(version, state, assignee, due, by, client, at, external_reference)| Revision {
+                card: Card::new(version, state, assignee, due, external_reference, &members),
+                by: writer(&members, by, client),
+                at,
+            },
+        )
         .collect())
 }
 
@@ -125,6 +148,11 @@ pub enum Change {
         state: i32,
         assignee: i64,
         due: Option<Date>,
+        external_reference: Option<String>,
+    },
+    Reference {
+        #[serde(deserialize_with = "Option::deserialize")]
+        external_reference: Option<String>,
     },
     State {
         state: i32,
@@ -146,11 +174,23 @@ impl Change {
         };
         match self {
             Self::Create { .. } | Self::Remove => true,
+            Self::Reference { .. } => before.external_reference != after.external_reference,
             Self::State { .. } => before.state != after.state,
             Self::Assignee { .. } => before.assignee.id != after.assignee.id,
             Self::Date { .. } | Self::ClearDate => before.due != after.due,
         }
     }
+}
+
+fn reference(value: Option<String>) -> laravel::Result<Option<String>> {
+    let Some(text) = value else {
+        return Ok(None);
+    };
+    let text = text.trim();
+    if text.len() > 2048 || text.chars().any(char::is_control) {
+        return Err(laravel::abort(422));
+    }
+    Ok((!text.is_empty()).then(|| text.to_owned()))
 }
 
 pub struct UpdateCard {
@@ -229,20 +269,39 @@ impl NoteOperation for UpdateCard {
         {
             return Err(laravel::abort(422));
         }
+        let mut external_reference = note.external_reference.clone();
         let (state, assignee, due) = match self.change {
-            Change::Create { state, assignee, due } => (Some(state), Some(assignee), due),
+            Change::Create {
+                state,
+                assignee,
+                due,
+                external_reference: value,
+            } => {
+                external_reference = reference(value)?;
+                (Some(state), Some(assignee), due)
+            }
+            Change::Reference {
+                external_reference: value,
+            } => {
+                external_reference = reference(value)?;
+                (note.state, note.assignee, note.due)
+            }
             Change::State { state } => (Some(state), note.assignee, note.due),
             Change::Assignee { assignee } => (note.state, Some(assignee), note.due),
             Change::Date { due } => (note.state, note.assignee, Some(due)),
             Change::ClearDate => (note.state, note.assignee, None),
-            Change::Remove => (None, None, None),
+            Change::Remove => {
+                external_reference = None;
+                (None, None, None)
+            }
         };
         if state.is_some_and(|id| !permit.space().states.0.iter().any(|s| s.id == id))
             || due.is_some_and(|day| day.year() < 1)
         {
             return Err(laravel::abort(422));
         }
-        let wrote = (state, assignee, due) != (note.state, note.assignee, note.due);
+        let wrote = external_reference != note.external_reference
+            || (state, assignee, due) != (note.state, note.assignee, note.due);
         let mut note = permit.into_note();
         if wrote {
             archive(&note).await?;
@@ -251,6 +310,7 @@ impl NoteOperation for UpdateCard {
                 state,
                 assignee,
                 due,
+                external_reference,
                 card_by: stamp.author(),
                 card_client: stamp.client(),
                 card_at: stamp.at(),

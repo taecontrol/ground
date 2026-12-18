@@ -271,7 +271,7 @@ export interface CardState {
 }
 
 export type Assignee = { id: number; name: string };
-export type CardValues = { state: number; assignee: Assignee; due: string | null };
+export type CardValues = { state: number; assignee: Assignee; due: string | null; external_reference: string | null };
 export type Card = { version: number; value: CardValues | null };
 export type CardRevision = Card & { by: NoteWriter; at: string };
 

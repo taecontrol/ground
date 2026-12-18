@@ -24,7 +24,7 @@ test('swiping across board titles does not pick up work, and Back restores the b
         tags: [],
         by: { ...person, kind: 'person', client: 'web' },
         at: '2026-12-01T00:00:00Z',
-        card: { version: 1, value: { state: 1, assignee: person, due: null } },
+        card: { version: 1, value: { state: 1, assignee: person, due: null, external_reference: null } },
         assignee_has_access: true,
     };
     const page = {

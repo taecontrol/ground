@@ -567,6 +567,7 @@ async fn archive(note: &Note) -> laravel::Result<()> {
         state: note.state,
         assignee: note.assignee,
         due: note.due,
+        external_reference: note.external_reference.clone(),
         card_by: note.card_by,
         card_client: note.card_client,
         card_at: note.card_at,
