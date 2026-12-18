@@ -7,6 +7,7 @@ import { IconButton } from './IconButton';
 import type { IconName } from './Icon';
 
 const widths = {
+    search: 'w-[690px] overflow-hidden open:flex open:flex-col md:mt-[clamp(14px,16dvh,200px)] md:max-h-[calc(84dvh-20px)] max-md:h-[calc(100dvh-14px)]',
     text: 'w-[428px]',
     form: 'w-[476px]',
     list: cn(
@@ -49,6 +50,7 @@ export function Dialog({
     const dialog = useRef<HTMLDialogElement>(null);
     const start = align === 'start';
     const list = width === 'list';
+    const search = width === 'search';
 
     useLayoutEffect(() => {
         const node = dialog.current;
@@ -57,8 +59,8 @@ export function Dialog({
     }, []);
 
     useLayoutEffect(() => {
-        dialog.current?.querySelector('h2')?.focus({ preventScroll: true });
-    }, [title]);
+        if (!search) dialog.current?.querySelector('h2')?.focus({ preventScroll: true });
+    }, [search, title]);
 
     return (
         <dialog
@@ -74,7 +76,8 @@ export function Dialog({
                 start ? 'text-left' : 'text-center',
             )}
             ref={dialog}
-            aria-labelledby={DIALOG_TITLE}
+            aria-label={search ? title : undefined}
+            aria-labelledby={search ? undefined : DIALOG_TITLE}
             aria-describedby={described ? DIALOG_EFFECT : undefined}
             onCancel={(event) => {
                 event.preventDefault();
@@ -86,56 +89,62 @@ export function Dialog({
                 }
             }}
         >
-            <div
-                className={cn(
-                    'relative px-(--inset) pt-(--inset) max-md:pt-[26px]',
-                    list ? 'flex-none pb-4' : 'pb-[18px]',
-                )}
-            >
-                {icon && (
-                    <Avatar
-                        icon={icon}
-                        className="mx-auto mb-[15px] size-[62px] text-[21px] max-md:size-[62px] max-md:text-[21px]"
-                        iconClassName="size-[29px]"
-                    />
-                )}
-                <h2
-                    id={DIALOG_TITLE}
-                    tabIndex={-1}
-                    className={cn(
-                        'text-[25px] leading-[1.2] font-bold tracking-[-0.025em] text-balance outline-none max-md:text-[23px]',
-                        start && 'pr-9',
-                        clearsClose && 'px-[35px]',
-                        onBack && 'pl-11',
-                    )}
-                >
-                    {title}
-                </h2>
-                {subtitle && <p className={cn('mt-1 text-[15px]', onBack && 'pl-11')}>{subtitle}</p>}
-                {onBack && (
-                    <IconButton
-                        icon="back"
-                        label={copy.back}
+            {search ? (
+                children
+            ) : (
+                <>
+                    <div
                         className={cn(
-                            'absolute top-[25px] left-4 size-11 rounded-button max-md:top-[18px] max-md:left-2.5',
-                            'hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
+                            'relative px-(--inset) pt-(--inset) max-md:pt-[26px]',
+                            list ? 'flex-none pb-4' : 'pb-[18px]',
                         )}
-                        onClick={() => onBack()}
-                    />
-                )}
-                <IconButton
-                    icon="close"
-                    label={copy.close}
-                    className={cn(
-                        'absolute top-[25px] right-4 size-11 rounded-button max-md:top-[18px] max-md:right-2.5',
-                        start && 'hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
-                    )}
-                    iconClassName="size-[22px]"
-                    onClick={() => onClose()}
-                />
-                {!list && children}
-            </div>
-            {list && children}
+                    >
+                        {icon && (
+                            <Avatar
+                                icon={icon}
+                                className="mx-auto mb-[15px] size-[62px] text-[21px] max-md:size-[62px] max-md:text-[21px]"
+                                iconClassName="size-[29px]"
+                            />
+                        )}
+                        <h2
+                            id={DIALOG_TITLE}
+                            tabIndex={-1}
+                            className={cn(
+                                'text-[25px] leading-[1.2] font-bold tracking-[-0.025em] text-balance outline-none max-md:text-[23px]',
+                                start && 'pr-9',
+                                clearsClose && 'px-[35px]',
+                                onBack && 'pl-11',
+                            )}
+                        >
+                            {title}
+                        </h2>
+                        {subtitle && <p className={cn('mt-1 text-[15px]', onBack && 'pl-11')}>{subtitle}</p>}
+                        {onBack && (
+                            <IconButton
+                                icon="back"
+                                label={copy.back}
+                                className={cn(
+                                    'absolute top-[25px] left-4 size-11 rounded-button max-md:top-[18px] max-md:left-2.5',
+                                    'hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
+                                )}
+                                onClick={() => onBack()}
+                            />
+                        )}
+                        <IconButton
+                            icon="close"
+                            label={copy.close}
+                            className={cn(
+                                'absolute top-[25px] right-4 size-11 rounded-button max-md:top-[18px] max-md:right-2.5',
+                                start && 'hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
+                            )}
+                            iconClassName="size-[22px]"
+                            onClick={() => onClose()}
+                        />
+                        {!list && children}
+                    </div>
+                    {list && children}
+                </>
+            )}
         </dialog>
     );
 }
