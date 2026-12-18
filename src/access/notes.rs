@@ -70,12 +70,17 @@ impl<O> NotePermit<O> {
             .collect())
     }
 
-    pub async fn can_assign(&self, member: i64) -> laravel::Result<bool> {
-        let person = Person::query()
-            .filter(Person::member_id.eq(member) & Person::removed_at.is_null())
-            .shared_lock()
-            .first()
-            .await?;
+    pub async fn can_assign(&self, member: i64) -> laravel::Result<bool>
+    where
+        O: NoteOperation,
+    {
+        let active = Person::query().filter(Person::member_id.eq(member) & Person::removed_at.is_null());
+        let candidate = if O::RULE == SpaceRule::Read {
+            active
+        } else {
+            active.shared_lock()
+        };
+        let person = candidate.first().await?;
         Ok(person.is_some_and(|person| admits(SpaceRule::Read, &person, &self.reached).is_ok()))
     }
 
