@@ -331,3 +331,31 @@ async fn the_picker_finds_readable_notes_by_title_words_or_number(app: Applicati
 
     Ok(())
 }
+
+#[laravel::test]
+async fn the_picker_limits_recent_notes_and_ranks_title_starts_before_newer_matches(
+    app: Application,
+) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let first = create(&app, &acme.marta, &acme.billing, "Invoice terms", "").await;
+    let mut recent = Vec::new();
+    for month in 1..=20 {
+        recent.push(
+            create(
+                &app,
+                &acme.marta,
+                &acme.billing,
+                &format!("Monthly invoice {month}"),
+                "",
+            )
+            .await,
+        );
+    }
+    recent.reverse();
+    assert_eq!(citable(&app, &acme.li, "").await, recent[..8]);
+    let mut expected = vec![first];
+    expected.extend_from_slice(&recent[..19]);
+    assert_eq!(citable(&app, &acme.li, "invoice").await, expected);
+    assert_eq!(citable(&app, &acme.li, &first.to_string()).await.first(), Some(&first));
+    Ok(())
+}
