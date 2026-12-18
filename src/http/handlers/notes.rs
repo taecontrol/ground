@@ -6,6 +6,7 @@ use laravel::str::Uuid;
 
 use crate::access::{self, Evidence};
 use crate::actions::notes::{CreateNote, SaveNote, Saved, ShowNote};
+use crate::actions::trash::TrashNote;
 use crate::http::handlers::spaces;
 use crate::models::Person;
 
@@ -84,4 +85,14 @@ pub async fn update(
     Ok(Json(
         access::execute_on_note(Evidence::of(&person, &session), save).await?,
     ))
+}
+
+pub async fn destroy(
+    session: Session,
+    Authenticated(person): Authenticated<Person>,
+    Params(number): Params<i64>,
+) -> laravel::Result<Response> {
+    access::execute_on_note(Evidence::of(&person, &session), TrashNote { number }).await?;
+
+    Ok(Response::new(StatusCode::NO_CONTENT))
 }

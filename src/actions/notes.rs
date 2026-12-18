@@ -10,6 +10,7 @@ use sha2::{Digest, Sha256};
 
 use crate::access::{NoteOperation, NotePermit, Refusal, SpaceOperation, SpacePermit, SpaceRule, Stamp};
 use crate::actions::citations::{self, Citable, Citation};
+use crate::actions::trash::Mover;
 use crate::models::{Client, Member, MemberKind, Note, NoteVersion, Receipt};
 
 const SESSION_MICROSECONDS: i64 = 600_000_000;
@@ -56,8 +57,15 @@ pub struct Shown {
     pub by: Writer,
     pub at: Timestamp,
     pub can_write: bool,
+    pub trashed: Option<InTrash>,
     pub citations: Vec<Citation>,
     pub cited_by: Vec<Citable>,
+}
+
+#[derive(Serialize)]
+pub struct InTrash {
+    pub by: Mover,
+    pub at: Timestamp,
 }
 
 #[derive(Serialize)]
@@ -92,7 +100,7 @@ impl SpaceOperation for ListNotes {
         let stamp = permit.stamp();
         let guide = permit.space().guide_note;
         let mut notes = Note::query()
-            .filter(Note::space_id.eq(permit.space().id))
+            .filter(Note::space_id.eq(permit.space().id) & Note::trashed_at.is_null())
             .order_by(Note::text_at.desc())
             .order_by(Note::number.desc())
             .get()
@@ -124,18 +132,26 @@ impl NoteOperation for ShowNote {
     type Output = Shown;
 
     const RULE: SpaceRule = SpaceRule::Read;
+    const REACHES_TRASH: bool = true;
 
     fn number(&self) -> i64 {
         self.number
     }
 
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<Shown> {
-        let can_write = permit.may(SpaceRule::Write);
+        let can_write = permit.may(SpaceRule::Write) && permit.note().trashed_at.is_none();
         let note = permit.note();
         let citations = citations::resolve(permit.readable_spaces(), &note.body).await?;
         let cited_by = citations::citers(permit.readable_spaces(), note.number).await?;
         let note = permit.into_note();
-        let members = members([note.created_by, note.text_by]).await?;
+        let members = members([note.created_by, note.text_by].into_iter().chain(note.trashed_by)).await?;
+        let trashed = note.trashed_by.zip(note.trashed_at).map(|(by, at)| InTrash {
+            by: Mover {
+                name: members[&by].name.clone(),
+                kind: members[&by].kind,
+            },
+            at,
+        });
 
         Ok(Shown {
             origin: writer(&members, note.created_by, note.created_client),
@@ -149,6 +165,7 @@ impl NoteOperation for ShowNote {
             created_at: note.created_at,
             at: note.text_at,
             can_write,
+            trashed,
             citations,
             cited_by,
         })
@@ -308,7 +325,7 @@ impl SpaceOperation for CreateNote {
             let note = match receipt.note_id {
                 Some(id) => {
                     Note::query()
-                        .filter(Note::id.eq(id) & Note::space_id.eq(self.space))
+                        .filter(Note::id.eq(id) & Note::space_id.eq(self.space) & Note::trashed_at.is_null())
                         .first()
                         .await?
                 }
@@ -443,6 +460,7 @@ impl NoteOperation for LeaveNote {
     type Output = ();
 
     const RULE: SpaceRule = SpaceRule::Write;
+    const REACHES_TRASH: bool = true;
 
     fn number(&self) -> i64 {
         self.number

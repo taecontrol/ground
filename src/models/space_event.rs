@@ -23,6 +23,9 @@ pub enum SpaceEventKind {
     Restored,
     GuideSet,
     GuideCleared,
+    NoteTrashed,
+    NoteRestored,
+    NotePurged,
 }
 
 #[model]

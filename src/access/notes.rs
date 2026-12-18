@@ -12,6 +12,8 @@ pub trait NoteOperation: Sized + Send {
     type Output: Send;
 
     const RULE: SpaceRule;
+    const REACHES_TRASH: bool = false;
+    const CHANGES_SPACE: bool = false;
 
     fn number(&self) -> i64;
 
@@ -68,14 +70,20 @@ pub async fn execute_on_note<O: NoteOperation>(evidence: Evidence, operation: O)
         let Some(space) = space else {
             return Err(Refusal::NotFound.into());
         };
-        let Some(found) = Space::query().filter(Space::id.eq(space)).shared_lock().first().await? else {
+        let found = Space::query().filter(Space::id.eq(space));
+        let found = if O::CHANGES_SPACE {
+            found.lock_for_update()
+        } else {
+            found.shared_lock()
+        };
+        let Some(found) = found.first().await? else {
             return Err(Refusal::NotFound.into());
         };
         let reached = Reached {
             people: lists(Some(space)).await?.remove(&space).unwrap_or_default(),
             space: found,
         };
-        admits(O::RULE, &actor, &reached)?;
+        admits(SpaceRule::Read, &actor, &reached)?;
 
         let note = Note::query().filter(Note::number.eq(number) & Note::space_id.eq(space));
         let note = if O::RULE == SpaceRule::Read {
@@ -86,6 +94,11 @@ pub async fn execute_on_note<O: NoteOperation>(evidence: Evidence, operation: O)
         let Some(note) = note.first().await? else {
             return Err(Refusal::NotFound.into());
         };
+        let reaches = O::REACHES_TRASH && admits(SpaceRule::Write, &actor, &reached).is_ok();
+        if note.trashed_at.is_some() && !reaches {
+            return Err(Refusal::NotFound.into());
+        }
+        admits(O::RULE, &actor, &reached)?;
         let stamp = Stamp::by(&actor, laravel::now().timestamp());
 
         operation
