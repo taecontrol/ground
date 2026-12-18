@@ -1,5 +1,5 @@
 import qrcode from 'qrcode-generator';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { CopyableLink } from '@/components/ui/CopyableLink';
 import {
@@ -18,7 +18,7 @@ import { fill, useLocale } from '@/i18n/locale';
 import { send } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { clock } from '@/lib/dates';
-import { createPasskey, getPasskey } from '@/lib/passkeys';
+import { createPasskey, getPasskey, passkeyNameInput } from '@/lib/passkeys';
 import type { NewPairingLink } from '@/types';
 import { Back, NameField } from './NameField';
 
@@ -27,15 +27,17 @@ type Stage = 'confirm' | 'where' | 'here' | 'there' | 'create' | 'link';
 const UNCONFIRMED = 403;
 
 interface Props {
+    children: ReactNode;
     link: NewPairingLink | null;
     replacing: boolean;
     onLink: (link: NewPairingLink) => void;
     onAdded: (name: string) => Promise<void>;
-    onUnclear: () => void;
+    onUnclear: () => Promise<void>;
+    onStep: () => void;
     onClose: () => void;
 }
 
-export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClose }: Props) {
+export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onStep, onClose, children }: Props) {
     const { copy } = useLocale();
     const [stage, setStage] = useState<Stage>('confirm');
     const [name, setName] = useState('');
@@ -54,6 +56,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
 
     function go(next: Stage) {
         setDeclined(false);
+        onStep();
         setStage(next);
     }
 
@@ -61,7 +64,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
         setDeclined(false);
         const options = await send<Parameters<typeof getPasskey>[0]>('post', '/account/confirmation/options');
         if (!options.ok || !options.body) {
-            onUnclear();
+            await onUnclear();
             return;
         }
         const credential = await getPasskey(options.body).catch(() => null);
@@ -75,7 +78,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
         } else if (reply.status === 422) {
             setDeclined(true);
         } else {
-            onUnclear();
+            await onUnclear();
         }
     }
 
@@ -86,7 +89,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
             return;
         }
         if (!reply.ok || !reply.body) {
-            onUnclear();
+            await onUnclear();
             return;
         }
         go('link');
@@ -103,7 +106,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
             return;
         }
         if (!options.ok || !options.body) {
-            onUnclear();
+            await onUnclear();
             return;
         }
         const credential = await createPasskey(options.body).catch(() => null);
@@ -173,7 +176,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
                         <NameField
                             value={name}
                             action={stage === 'here' ? copy.next : copy.createPairingLink}
-                            onChange={setName}
+                            onChange={(value) => setName(passkeyNameInput(value))}
                             onSave={stage === 'here' ? () => go('create') : createLink}
                             onBack={() => go('where')}
                         />
@@ -184,6 +187,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
                         <DialogSubject className="text-blue">
                             <strong className={dialogSubjectName}>{named}</strong>
                         </DialogSubject>
+                        {children}
                         {declined && (
                             <Message problem className="mt-[18px]">
                                 {copy.cancelled}
@@ -197,6 +201,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onClos
                         </DialogActions>
                     </>
                 )}
+                {stage !== 'create' && children}
                 {stage === 'link' && link && <Handoff link={link} onClose={onClose} />}
             </div>
         </Dialog>

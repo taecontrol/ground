@@ -5,7 +5,15 @@ import { preview } from 'vite-plus/test/browser-preview';
 export default defineConfig({
     resolve: { tsconfigPaths: true },
     optimizeDeps: {
-        include: ['react', 'react-dom/client', '@inertiajs/react', '@ui-sdk/react/button', 'tailwind-merge'],
+        entries: ['tests/browser/**/*.test.tsx'],
+        include: [
+            'react',
+            'react-dom/client',
+            '@inertiajs/react',
+            '@ui-sdk/react/button',
+            'tailwind-merge',
+            'vite-plus/test/browser',
+        ],
     },
     test: {
         browser: {

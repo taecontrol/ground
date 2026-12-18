@@ -40,6 +40,10 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
         if (m && !results.includes(m)) setQuery('');
         setSelected(m?.id ?? null);
     }
+    function inspect(member: Member) {
+        select(member);
+        requestAnimationFrame(() => inspector.current?.focus());
+    }
     const naming = action?.kind === 'create' || action?.kind === 'rename';
     async function mutate(
         method: 'post' | 'put' | 'delete',
@@ -218,8 +222,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                             jump(0);
                                         }
                                         if (event.key === 'Enter' && results[0]) {
-                                            select(results[0]);
-                                            requestAnimationFrame(() => inspector.current?.focus());
+                                            inspect(results[0]);
                                         }
                                     }}
                                 />
@@ -293,8 +296,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                                     break;
                                                 case 'ArrowRight':
                                                 case 'Enter':
-                                                    select(m);
-                                                    requestAnimationFrame(() => inspector.current?.focus());
+                                                    inspect(m);
                                                     break;
                                                 default:
                                                     return;
@@ -397,7 +399,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                     listing={listing}
                                     community={community}
                                     viewer={viewer}
-                                    select={select}
+                                    select={inspect}
                                     mutate={mutate}
                                     open={(next) => {
                                         report(null);

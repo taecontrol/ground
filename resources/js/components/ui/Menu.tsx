@@ -132,7 +132,7 @@ export function Menu({
         const items = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? []);
         const at = items.indexOf(document.activeElement as HTMLElement);
         const next = at < 0 ? (by > 0 ? 0 : items.length - 1) : (at + by + items.length) % items.length;
-        items[next]?.focus({ preventScroll: !floating });
+        items[next]?.focus();
     }
 
     return (

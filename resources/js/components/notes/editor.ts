@@ -346,7 +346,9 @@ export function replaceText(editor: Editor, markdown: string) {
     }));
     let tr = state.tr;
     for (const { a, b } of found) {
-        tr.replace(b[0], b[0] + a[1] - a[0], next.slice(b[0], b[1]));
+        const to = b[0] + a[1] - a[0];
+        if (to > tr.doc.content.size) break;
+        tr.replace(b[0], to, next.slice(b[0], b[1]));
     }
     let ranges = found.map(({ b }) => ({ from: b[0], to: b[1] }));
     if (!tr.doc.eq(next)) {
