@@ -34,7 +34,7 @@ function outcome(fresh: Keyring | null, done: boolean): Problem {
 
 export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[] }) {
     const { copy, locale } = useLocale();
-    const [editing, setEditing] = useState<number | null>(null);
+    const [editing, setEditing] = useState<{ id: number; value: string } | null>(null);
     const [removing, setRemoving] = useState<ListedPasskey | null>(null);
     const [guide, setGuide] = useState<Guide | null>(null);
     const [problem, setProblem] = useState<Problem>(null);
@@ -71,12 +71,12 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
 
     useLayoutEffect(() => {
         if (focus) {
-            const target = document.getElementById(focus);
+            const target = editing ? null : document.getElementById(focus);
             target?.focus({ preventScroll: true });
             target?.scrollIntoView({ block: 'nearest' });
             setFocus(null);
         }
-    }, [focus]);
+    }, [focus, editing]);
 
     async function settle() {
         const fresh = await refresh<Keyring>(reload);
@@ -91,9 +91,9 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
         }
     }
 
-    function begin() {
+    function begin(passkey?: ListedPasskey) {
         setProblem((known) => (known === 'unconfirmed' ? known : null));
-        setEditing(null);
+        setEditing(passkey ? { id: passkey.id, value: passkey.name ?? '' } : null);
     }
 
     async function rename(id: number, name?: string) {
@@ -107,7 +107,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
         const current = fresh?.passkeys.find((key) => key.id === id);
         setProblem(outcome(fresh, current?.name === name));
         if (!fresh || (current && current.name !== name)) return;
-        setEditing(null);
+        setEditing((draft) => (draft === editing || (!current && draft?.id === id) ? null : draft));
         setFocus(current ? `name-${id}` : 'add-key');
     }
 
@@ -206,8 +206,13 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
                                 className={keyDetail}
                                 itemClassName="inline-block"
                             />
-                            {editing === passkey.id && (
-                                <RenamePasskey passkey={passkey} onDone={(name) => rename(passkey.id, name)}>
+                            {editing?.id === passkey.id && (
+                                <RenamePasskey
+                                    passkey={passkey}
+                                    value={editing.value}
+                                    onChange={(value) => setEditing({ id: passkey.id, value })}
+                                    onDone={(name) => rename(passkey.id, name)}
+                                >
                                     {message}
                                 </RenamePasskey>
                             )}
@@ -221,10 +226,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
                                 variant="accent"
                                 className={hiddenWhileRenaming}
                                 iconClassName="size-[17px]"
-                                onClick={() => {
-                                    begin();
-                                    setEditing(passkey.id);
-                                }}
+                                onClick={() => begin(passkey)}
                             />
                         ) : (
                             <Button
@@ -236,10 +238,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
                                     hiddenWhileRenaming,
                                 )}
                                 aria-label={fill(copy.nameKeyOf, { date: day(passkey.created_at, locale) })}
-                                onClick={() => {
-                                    begin();
-                                    setEditing(passkey.id);
-                                }}
+                                onClick={() => begin(passkey)}
                             >
                                 <Icon name="pencil" className="size-[17px]" />
                                 {copy.nameKey}

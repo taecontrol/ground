@@ -67,6 +67,22 @@ test('a failed rename keeps the draft until the account confirms the new name', 
     expect(send).toHaveBeenCalledTimes(2);
 });
 
+test('a confirmed rename leaves later edits ready to save', async () => {
+    using view = account();
+    const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.send>>>();
+    send.mockReturnValueOnce(reply.promise);
+    refresh.mockResolvedValueOnce({ ...ring, passkeys: [{ ...key, name: 'Work' }] });
+    view.click('Rename Laptop');
+    view.type('Work');
+    const save = view.click('Save');
+    expect(save.getAttribute('aria-busy')).toBe('true');
+    view.type('Work laptop');
+    reply.resolve({ ok: true, status: 204, body: null });
+    await expect.poll(() => save.isConnected && save.getAttribute('aria-busy') === 'true').toBe(false);
+    expect(view.field()?.value).toBe('Work laptop');
+    expect(document.activeElement).toBe(view.field());
+});
+
 test('a lost cancellation response is settled by the current pairing link', async () => {
     const link = { id: 5, name: 'Tablet', expires_at: '2026-12-01T10:15:00Z' };
     using view = account({ ...ring, link });

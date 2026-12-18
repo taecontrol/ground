@@ -11,13 +11,14 @@ import type { ListedPasskey } from '@/types';
 
 interface Props {
     passkey: ListedPasskey;
+    value: string;
+    onChange: (value: string) => void;
     children: ReactNode;
     onDone: (name?: string) => Promise<void>;
 }
 
-export function RenamePasskey({ passkey, onDone, children }: Props) {
+export function RenamePasskey({ passkey, value, onChange, onDone, children }: Props) {
     const { copy } = useLocale();
-    const [value, setValue] = useState(passkey.name ?? '');
     const [checked, setChecked] = useState(false);
     const saving = useRef(false);
     const opened = useRef(false);
@@ -74,7 +75,7 @@ export function RenamePasskey({ passkey, onDone, children }: Props) {
                     maxLength={2 * NAME_LIMIT}
                     value={value}
                     error={issue ? copy[issue] : null}
-                    onChange={setValue}
+                    onChange={onChange}
                     onSubmit={save}
                 />
                 {children}
@@ -117,7 +118,7 @@ export function RenamePasskey({ passkey, onDone, children }: Props) {
                     aria-label={copy.keyName}
                     aria-invalid={!!issue}
                     aria-describedby={issue ? `${id}-message` : undefined}
-                    onChange={(event) => setValue(event.currentTarget.value)}
+                    onChange={(event) => onChange(event.currentTarget.value)}
                     onKeyDown={(event) => {
                         if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
                             event.preventDefault();
