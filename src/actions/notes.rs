@@ -304,7 +304,7 @@ impl NoteOperation for ListVersions {
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<History> {
         let note = permit.note();
         let states = permit.space().states.0.clone();
-        let cards = cards::history(note, 1).await?;
+        let cards = cards::history(note).await?;
         let rows = completed_sessions(note)
             .select(["text_version", "text_by", "text_client", "text_at"])
             .distinct()

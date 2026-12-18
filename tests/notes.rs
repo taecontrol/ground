@@ -799,7 +799,9 @@ async fn unrelated_fields_merge_but_reopening_or_replacing_a_changed_card_requir
             .json(request.clone())
             .await
     };
-    finish().await.assert_ok();
+    let finished = finish().await;
+    finished.assert_ok();
+    assert_eq!(finish().await.json(), finished.json());
     let merged = change(1, json!({"kind":"date","due":"2027-01-01"})).await.json();
     assert_eq!(merged["current"]["value"]["state"], 3);
     assert_eq!(merged["current"]["value"]["due"], "2027-01-01");
@@ -816,6 +818,9 @@ async fn unrelated_fields_merge_but_reopening_or_replacing_a_changed_card_requir
     change(4, done.clone()).await.assert_status(409);
     change(5, create).await.assert_ok();
     change(4, done).await.assert_status(409);
+    let replaced = change(1, doing).await;
+    replaced.assert_status(409);
+    assert_eq!(replaced.json()["conflict"]["version"], 6);
     Ok(())
 }
 
