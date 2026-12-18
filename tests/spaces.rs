@@ -650,8 +650,8 @@ async fn the_rail_lists_only_the_viewers_spaces_by_name_then_purpose(app: Applic
     let acme = acme(&app).await?;
     for (name, purpose, visibility) in [
         ("Tech", None, "open"),
-        ("marketing", Some("Launch plan."), "members_only"),
-        ("Marketing", Some("Campaigns."), "open"),
+        ("Marketing", Some("Launch plan."), "members_only"),
+        ("marketing", Some("Campaigns."), "open"),
     ] {
         app.post("/spaces")
             .with_cookies_from(&acme.member)
@@ -685,7 +685,7 @@ async fn the_rail_lists_only_the_viewers_spaces_by_name_then_purpose(app: Applic
         .has_count("browsing.spaces", 3)
         .equals("browsing.spaces.0.name", "Billing")
         .equals("browsing.spaces.0.on_list", true)
-        .equals("browsing.spaces.1.name", "Marketing")
+        .equals("browsing.spaces.1.name", "marketing")
         .equals("browsing.spaces.1.on_list", false)
         .equals("browsing.spaces.1.people", 1);
 
