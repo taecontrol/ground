@@ -163,7 +163,7 @@ export function NoteHistory({ note, onClose }: Props) {
         return (
             <label
                 className={cn(
-                    'relative block min-w-0 flex-1 text-[14px] font-medium text-sub min-[998px]:mx-3 min-[998px]:mt-5 min-[998px]:border-t min-[998px]:border-rule min-[998px]:pt-4',
+                    'relative block min-w-0 flex-1 text-[14px] font-medium text-sub min-[998px]:mx-3 min-[998px]:mt-5 min-[998px]:flex-none min-[998px]:border-t min-[998px]:border-rule min-[998px]:pt-4',
                     primary && 'min-[998px]:hidden',
                 )}
             >
@@ -213,7 +213,7 @@ export function NoteHistory({ note, onClose }: Props) {
     const restoreLabel = chosenEdition && fill(copy.restoreVersion, { when: stamp(chosenEdition) });
     return (
         <section
-            className="flex min-h-0 flex-1 flex-col tabular-nums min-[998px]:grid min-[998px]:grid-cols-[clamp(305px,31%,370px)_minmax(0,1fr)] min-[998px]:grid-rows-[auto_minmax(0,1fr)]"
+            className="flex min-h-0 flex-1 flex-col overflow-auto tabular-nums min-[998px]:grid min-[998px]:grid-cols-[clamp(305px,31%,370px)_minmax(0,1fr)] min-[998px]:grid-rows-[auto_minmax(0,1fr)]"
             onKeyDown={(e) => {
                 if (e.key === 'Escape' && !busy && !e.defaultPrevented) close();
             }}
@@ -229,8 +229,13 @@ export function NoteHistory({ note, onClose }: Props) {
                 </h1>
             </header>
             {history && !unavailable && (
-                <aside className="flex max-h-[35dvh] shrink-0 items-start gap-3 overflow-auto border-b border-rule px-5 py-4 max-xs:px-4 min-[998px]:col-start-1 min-[998px]:row-start-2 min-[998px]:block min-[998px]:max-h-none min-[998px]:overflow-auto min-[998px]:border-r min-[998px]:border-b-0 min-[998px]:px-2 min-[998px]:py-5">
-                    <div className={cn(earlier.length > 0 && 'max-[998px]:hidden')}>
+                <aside className="flex max-h-[35dvh] shrink-0 items-start gap-3 overflow-auto border-b border-rule px-5 py-4 max-xs:px-4 min-[998px]:col-start-1 min-[998px]:row-start-2 min-[998px]:max-h-none min-[998px]:flex-col min-[998px]:items-stretch min-[998px]:gap-0 min-[998px]:overflow-auto min-[998px]:border-r min-[998px]:border-b-0 min-[998px]:px-2 min-[998px]:py-5">
+                    <div
+                        className={cn(
+                            'min-[998px]:min-h-0 min-[998px]:overflow-y-auto',
+                            earlier.length > 0 && 'max-[998px]:hidden',
+                        )}
+                    >
                         <h2 className="mx-3 mb-3 text-[22px] font-bold tracking-[-0.02em] max-[998px]:hidden">
                             {copy.versions} <span className="text-[14px] font-medium text-sub">{editions.length}</span>
                         </h2>
@@ -253,7 +258,7 @@ export function NoteHistory({ note, onClose }: Props) {
                                     </>
                                 );
                                 const style = cn(
-                                    'relative block w-full rounded-button text-left leading-[1.5] wrap-anywhere min-[998px]:p-3 min-[998px]:pl-[38px] min-[998px]:before:absolute min-[998px]:before:top-[19px] min-[998px]:before:left-3.5 min-[998px]:before:size-2.5 min-[998px]:before:rounded-full min-[998px]:before:border min-[998px]:before:border-sub',
+                                    'relative block w-full rounded-button text-left leading-[1.5] wrap-anywhere min-[998px]:p-[12px] min-[998px]:pl-[38px] min-[998px]:before:absolute min-[998px]:before:top-[19px] min-[998px]:before:left-[14px] min-[998px]:before:size-[10px] min-[998px]:before:rounded-full min-[998px]:before:border min-[998px]:before:border-sub',
                                     active && 'bg-sky text-blue before:border-blue before:bg-blue',
                                 );
                                 return (
@@ -293,7 +298,7 @@ export function NoteHistory({ note, onClose }: Props) {
                 aria-label={copy.versionHistory}
                 tabIndex={0}
                 aria-busy={!unavailable && !ready}
-                className="@container min-h-0 flex-1 overflow-auto focus-visible:-outline-offset-4 min-[998px]:col-start-2 min-[998px]:row-start-2"
+                className="@container min-h-0 flex-1 overflow-auto focus-visible:-outline-offset-4 min-[998px]:col-start-2 min-[998px]:row-start-2 max-[998px]:[@media(max-height:520px)]:flex-none max-[998px]:[@media(max-height:520px)]:overflow-visible"
             >
                 {unavailable ? (
                     <Unavailable
@@ -316,7 +321,7 @@ export function NoteHistory({ note, onClose }: Props) {
                     <div className="motion-safe:animate-pulse m-7 h-20 rounded-small bg-tint" />
                 )}
             </div>
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-rule px-5 py-3 max-[998px]:empty:hidden min-[998px]:col-start-2 min-[998px]:row-start-1 min-[998px]:border-t-0 min-[998px]:border-b">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-rule px-5 py-3 max-[998px]:empty:hidden min-[998px]:col-start-2 min-[998px]:row-start-1 min-[998px]:border-t-0 min-[998px]:border-b max-[998px]:[@media(max-height:520px)]:sticky max-[998px]:[@media(max-height:520px)]:bottom-0 max-[998px]:[@media(max-height:520px)]:bg-white">
                 {(failed || unconfirmed || session?.saving === 'retrying') && (
                     <span role="alert" className="text-[14px] text-red">
                         {session?.saving === 'retrying' ? copy.restoreRetrying : copy.restoreFailed}
