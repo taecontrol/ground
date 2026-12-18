@@ -8,6 +8,10 @@ export interface Text {
     tags: string[];
 }
 
+export function noteTitle(value: string): string {
+    return value.replace(/\p{Cc}+/gu, ' ');
+}
+
 export type Saving = 'idle' | 'pending' | 'retrying' | 'refused' | 'too_long';
 
 export type Basis = Pick<SavedNote, 'title' | 'body' | 'tags' | 'by' | 'at' | 'text_version'>;

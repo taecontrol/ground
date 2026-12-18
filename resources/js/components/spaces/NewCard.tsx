@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { assigneeLabel } from '@/components/notes/CardAssignee';
+import { noteTitle } from '@/components/notes/saving';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { DateInput } from '@/components/ui/DateInput';
@@ -38,7 +39,9 @@ export function NewCard({ label, draft, people, change, cancel, submit }: Props)
     const [invalid, setInvalid] = useState(false);
     const { title, assignee, due, status } = draft;
     const retry = status === 'createCardUnknown';
-    const selected = people.find((p) => p.id === assignee.id);
+    const options = retry ? [assignee] : people;
+    const selected = options.find((p) => p.id === assignee.id);
+    const selector = useRef<HTMLSelectElement>(null);
     useLayoutEffect(() => {
         input.current?.closest('form')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         input.current?.focus({ preventScroll: true });
@@ -56,6 +59,8 @@ export function NewCard({ label, draft, people, change, cancel, submit }: Props)
                 if (!title.trim()) {
                     setInvalid(true);
                     input.current?.focus();
+                } else if (!selected) {
+                    selector.current?.focus();
                 } else submit();
             }}
         >
@@ -70,43 +75,60 @@ export function NewCard({ label, draft, people, change, cancel, submit }: Props)
                 value={title}
                 onChange={(e) => {
                     setInvalid(false);
-                    change({ ...draft, title: e.target.value, status: 'editing' });
+                    change({ ...draft, title: noteTitle(e.target.value), status: 'editing' });
                 }}
             />
-            <div className="-mx-1.5 mt-1.5 flex flex-wrap items-center justify-between gap-1.5 text-sub">
-                <label className={cn(picker, 'max-w-full')}>
-                    <Avatar name={assignee.name} className="size-6 text-[11px] max-md:size-6 max-md:text-[11px]" />
-                    <span aria-hidden className="truncate">
-                        {selected ? assigneeLabel(selected, copy) : copy.chooseAssignee}
-                    </span>
-                    <Icon name="expand" className="size-4" />
-                    <select
-                        aria-label={copy.cardAssignee}
-                        className="absolute inset-0 size-full cursor-pointer opacity-0"
-                        value={selected?.id ?? ''}
-                        required
-                        disabled={retry}
-                        onChange={(e) =>
-                            change({
-                                ...draft,
-                                assignee: people.find((p) => p.id === Number(e.target.value))!,
-                                status: 'editing',
-                            })
-                        }
-                    >
-                        {!selected && (
-                            <option disabled value="">
-                                {copy.chooseAssignee}
-                            </option>
+            <div className="-mx-1.5 mt-1.5 flex flex-wrap items-start justify-between gap-1 text-sub">
+                <div className="max-w-full">
+                    <label className={cn(picker, 'max-w-full gap-1')}>
+                        {selected ? (
+                            <Avatar
+                                name={selected.name}
+                                className="size-6 text-[11px] max-md:size-6 max-md:text-[11px]"
+                            />
+                        ) : (
+                            <Icon name="user" />
                         )}
-                        {people.map((p) => (
-                            <option key={p.id} value={p.id}>
-                                {assigneeLabel(p, copy)}
-                            </option>
-                        ))}
-                    </select>
-                </label>
-                <label className={cn(picker, 'w-[120px] justify-end')}>
+                        <span aria-hidden className="truncate">
+                            {selected ? assigneeLabel(selected, copy) : copy.chooseAssignee}
+                        </span>
+                        <Icon name="expand" className="size-4" />
+                        <select
+                            aria-label={copy.cardAssignee}
+                            className="absolute inset-0 size-full cursor-pointer opacity-0"
+                            value={selected?.id ?? ''}
+                            ref={selector}
+                            aria-required="true"
+                            aria-invalid={!selected}
+                            aria-describedby={!selected ? 'assignee-error' : undefined}
+                            disabled={retry}
+                            onChange={(e) =>
+                                change({
+                                    ...draft,
+                                    assignee: people.find((p) => p.id === Number(e.target.value))!,
+                                    status: 'editing',
+                                })
+                            }
+                        >
+                            {!selected && (
+                                <option disabled value="">
+                                    {copy.chooseAssignee}
+                                </option>
+                            )}
+                            {options.map((p) => (
+                                <option key={p.id} value={p.id}>
+                                    {assigneeLabel(p, copy)}
+                                </option>
+                            ))}
+                        </select>
+                    </label>
+                    {!selected && (
+                        <p id="assignee-error" role="alert" className="ml-1.5 text-red">
+                            {copy.needAssignee}
+                        </p>
+                    )}
+                </div>
+                <label className={cn(picker, 'w-[116px] justify-end')}>
                     <DateInput
                         aria-label={copy.cardDue}
                         disabled={retry}
@@ -119,7 +141,7 @@ export function NewCard({ label, draft, people, change, cancel, submit }: Props)
                     </span>
                 </label>
             </div>
-            {status !== 'editing' && status !== 'saving' && (
+            {selected && status !== 'editing' && status !== 'saving' && (
                 <Message problem className="mt-1.5 p-2 text-[14px]">
                     {copy[status]}
                 </Message>

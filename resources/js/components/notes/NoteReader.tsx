@@ -28,6 +28,7 @@ import {
     edit,
     hear,
     listening,
+    noteTitle,
     numbered,
     readyForHistory,
     release,
@@ -459,7 +460,7 @@ export function NoteReader({
                                     value={title}
                                     className="block [field-sizing:content] min-h-[1lh] w-full resize-none overflow-hidden rounded-small tracking-[-0.025em] caret-blue outline-none placeholder:text-sub in-data-keyed:focus:outline-3 in-data-keyed:focus:outline-offset-8 in-data-keyed:focus:outline-focus"
                                     onChange={(event) => {
-                                        const next = event.target.value.replace(/\p{Cc}+/gu, ' ');
+                                        const next = noteTitle(event.target.value);
                                         setTitle(next);
                                         edit(opening, { title: next });
                                     }}
