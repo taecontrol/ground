@@ -99,7 +99,7 @@ export default function Space() {
         setProblem('unanswered');
     });
     usePoll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' });
-    const [history, setHistory] = useState<number | SavedNote | null>(null);
+    const [history, setHistory] = useState<{ number: number; cards: boolean } | SavedNote | null>(null);
     useEffect(() => {
         setHistory(null);
     }, [note?.number]);
@@ -263,11 +263,11 @@ export default function Space() {
     const close = () => closePanels(base);
     const show = (next: SpacePanel) => showSpace(base, next);
 
-    if (reader && note && history === note.number) {
+    if (reader && note && history && 'cards' in history && history.number === note.number) {
         return (
             <Inside admin={space.is_admin} fills>
                 <Head title={copy.versionHistory} />
-                <reader.NoteHistory note={note} onClose={(saved) => setHistory(saved ?? null)} />
+                <reader.NoteHistory note={note} cards={history.cards} onClose={(saved) => setHistory(saved ?? null)} />
             </Inside>
         );
     }
@@ -372,9 +372,9 @@ export default function Space() {
                             onPurge: setPurging,
                             onOpenNote: openNote,
                             onClose: closeNote,
-                            onHistory: setHistory,
+                            onHistory: (number, cards = false) => setHistory({ number, cards }),
                             restored:
-                                typeof history === 'object' && history?.number === note?.number
+                                history && 'text_version' in history && history.number === note?.number
                                     ? (history ?? undefined)
                                     : undefined,
                             joinPrompt: !member && (
