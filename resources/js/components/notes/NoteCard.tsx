@@ -45,15 +45,14 @@ function Calendar() {
 const value = 'flex items-center gap-2 text-[15px] font-medium text-ink';
 const staticValue = 'min-h-10 px-2.5 max-md:min-h-11';
 
-type Option = { id: number; name: string; kind?: Assignee['kind'] };
+type Option = Assignee | CardState;
 
-function Choice({
+function Choice<T extends Option>({
     id,
     label,
     selection,
-    description,
+    lost,
     options,
-    render,
     choose,
     onOpenChange,
     addState,
@@ -61,17 +60,49 @@ function Choice({
 }: {
     id: string;
     label: string;
-    selection: Option;
-    description?: string;
-    options: Option[];
-    render: (option: Option) => ReactNode;
-    choose?: (id: number) => void;
+    selection: T | null;
+    lost?: boolean;
+    options: T[];
+    choose?: (option: T) => void;
     onOpenChange: (open: boolean) => void;
     addState?: { space: string; created: (result: SavedState) => void };
     extra?: ReactNode;
 }) {
-    const { copy } = useLocale();
+    const { copy, locale } = useLocale();
     const [adding, setAdding] = useState(false);
+    const name = !selection ? copy.chooseAssignee : 'kind' in selection ? selection.name : selection[locale];
+    const agent = selection && 'kind' in selection && selection.kind === 'agent';
+
+    function render(option: Option | null) {
+        if (!option) {
+            return (
+                <>
+                    <Icon name="user" className="mx-0.5 size-5 shrink-0 text-blue" />
+                    <span className="text-blue">{copy.chooseAssignee}</span>
+                </>
+            );
+        }
+        if ('kind' in option) {
+            return (
+                <>
+                    <Person name={option.name} />
+                    <span className="min-w-0 wrap-anywhere">
+                        {option.name} <AgentBadge writer={option} />
+                        {lost && option.id === selection?.id && (
+                            <span className="ml-2 text-[13px] font-normal text-sub">{copy.noAccess}</span>
+                        )}
+                    </span>
+                </>
+            );
+        }
+        return (
+            <>
+                <CardStateIcon state={option} />
+                {option[locale]}
+            </>
+        );
+    }
+
     return (
         <>
             <dt className="text-sub">{label}</dt>
@@ -98,7 +129,7 @@ function Choice({
                             if (!open) setAdding(false);
                             onOpenChange(open);
                         }}
-                        label={[label, selection.name, selection.kind === 'agent' && copy.agentBadge, description]
+                        label={[label, name, agent && copy.agentBadge, lost && copy.noAccess]
                             .filter(Boolean)
                             .join(', ')}
                         trigger={
@@ -120,15 +151,10 @@ function Choice({
                                     }
                                 >
                                     {options.map((option) => (
-                                        <MenuEntry
-                                            key={option.id}
-                                            onClick={close(() => {
-                                                choose(option.id);
-                                            })}
-                                        >
+                                        <MenuEntry key={option.id} onClick={close(() => choose(option))}>
                                             <span className={cn(value, 'min-h-7 wrap-anywhere')}>
                                                 {render(option)}
-                                                {option.id === selection.id && (
+                                                {option.id === selection?.id && (
                                                     <Icon name="check" className="ml-auto shrink-0 text-blue" />
                                                 )}
                                             </span>
@@ -271,11 +297,10 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
     const card = note.can_write && reference && !current.value ? reference.base : current;
     const data = note.can_write && draft ? draft : card.value;
     const editable = note.can_write && !issue?.conflict;
-    const options = states.map((s) => ({ id: s.id, name: s[locale] }));
-    const state = (id: number) => options.find((s) => s.id === id)!;
+    const state = (id: number) => states.find((s) => s.id === id)!;
     const assignees = note.assignees;
     const lost =
-        data?.assignee &&
+        !!data?.assignee &&
         (note.can_write ? !assignees.some((p) => p.id === data.assignee?.id) : !note.assignee_has_access);
 
     function focus(selector: string | null, action: () => void) {
@@ -405,7 +430,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
     const intent = issue?.edit.change;
     function applyLabel() {
         if (!card.value) return copy.turnIntoCard;
-        if (intent?.kind === 'state') return fill(copy.moveTo, { state: state(intent.state).name });
+        if (intent?.kind === 'state') return fill(copy.moveTo, { state: state(intent.state)[locale] });
         if (intent?.kind === 'remove') return copy.turnIntoNote;
         if (intent?.kind === 'date') return fill(copy.setDue, { date: dueDate(intent.due, locale) });
         if (intent?.kind === 'reference')
@@ -448,16 +473,10 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                                     }}
                                     label={copy.cardState}
                                     selection={state(data.state)}
-                                    options={options}
-                                    render={(option) => (
-                                        <>
-                                            <CardStateIcon state={states.find((s) => s.id === option.id)!} />
-                                            {option.name}
-                                        </>
-                                    )}
+                                    options={states}
                                     choose={
                                         editable
-                                            ? (id) =>
+                                            ? ({ id }) =>
                                                   draft
                                                       ? setDraft({ ...draft, state: id })
                                                       : submit({ kind: 'state', state: id })
@@ -488,40 +507,15 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                                     onOpenChange={editing}
                                     id="card-who"
                                     label={copy.cardAssignee}
-                                    selection={data.assignee ?? { id: 0, name: copy.chooseAssignee }}
-                                    description={lost ? copy.noAccess : undefined}
+                                    selection={data.assignee}
+                                    lost={lost}
                                     options={assignees}
-                                    render={(person) =>
-                                        person.id ? (
-                                            <>
-                                                <Person name={person.name} />
-                                                <span className="min-w-0 wrap-anywhere">
-                                                    {person.name}{' '}
-                                                    {person.kind && <AgentBadge writer={{ kind: person.kind }} />}
-                                                    {lost && person.id === data.assignee?.id && (
-                                                        <span className="ml-2 text-[13px] font-normal text-sub">
-                                                            {copy.noAccess}
-                                                        </span>
-                                                    )}
-                                                </span>
-                                            </>
-                                        ) : (
-                                            <>
-                                                <Icon name="user" className="mx-0.5 size-5 shrink-0 text-blue" />
-                                                <span className="text-blue">{copy.chooseAssignee}</span>
-                                            </>
-                                        )
-                                    }
                                     choose={
                                         editable
-                                            ? (id) => {
+                                            ? (assignee) => {
                                                   setMissing(false);
-                                                  if (draft)
-                                                      setDraft({
-                                                          ...draft,
-                                                          assignee: assignees.find((p) => p.id === id)!,
-                                                      });
-                                                  else submit({ kind: 'assignee', assignee: id });
+                                                  if (draft) setDraft({ ...draft, assignee });
+                                                  else submit({ kind: 'assignee', assignee: assignee.id });
                                               }
                                             : undefined
                                     }
