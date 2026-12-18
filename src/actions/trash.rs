@@ -159,45 +159,19 @@ fn in_trash_of<O>(permit: NotePermit<O>, space: Uuid) -> laravel::Result<Note> {
 
 async fn forget_in_history(note: &Note) -> laravel::Result<()> {
     let number = note.number.to_string();
-    let events = SpaceEvent::query()
-        .filter(
-            SpaceEvent::space_id.eq(note.space_id)
-                & SpaceEvent::kind.is_in([
-                    SpaceEventKind::NoteTrashed,
-                    SpaceEventKind::NoteRestored,
-                    SpaceEventKind::GuideSet,
-                    SpaceEventKind::GuideCleared,
-                ]),
-        )
-        .get()
+    let events = SpaceEvent::query().filter(SpaceEvent::space_id.eq(note.space_id));
+    let shown = SpaceEvent::kind.is_in([
+        SpaceEventKind::NoteTrashed,
+        SpaceEventKind::NoteRestored,
+        SpaceEventKind::GuideSet,
+    ]) & col("detail->to").eq(number.as_str());
+    let cleared = SpaceEvent::kind.eq(SpaceEventKind::GuideCleared) & col("detail->from").eq(number.as_str());
+
+    events.clone().filter(shown | cleared).delete().await?;
+    events
+        .filter(SpaceEvent::kind.eq(SpaceEventKind::GuideSet) & col("detail->from").eq(number.as_str()))
+        .update_values(db::values! { "detail->from": serde_json::Value::Null })
         .await?;
-
-    for mut event in events {
-        let names = |key: &str| {
-            event
-                .detail
-                .as_ref()
-                .and_then(|detail| detail.get(key))
-                .and_then(serde_json::Value::as_str)
-                == Some(number.as_str())
-        };
-        let shown = if event.kind == SpaceEventKind::GuideCleared {
-            names("from")
-        } else {
-            names("to")
-        };
-        let replaced = event.kind == SpaceEventKind::GuideSet && names("from");
-
-        if shown {
-            event.delete().await?;
-        } else if replaced {
-            let to = event.detail.as_ref().and_then(|detail| detail.get("to")).cloned();
-            update!(event {
-                detail: Some(serde_json::json!({ "from": null, "to": to })),
-            })
-            .await?;
-        }
-    }
 
     Ok(())
 }

@@ -308,6 +308,11 @@ async fn a_purge_removes_the_note_and_its_versions_and_history_keeps_only_who_pu
             .assert_no_content();
     };
     set(guide).await;
+    app.delete(format!("/spaces/{}/guide/{guide}", acme.billing))
+        .with_cookies_from(&acme.marta)
+        .await
+        .assert_no_content();
+    set(guide).await;
     set(refunds).await;
     set(guide).await;
     let id = note(guide).await?.id;
