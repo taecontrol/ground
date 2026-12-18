@@ -404,7 +404,12 @@ async fn a_retried_save_names_other_writers_once_in_order_of_their_last_edit(app
     let ana = support::sign_in(&app, &ana).await;
     join(&app, &ana, &a.billing).await;
     join(&app, &a.li, &a.billing).await;
-    for (seen, person, terms) in [(1, &a.li, "Net 10"), (2, &ana, "Net 20"), (3, &a.li, "Net 30")] {
+    for (seen, person, terms) in [
+        (1, &a.li, "Net 10"),
+        (2, &ana, "Net 20"),
+        (3, &a.marta, "Net 25"),
+        (4, &a.li, "Net 30"),
+    ] {
         save(&app, person, number, Uuid::new_v4(), Uuid::new_v4(), seen, terms)
             .await
             .assert_ok();
@@ -421,7 +426,7 @@ async fn a_retried_save_names_other_writers_once_in_order_of_their_last_edit(app
             { "name": "Li Wei", "kind": "person", "client": "web" }
         ])
     );
-    save(&app, &ana, number, Uuid::new_v4(), Uuid::new_v4(), 4, "Net 45")
+    save(&app, &ana, number, Uuid::new_v4(), Uuid::new_v4(), 5, "Net 45")
         .await
         .assert_ok();
     let again = submit().await;
@@ -735,6 +740,9 @@ async fn unrelated_fields_merge_but_reopening_or_replacing_a_changed_card_requir
     change(2, remove.clone()).await.assert_status(409);
     change(4, remove).await.assert_ok();
     change(4, done.clone()).await.assert_status(409);
+    change(4, json!({"kind":"reference","external_reference":"42"}))
+        .await
+        .assert_status(409);
     change(5, create).await.assert_ok();
     change(4, done).await.assert_status(409);
     let replaced = change(1, doing).await;
