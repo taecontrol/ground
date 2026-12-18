@@ -6,7 +6,14 @@ export default defineConfig({
     resolve: { tsconfigPaths: true },
     optimizeDeps: {
         entries: ['tests/browser/**/*.test.tsx'],
-        include: ['react', 'react-dom/client', '@inertiajs/react', '@ui-sdk/react/button', 'tailwind-merge'],
+        include: [
+            'react',
+            'react-dom/client',
+            '@inertiajs/react',
+            '@ui-sdk/react/button',
+            'tailwind-merge',
+            '@tiptap/pm/transform',
+        ],
     },
     test: {
         browser: {
