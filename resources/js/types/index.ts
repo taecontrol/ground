@@ -71,7 +71,10 @@ export type SpaceEventKind =
     | 'restored'
     | 'departed'
     | 'guide_set'
-    | 'guide_cleared';
+    | 'guide_cleared'
+    | 'note_trashed'
+    | 'note_restored'
+    | 'note_purged';
 
 export interface HistoryLine {
     kind: SpaceEventKind;
@@ -82,7 +85,16 @@ export interface HistoryLine {
     at: string;
 }
 
-export type SpacePanel = 'people' | 'adding' | 'history' | 'settings' | 'opening' | 'closing' | 'deleting' | 'leaving';
+export type SpacePanel =
+    | 'people'
+    | 'adding'
+    | 'history'
+    | 'settings'
+    | 'opening'
+    | 'closing'
+    | 'deleting'
+    | 'leaving'
+    | 'trash';
 
 export interface ShownSpace extends ListedSpace {
     is_admin: boolean;
@@ -91,6 +103,20 @@ export interface ShownSpace extends ListedSpace {
     people: SpacePerson[];
     candidates: SpacePerson[] | null;
     history: HistoryLine[] | null;
+    trash_count: number | null;
+    trash: TrashedNote[] | null;
+}
+
+export interface NoteMover {
+    name: string;
+    kind: NoteWriter['kind'];
+}
+
+export interface TrashedNote {
+    number: number;
+    title: string;
+    by: NoteMover;
+    at: string;
 }
 
 export interface SetupStatus {
@@ -226,6 +252,7 @@ export interface ShownNote {
     by: NoteWriter;
     at: string;
     can_write: boolean;
+    trashed: { by: NoteMover; at: string } | null;
     citations: NoteCitation[];
     cited_by: CitableNote[];
 }

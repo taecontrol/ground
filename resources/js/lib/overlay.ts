@@ -22,6 +22,7 @@ const PANEL_PATHS: Record<SpacePanel, string> = {
     closing: 'settings/members-only',
     deleting: 'settings/delete',
     leaving: 'leave',
+    trash: 'trash',
 };
 
 export function showSpace(base: string, panel: SpacePanel | null, shown?: () => void): void {

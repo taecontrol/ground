@@ -23,7 +23,7 @@ export function shortTime(at: string, locale: Locale): string {
     });
 }
 
-export function AgentBadge({ writer }: { writer: NoteWriter }) {
+export function AgentBadge({ writer }: { writer: Pick<NoteWriter, 'kind'> }) {
     const { copy } = useLocale();
     if (writer.kind !== 'agent') {
         return null;

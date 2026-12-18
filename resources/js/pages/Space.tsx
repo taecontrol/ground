@@ -1,6 +1,7 @@
 import { Head, router, usePage, usePoll } from '@inertiajs/react';
 import { createElement, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { NoteList } from '@/components/notes/NoteList';
+import { MovedNotice, PurgeDialog, TrashList, type Purging } from '@/components/notes/Trash';
 import { saveNow, uuid } from '@/components/notes/saving';
 import { HistoryList } from '@/components/spaces/HistoryList';
 import { PeoplePanel } from '@/components/spaces/PeoplePanel';
@@ -14,9 +15,10 @@ import { Message } from '@/components/ui/Message';
 import { Panel } from '@/components/ui/Panel';
 import { useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
-import { change, changeAndLand, type Problem } from '@/lib/api';
+import { change, changeAndLand, problemOf, reread, send, type Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { closePanels, showSpace, stepBack } from '@/lib/overlay';
+import { usePhoneWidth } from '@/lib/viewport';
 import type { NoteRow, SavedNote, SharedProps, ShownNote, ShownSpace, SpacePanel, SpacePerson } from '@/types';
 
 interface Props extends SharedProps {
@@ -84,6 +86,9 @@ export default function Space() {
     const [problem, setProblem] = useState<Problem | null>(null);
     const alertBox = useRef<HTMLDivElement>(null);
     const [left, setLeft] = useState(false);
+    const [moved, setMoved] = useState<number | null>(null);
+    const [purging, setPurging] = useState<Purging | null>(null);
+    const phone = usePhoneWidth();
     const base = `/spaces/${space.id}`;
     const opened = note !== null || creating !== undefined ? (creating ?? `note-${note?.number}`) : null;
     const reader = useNoteReader(opened, () => {
@@ -100,7 +105,10 @@ export default function Space() {
     const alone = space.on_list && space.people.length === 1;
     const last = alone && !open;
     const leaving = panel === 'leaving' && space.on_list && !open && !last;
-    const docked = panel === 'people' || panel === 'adding' || panel === 'history' ? panel : null;
+    const docked =
+        panel === 'people' || panel === 'adding' || panel === 'history' || (panel === 'trash' && space.trash)
+            ? panel
+            : null;
     const settings =
         (panel === 'settings' || panel === 'opening' || panel === 'closing' || panel === 'deleting') &&
         (space.on_list || space.can_keep);
@@ -166,10 +174,55 @@ export default function Space() {
         await (on ? act('put', `${base}/guide`, { note: number }) : act('delete', `${base}/guide/${number}`));
     }
 
+    async function trashNote(number: number) {
+        await saveNow(space.id);
+        const reply = await send('delete', `/notes/${number}`);
+        router.clearHistory();
+        if (!reply.ok) {
+            setProblem(problemOf(reply, await reread()));
+            return;
+        }
+        setProblem(null);
+        setMoved(number);
+        showSpace(base, null);
+    }
+
+    async function undo(number: number) {
+        if (await act('put', `${base}/trash/${number}`)) {
+            setMoved(null);
+            router.visit(`/notes/${number}`, { preserveState: true, preserveScroll: true });
+        }
+    }
+
+    async function restore(number: number) {
+        if ((await act('put', `${base}/trash/${number}`)) && moved === number) {
+            setMoved(null);
+        }
+    }
+
+    async function purge(entry: Purging) {
+        const failed = await changeAndLand('delete', `${base}/trash/${entry.number}`, `${base}/trash`);
+        setProblem(failed);
+        if (!failed) {
+            setPurging(null);
+            if (moved === entry.number) {
+                setMoved(null);
+            }
+        }
+    }
+
+    function keepPurging(entry: Purging) {
+        setPurging(null);
+        window.requestAnimationFrame(() =>
+            document.querySelector<HTMLElement>(`[data-purge="${entry.number}"]`)?.focus(),
+        );
+    }
+
     const reading = opened !== null;
     const member = space.on_list;
 
     function newNote() {
+        setMoved(null);
         router.push({
             url: base,
             preserveState: true,
@@ -180,12 +233,17 @@ export default function Space() {
 
     function openNote(number: number) {
         if (number !== note?.number) {
+            setMoved(null);
             router.visit(`/notes/${number}`, { preserveState: true, preserveScroll: true });
         }
     }
 
     function closeNote() {
         const number = note?.number;
+        if (note?.trashed && space.trash_count !== null) {
+            showSpace(base, 'trash', () => focusSoon(`[data-purge="${number}"]`));
+            return;
+        }
         showSpace(base, null, () => focusSoon(number ? `[data-row="${number}"]` : '[data-new]'));
     }
 
@@ -221,13 +279,19 @@ export default function Space() {
                     onPeople={() => (docked === 'people' || docked === 'adding' ? close() : show('people'))}
                     onSettings={() => show('settings')}
                     onHistory={() => show('history')}
+                    onTrash={() => show('trash')}
                     onJoin={join}
                     onLeave={leave}
                 />
             </div>
-            {!docked && !leaving && alert && (
+            {!docked && !leaving && !purging && alert && (
                 <div ref={alertBox} className="mx-7 mt-4 flex-none max-md:mx-4">
                     {alert}
+                </div>
+            )}
+            {moved !== null && member && !reading && (
+                <div className="mx-7 mt-4 flex-none max-md:mx-4">
+                    <MovedNotice number={moved} onUndo={() => undo(moved)} />
                 </div>
             )}
             <div className="flex min-h-0 flex-1 max-md:min-h-80">
@@ -292,13 +356,16 @@ export default function Space() {
                 {reading &&
                     (reader ? (
                         createElement(reader.NoteReader, {
-                            key: opened,
+                            key: `${opened}-${note?.trashed ? 'trashed' : 'live'}`,
                             space: space.id,
                             note,
                             tagChoices: notes.flatMap((row) => row.tags),
                             writable: note ? note.can_write : member,
                             guide: notes.some((row) => row.guide && row.number === note?.number),
                             onGuide: member ? guideBy : undefined,
+                            onTrash: member ? trashNote : undefined,
+                            onRestore: restore,
+                            onPurge: setPurging,
                             onOpenNote: openNote,
                             onClose: closeNote,
                             onHistory: setHistory,
@@ -318,21 +385,25 @@ export default function Space() {
                     ) : (
                         <div className="min-w-0 flex-1" />
                     ))}
-                {docked && (
+                {docked && !(phone && purging) && (
                     <Panel
                         title={
-                            docked === 'history'
-                                ? copy.spaceHistory
-                                : docked === 'adding'
-                                  ? copy.addPeople
-                                  : copy.spacePeople
+                            docked === 'trash'
+                                ? copy.trash
+                                : docked === 'history'
+                                  ? copy.spaceHistory
+                                  : docked === 'adding'
+                                    ? copy.addPeople
+                                    : copy.spacePeople
                         }
                         context={space.name}
                         onBack={docked === 'adding' ? () => stepBack(`${base}/people`) : undefined}
                         onClose={close}
                     >
-                        {alert}
-                        {docked === 'history' ? (
+                        {!purging && alert}
+                        {docked === 'trash' ? (
+                            <TrashList entries={space.trash ?? []} onRestore={restore} onPurge={setPurging} />
+                        ) : docked === 'history' ? (
                             <HistoryList lines={space.history ?? []} community={name} />
                         ) : (
                             <PeoplePanel
@@ -351,6 +422,14 @@ export default function Space() {
                     </Panel>
                 )}
             </div>
+            {purging && member && (
+                <PurgeDialog
+                    entry={purging}
+                    alert={alert}
+                    onPurge={() => purge(purging)}
+                    onCancel={() => keepPurging(purging)}
+                />
+            )}
             {settings && <SettingsDialog space={space} review={review} community={name} onClose={close} />}
             {leaving && (
                 <Dialog
