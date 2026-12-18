@@ -1,7 +1,8 @@
 import { App, http, router } from '@inertiajs/react';
 import { act } from 'react';
 import { flushSync } from 'react-dom';
-import { expect, test, vi } from 'vite-plus/test';
+import { expect, onTestFinished, test, vi } from 'vite-plus/test';
+import { en } from '@/i18n/en';
 import type { Assignee, CardState, NoteRow } from '@/types';
 import { render } from './render';
 import Space from '@/pages/Space';
@@ -163,32 +164,40 @@ test('the board shows moves before the server answers and restores the previous 
             column.querySelector('article button span')?.textContent,
         ]);
     const before = position();
-    const request = vi.spyOn(http.getClient(), 'request');
-    try {
-        for (const kind of ['card', 'column']) {
-            const reply = Promise.withResolvers<never>();
-            request.mockReturnValueOnce(reply.promise).mockRejectedValueOnce(new Error('Offline'));
-            if (kind === 'card') {
-                click('article [data-move]');
-                click('dialog button:not([aria-label])');
-                expect(position()).toEqual([
-                    ['To do', undefined],
-                    ['Doing', 'Inventory'],
-                ]);
-            } else {
-                click('section header button');
-                expect(container.querySelector('dialog')).toBeNull();
-                click('[aria-label="Move right"]');
-                expect(position()).toEqual([
-                    ['Doing', undefined],
-                    ['To do', 'Inventory'],
-                ]);
-            }
-            reply.reject(new Error('Offline'));
-            await expect.poll(position).toEqual(before);
-            expect(container.querySelector('[role=alert]')).toBeTruthy();
+    const request = vi.spyOn(http.getClient(), 'request').mockRejectedValue(new Error('Offline'));
+    onTestFinished(() => request.mockRestore());
+    for (const kind of ['card', 'column']) {
+        const reply = Promise.withResolvers<never>();
+        request.mockReturnValueOnce(reply.promise);
+        if (kind === 'card') {
+            click('article [data-move]');
+            click('dialog button:not([aria-label])');
+            expect(request.mock.lastCall?.[0]).toMatchObject({
+                method: 'put',
+                url: '/notes/12/card',
+                data: { seen_card: 1, change: { kind: 'state', state: 2 } },
+            });
+            expect(position()).toEqual([
+                ['To do', undefined],
+                ['Doing', 'Inventory'],
+            ]);
+        } else {
+            click('section header button');
+            expect(container.querySelector('dialog')).toBeNull();
+            click('[aria-label="Move right"]');
+            expect(request.mock.lastCall?.[0]).toMatchObject({
+                method: 'put',
+                url: '/spaces/operations/columns',
+                data: { seen: [1, 2], order: [2, 1] },
+            });
+            expect(position()).toEqual([
+                ['Doing', undefined],
+                ['To do', 'Inventory'],
+            ]);
         }
-    } finally {
-        request.mockRestore();
+        reply.reject(new Error('Offline'));
+        await expect.poll(position).toEqual(before);
+        expect(request.mock.lastCall?.[0].method).toBe('get');
+        expect(container.querySelector('[role=alert]')?.textContent).toBe(en.unconfirmed);
     }
 });
