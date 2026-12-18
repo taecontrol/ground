@@ -1,9 +1,12 @@
+import * as api from '@/lib/api';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { expect, test } from 'vite-plus/test';
+import { expect, test, vi } from 'vite-plus/test';
 import { Directory } from '@/components/people/Directory';
 import { LocaleProvider } from '@/i18n/locale';
 import type { Listing } from '@/types';
+
+vi.mock('@/lib/api', { spy: true });
 
 test("an admin can open the agent from an owner found by email without seeing the agent's grants", async () => {
     const container = document.body.appendChild(document.createElement('div'));
@@ -48,6 +51,53 @@ test("an admin can open the agent from an owner found by email without seeing th
         expect(profile?.textContent).toContain('Unblock');
         expect(profile?.querySelector('select')).toBeNull();
     } finally {
+        root.unmount();
+        container.remove();
+    }
+});
+
+test('a rename appears immediately and a rejected change keeps the draft for retry', async () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.change>>>();
+    const request = vi.mocked(api.change).mockReturnValueOnce(reply.promise);
+    try {
+        const listing: Listing = {
+            alone: true,
+            only_admin: true,
+            is_admin: true,
+            links: [],
+            former: [],
+            spaces: [],
+            people: [{ id: 1, name: 'Li Wei', email: 'li@acme.example', is_admin: true, is_you: true }],
+            agents: [{ id: 2, name: 'Atlas', owner_id: 1, paused: false, blocked: false, grants: [] }],
+        };
+        flushSync(() =>
+            root.render(
+                <LocaleProvider initial="en">
+                    <Directory listing={listing} viewer={1} community="Acme" />
+                </LocaleProvider>,
+            ),
+        );
+        const click = (text: string) =>
+            flushSync(() =>
+                [...container.querySelectorAll('button')].find((button) => button.textContent?.includes(text))!.click(),
+            );
+        click('Atlas');
+        click('Rename');
+        const field = () => container.querySelector<HTMLInputElement>('dialog input');
+        flushSync(() => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field(), 'Faro');
+            field()!.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        click('Save');
+        expect(container.querySelector('section[aria-label="Faro"]')).toBeTruthy();
+        reply.resolve({ ok: false, status: 503, body: null, problem: 'actionFailed' });
+        await expect.poll(() => field()?.value).toBe('Faro');
+        expect(container.querySelector('dialog [role=alert]')).toBeTruthy();
+        expect(container.querySelector('section[aria-label="Atlas"]')).toBeTruthy();
+    } finally {
+        request.mockRestore();
         root.unmount();
         container.remove();
     }

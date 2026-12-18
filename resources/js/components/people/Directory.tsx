@@ -20,7 +20,8 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
     const searchLabel = copy.searchMembers;
     const [selectedId, setSelected] = useState<number | null>(null);
     const [action, open] = useState<Action | null>(null);
-    const [busy, setBusy] = useState(false);
+    const [pending, setPending] = useState<{ rename?: { id: number; name: string } } | null>(null);
+    const busy = pending !== null;
     const [problem, report] = useState<Problem | 'linkLost' | null>(null);
     const [query, setQuery] = useState('');
     const owners = new Map(listing.people.map((p) => [p.id, p.name]));
@@ -28,6 +29,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
         ...listing.people.map((p) => ({ ...p, agent: false as const })),
         ...listing.agents.map((a) => ({
             ...a,
+            name: pending?.rename?.id === a.id ? pending.rename.name : a.name,
             agent: true as const,
             owner: owners.get(a.owner_id) ?? '',
         })),
@@ -37,18 +39,32 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
         if (m && !results.includes(m)) setQuery('');
         setSelected(m?.id ?? null);
     }
-    async function mutate(method: 'post' | 'put' | 'delete', url: string, data?: unknown) {
+    const naming = action?.kind === 'create' || action?.kind === 'rename';
+    async function mutate(
+        method: 'post' | 'put' | 'delete',
+        url: string,
+        data?: { name: string } | { access: string },
+    ) {
         if (busy) return;
-        setBusy(true);
+        const rename =
+            action?.kind === 'rename' && data && 'name' in data
+                ? { id: action.member.id, name: data.name.trim() }
+                : undefined;
+        setPending({ rename });
+        if (rename) {
+            setQuery('');
+            setSelected(rename.id);
+            open(null);
+        }
         report(null);
         const reply = await change<{ id: number }>(method, url, data);
-        setBusy(false);
+        setPending(null);
         report(reply.problem);
-        open(null);
-        if (!reply.problem && action?.kind === 'rename') {
-            setQuery('');
-            setSelected(action.member.id);
+        if (reply.problem === 'actionFailed' && naming && reply.status !== 404) {
+            if (rename && action.kind === 'rename') open({ ...action, draft: rename.name });
+            return;
         }
+        open((current) => (current === action ? null : current));
         if (!reply.problem && reply.body?.id) {
             setQuery('');
             setSelected(reply.body.id);
@@ -103,7 +119,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
 
     return (
         <>
-            {problem && (
+            {problem && !naming && (
                 <Message problem className="mx-5 my-2">
                     {copy[problem]}
                 </Message>
@@ -127,7 +143,9 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                 'text-[15px] whitespace-nowrap',
                                 !wide && admin && 'min-h-11 flex-auto gap-1.5 px-2',
                             )}
+                            disabled={busy}
                             onClick={() => {
+                                report(null);
                                 open({ kind: 'create' });
                             }}
                         >
@@ -143,6 +161,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                         'text-[15px] whitespace-nowrap',
                                         !wide && 'min-h-11 flex-auto gap-1.5 px-2',
                                     )}
+                                    disabled={busy}
                                     onClick={() => open({ kind: 'invite' })}
                                 >
                                     <Icon name="addPerson" />
@@ -153,6 +172,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                     className="size-10"
                                     hint
                                     label={copy.memberTools}
+                                    disabled={busy}
                                     onClick={() => open({ kind: 'tools' })}
                                 />
                             </>
@@ -279,7 +299,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                             event.preventDefault();
                                         }}
                                     >
-                                        {<MemberAvatar member={m} />}
+                                        <MemberAvatar member={m} />
                                         <span className="min-w-0 flex-1">
                                             <span className="flex flex-wrap items-center gap-x-1.5">
                                                 <span className="wrap-anywhere">{m.name}</span>
@@ -377,7 +397,10 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                     select={select}
                                     mutate={mutate}
                                     busy={busy}
-                                    open={open}
+                                    open={(next) => {
+                                        report(null);
+                                        open(next);
+                                    }}
                                 />
                             </div>
                         </section>
@@ -392,6 +415,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                     open={open}
                     mutate={mutate}
                     busy={busy}
+                    problem={problem}
                     report={report}
                 />
             )}

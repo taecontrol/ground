@@ -4,6 +4,7 @@ import { MemberAvatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogEffect, Choices } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
+import { Message } from '@/components/ui/Message';
 import { TextField } from '@/components/ui/TextField';
 import { fill, useLocale } from '@/i18n/locale';
 import { reread, type Problem } from '@/lib/api';
@@ -18,14 +19,19 @@ export type Action =
     | { kind: 'create' | 'tools' | 'invite' }
     | { kind: 'link'; link: NewLink }
     | { kind: 'revoke'; link: PendingLink }
-    | { kind: 'rename' | 'remove'; member: Member };
+    | { kind: 'rename'; member: Member; draft?: string }
+    | { kind: 'remove'; member: Member };
 
 interface Controls {
     listing: Listing;
     community: string;
     open: (action: Action | null) => void;
     busy: boolean;
-    mutate: (method: 'post' | 'put' | 'delete', url: string, data?: unknown) => Promise<void>;
+    mutate: (
+        method: 'post' | 'put' | 'delete',
+        url: string,
+        data?: { name: string } | { access: string },
+    ) => Promise<void>;
 }
 
 interface ProfileProps extends Controls {
@@ -216,12 +222,13 @@ export function Profile({ member: m, members, listing, community, viewer, select
 
 interface DialogProps extends Controls {
     action: Action;
+    problem: Problem | 'linkLost' | null;
     report: (problem: Problem | 'linkLost' | null) => void;
 }
 
-export function MemberDialog({ action, listing, community, open, mutate, busy, report }: DialogProps) {
+export function MemberDialog({ action, listing, community, open, mutate, busy, problem, report }: DialogProps) {
     const { copy, locale } = useLocale();
-    const [name, setName] = useState(action.kind === 'rename' ? action.member.name : '');
+    const [name, setName] = useState(action.kind === 'rename' ? (action.draft ?? action.member.name) : '');
     const [invalid, fail] = useState(false);
     const close = () => open(null);
     const dates = (link: PendingLink) =>
@@ -255,10 +262,16 @@ export function MemberDialog({ action, listing, community, open, mutate, busy, r
                     error={invalid ? (name.trim() ? copy.agentNameInvalid : copy.keyNameRequired) : null}
                     onChange={(v) => {
                         setName(v);
+                        report(null);
                         fail(false);
                     }}
                     onSubmit={submit}
                 />
+                {problem && (
+                    <Message className="mt-4" problem>
+                        {copy[problem]}
+                    </Message>
+                )}
                 <Button variant="primary" disabled={busy} className="mt-5 w-full" onClick={submit}>
                     {rename ? copy.save : copy.createMember}
                 </Button>
