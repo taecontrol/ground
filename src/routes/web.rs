@@ -4,7 +4,7 @@ use laravel::prelude::*;
 
 use crate::http::handlers::{
     account, admins, citable_notes, communities, confirmation_options, confirmations, deleted_spaces, home, invites,
-    join_passkey_options, joins, note_openings, notes, pairing_links, pairing_passkey_options, pairings,
+    join_passkey_options, joins, note_openings, note_versions, notes, pairing_links, pairing_passkey_options, pairings,
     passkey_options, passkeys, people, recoveries, recovery_passkey_options, recovery_requests, sessions,
     setup_passkey_options, setup_requests, sign_in_options, space_guide, space_history, space_membership, space_people,
     space_visibility, spaces, unattended_spaces,
@@ -54,6 +54,8 @@ pub fn routes(route: &mut Router) {
         route.post("/spaces/{space}/notes", notes::store);
         route.get("/citable-notes", citable_notes::index);
         route.get("/notes/{number}", notes::show);
+        route.get("/notes/{number}/versions", note_versions::index);
+        route.get("/notes/{number}/versions/{version}", note_versions::show);
         route.put("/notes/{number}", notes::update);
         route.delete("/notes/{number}/openings/{opening}", note_openings::destroy);
 

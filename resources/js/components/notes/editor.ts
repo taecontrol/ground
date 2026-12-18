@@ -218,7 +218,7 @@ interface Hunk {
 
 const MOST_EDITS = 1500;
 
-function hunks(a: string[], b: string[]): Hunk[] {
+export function hunks(a: string[], b: string[]): Hunk[] {
     let start = 0;
     while (start < a.length && start < b.length && a[start] === b[start]) {
         start++;
@@ -370,6 +370,27 @@ export function replaceText(editor: Editor, markdown: string) {
 
 export const fromElsewhere = (tr: Transaction) => tr.getMeta(changedKey) !== undefined;
 
+export function noteExtensions(editable: boolean, copy: Copy) {
+    return [
+        StarterKit.configure({ paragraph: false, link: { openOnClick: !editable } }),
+        LiteralParagraph,
+        TaskList,
+        TaskItem.configure({
+            nested: true,
+            a11y: {
+                checkboxLabel: (node, checked) => (checked ? copy.taskDone : copy.taskOpen) + node.textContent,
+            },
+        }),
+        TableKit.configure({
+            table: { resizable: false, allowTableNodeSelection: false },
+            tableCell: false,
+            tableHeader: false,
+        }),
+        InlineCell,
+        InlineHeader,
+    ];
+}
+
 interface Options {
     markdown: string;
     stored: string;
@@ -447,24 +468,7 @@ export function useNoteEditor({
     const editor = useEditor(
         {
             extensions: [
-                StarterKit.configure({ paragraph: false, link: { openOnClick: !editable } }),
-                LiteralParagraph,
-                TaskList,
-                TaskItem.configure({
-                    nested: true,
-                    a11y: {
-                        checkboxLabel: (node, checked) =>
-                            (checked ? current.current.copy.taskDone : current.current.copy.taskOpen) +
-                            node.textContent,
-                    },
-                }),
-                TableKit.configure({
-                    table: { resizable: false, allowTableNodeSelection: false },
-                    tableCell: false,
-                    tableHeader: false,
-                }),
-                InlineCell,
-                InlineHeader,
+                ...noteExtensions(editable, copy),
                 Placeholder.configure({
                     placeholder: ({ editor, node }) =>
                         node.type.name !== 'paragraph'

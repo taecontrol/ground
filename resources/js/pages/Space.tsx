@@ -17,7 +17,7 @@ import { Inside } from '@/layouts/Inside';
 import { change, changeAndLand, type Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { closePanels, showSpace, stepBack } from '@/lib/overlay';
-import type { NoteRow, SharedProps, ShownNote, ShownSpace, SpacePanel, SpacePerson } from '@/types';
+import type { NoteRow, SavedNote, SharedProps, ShownNote, ShownSpace, SpacePanel, SpacePerson } from '@/types';
 
 interface Props extends SharedProps {
     space: ShownSpace;
@@ -29,7 +29,7 @@ interface Props extends SharedProps {
 
 const POLL_MS = 5000;
 
-type Reader = typeof import('@/components/notes/NoteReader').NoteReader;
+type Reader = typeof import('@/components/notes/NoteReader');
 
 let loadedReader: Reader | null = null;
 
@@ -44,9 +44,9 @@ function useNoteReader(opened: string | null, onMissing: () => void): Reader | n
         let current = true;
         import('@/components/notes/NoteReader').then(
             (module) => {
-                loadedReader = module.NoteReader;
+                loadedReader = module;
                 if (current) {
-                    setReader(() => module.NoteReader);
+                    setReader(module);
                 }
             },
             () => {
@@ -86,11 +86,15 @@ export default function Space() {
     const [left, setLeft] = useState(false);
     const base = `/spaces/${space.id}`;
     const opened = note !== null || creating !== undefined ? (creating ?? `note-${note?.number}`) : null;
-    const NoteReader = useNoteReader(opened, () => {
+    const reader = useNoteReader(opened, () => {
         showSpace(base, null);
         setProblem('unanswered');
     });
     usePoll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' });
+    const [history, setHistory] = useState<number | SavedNote | null>(null);
+    useEffect(() => {
+        setHistory(null);
+    }, [note?.number]);
     const name = community ?? '';
     const open = space.visibility === 'open';
     const alone = space.on_list && space.people.length === 1;
@@ -197,6 +201,15 @@ export default function Space() {
     const close = () => closePanels(base);
     const show = (next: SpacePanel) => showSpace(base, next);
 
+    if (reader && note && history === note.number) {
+        return (
+            <Inside admin={space.is_admin} fills>
+                <Head title={copy.versionHistory} />
+                <reader.NoteHistory note={note} onClose={(saved) => setHistory(saved ?? null)} />
+            </Inside>
+        );
+    }
+
     return (
         <Inside admin={space.is_admin} fills>
             <Head title={`${space.name} · Ground`} />
@@ -277,8 +290,8 @@ export default function Space() {
                     )}
                 </div>
                 {reading &&
-                    (NoteReader ? (
-                        createElement(NoteReader, {
+                    (reader ? (
+                        createElement(reader.NoteReader, {
                             key: opened,
                             space: space.id,
                             note,
@@ -288,6 +301,11 @@ export default function Space() {
                             onGuide: member ? guideBy : undefined,
                             onOpenNote: openNote,
                             onClose: closeNote,
+                            onHistory: setHistory,
+                            restored:
+                                typeof history === 'object' && history?.number === note?.number
+                                    ? (history ?? undefined)
+                                    : undefined,
                             joinPrompt: !member && (
                                 <div className="mb-4 flex items-center justify-between gap-2 min-[1090px]:hidden">
                                     <p className="text-[15px]">{copy.joinToEdit}</p>

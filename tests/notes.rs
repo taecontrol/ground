@@ -262,6 +262,63 @@ async fn a_resent_create_returns_the_same_note_and_other_content_under_its_id_co
 }
 
 #[laravel::test]
+async fn history_shows_only_the_last_save_of_each_session_to_any_reader(app: Application) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let (number, opening) = create(&app, &acme.marta, &acme.billing, "Terms", "Draft").await;
+    let url = format!("/notes/{number}/versions");
+    let get = async |path: &str| app.get(path).with_cookies_from(&acme.li).await;
+
+    save(&app, &acme.marta, number, opening, Uuid::new_v4(), 1, "Net 30  \n")
+        .await
+        .assert_ok();
+    let first = get(&url).await;
+    first.assert_ok();
+    assert_eq!(first.json()["earlier"], json!([]));
+    assert_eq!(first.json()["current"]["body"], "Net 30  \n");
+
+    join(&app, &acme.li, &acme.billing).await;
+    let li = Uuid::new_v4();
+    save(&app, &acme.li, number, li, Uuid::new_v4(), 2, "Net 45")
+        .await
+        .assert_ok();
+    save(&app, &acme.li, number, li, Uuid::new_v4(), 3, "Net 60")
+        .await
+        .assert_ok();
+    save(&app, &acme.marta, number, opening, Uuid::new_v4(), 4, "Net 90")
+        .await
+        .assert_ok();
+    app.delete(format!("/spaces/{}/membership", acme.billing))
+        .with_cookies_from(&acme.li)
+        .await
+        .assert_successful();
+
+    let history = get(&url).await;
+    history.assert_ok();
+    history.assert_header("cache-control", "private, no-store");
+    let body = history.json();
+    assert_eq!(body["current"]["body"], "Net 90");
+    assert_eq!(body["earlier"].as_array().unwrap().len(), 2);
+    assert_eq!(body["earlier"][0]["text_version"], 4);
+    assert_eq!(body["earlier"][0]["by"]["name"], "Li Wei");
+    assert_eq!(body["earlier"][1]["by"]["client"], "web");
+    assert!(body["earlier"][1]["at"].is_string());
+    assert!(body["earlier"][1].get("body").is_none());
+    for hidden in [1, 3, 5, 6] {
+        get(&format!("{url}/{hidden}")).await.assert_not_found();
+    }
+    let earlier = get(&format!("{url}/2")).await;
+    earlier.assert_ok();
+    earlier.assert_header("cache-control", "private, no-store");
+    assert_eq!(earlier.json()["body"], "Net 30  \n");
+    assert_eq!(get(&format!("{url}/4")).await.json()["body"], "Net 60");
+    save(&app, &acme.li, number, Uuid::new_v4(), Uuid::new_v4(), 5, "Net 30  \n")
+        .await
+        .assert_forbidden();
+    assert_eq!(note(number).await?.text_version, 5);
+    Ok(())
+}
+
+#[laravel::test]
 async fn one_editing_session_is_one_version_and_every_save_keeps_the_text_it_replaced(
     app: Application,
 ) -> laravel::Result<()> {
@@ -492,7 +549,16 @@ async fn a_note_in_a_members_only_space_answers_like_a_missing_one(app: Applicat
         .json(json!({ "name": "Payroll", "visibility": "members_only" }))
         .await;
     let payroll = created.json()["id"].as_str().expect("the Space has an id").to_owned();
-    let (number, _) = create(&app, &acme.marta, &payroll, "Salaries", "Private").await;
+    let (number, _) = create(&app, &acme.marta, &payroll, "Salaries", "Earlier").await;
+
+    save(&app, &acme.marta, number, Uuid::new_v4(), Uuid::new_v4(), 1, "Private")
+        .await
+        .assert_ok();
+    for suffix in ["versions", "versions/1"] {
+        let url = format!("/notes/{number}/{suffix}");
+        app.get(url.clone()).with_cookies_from(&acme.marta).await.assert_ok();
+        app.get(url).with_cookies_from(&acme.li).await.assert_not_found();
+    }
 
     let hidden = app.get(format!("/notes/{number}")).with_cookies_from(&acme.li).await;
     let missing = app

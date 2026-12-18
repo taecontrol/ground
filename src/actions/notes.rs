@@ -155,6 +155,126 @@ impl NoteOperation for ShowNote {
     }
 }
 
+#[derive(Serialize)]
+struct Edition {
+    text_version: i32,
+    by: Writer,
+    at: Timestamp,
+}
+
+#[derive(Serialize)]
+pub struct Snapshot {
+    #[serde(flatten)]
+    edition: Edition,
+    title: String,
+    body: String,
+    tags: Vec<String>,
+    citations: Vec<Citation>,
+}
+
+#[derive(Serialize)]
+pub struct History {
+    current: Snapshot,
+    earlier: Vec<Edition>,
+}
+
+fn completed_sessions(note: &Note) -> db::Builder {
+    db::table("note_versions")
+        .select([col("text_version").max()])
+        .filter(col("note_id").eq(note.id) & col("text_group").lt(note.text_group))
+        .group_by(["text_group"])
+}
+
+pub struct ListVersions {
+    pub number: i64,
+}
+
+impl NoteOperation for ListVersions {
+    type Output = History;
+
+    const RULE: SpaceRule = SpaceRule::Read;
+
+    fn number(&self) -> i64 {
+        self.number
+    }
+
+    async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<History> {
+        let note = permit.note();
+        let rows = db::table("note_versions")
+            .filter(col("note_id").eq(note.id) & col("text_version").is_in(completed_sessions(note)))
+            .select(["text_version", "text_by", "text_client", "text_at"])
+            .order_by(col("text_version").desc())
+            .get::<(i32, i64, Client, Timestamp)>()
+            .await?;
+        let members = members(rows.iter().map(|row| row.1).chain([note.text_by])).await?;
+        let earlier = rows
+            .into_iter()
+            .map(|(text_version, author, client, at)| Edition {
+                text_version,
+                by: writer(&members, author, client),
+                at,
+            })
+            .collect();
+        let citations = citations::resolve(permit.readable_spaces(), &note.body).await?;
+        let note = permit.into_note();
+        let current = Snapshot {
+            edition: Edition {
+                text_version: note.text_version,
+                by: writer(&members, note.text_by, note.text_client),
+                at: note.text_at,
+            },
+            title: note.title,
+            body: note.body,
+            tags: note.tags.0,
+            citations,
+        };
+
+        Ok(History { current, earlier })
+    }
+}
+
+pub struct ShowVersion {
+    pub number: i64,
+    pub version: i32,
+}
+
+impl NoteOperation for ShowVersion {
+    type Output = Snapshot;
+
+    const RULE: SpaceRule = SpaceRule::Read;
+
+    fn number(&self) -> i64 {
+        self.number
+    }
+
+    async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<Snapshot> {
+        let note = permit.note();
+        let saved = NoteVersion::query()
+            .filter(
+                NoteVersion::note_id.eq(note.id)
+                    & NoteVersion::text_version.eq(self.version)
+                    & NoteVersion::text_version.is_in(completed_sessions(note)),
+            )
+            .first()
+            .await?
+            .ok_or(Refusal::NotFound)?;
+        let members = members([saved.text_by]).await?;
+        let citations = citations::resolve(permit.readable_spaces(), &saved.body).await?;
+
+        Ok(Snapshot {
+            edition: Edition {
+                text_version: saved.text_version,
+                by: writer(&members, saved.text_by, saved.text_client),
+                at: saved.text_at,
+            },
+            title: saved.title,
+            body: saved.body,
+            tags: saved.tags.0,
+            citations,
+        })
+    }
+}
+
 pub struct CreateNote {
     pub space: Uuid,
     pub opening: Uuid,

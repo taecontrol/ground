@@ -64,7 +64,7 @@ function newest(text: Basis & { number: number }): Basis {
     return text;
 }
 
-const same = (a: Text, b: Text) =>
+export const same = (a: Text, b: Text) =>
     a.title === b.title &&
     a.body === b.body &&
     a.tags.length === b.tags.length &&
@@ -272,6 +272,24 @@ export function hear(opening: string, note: ShownNote, apply: () => void): boole
     return true;
 }
 
+export async function readyForHistory(opening: string): Promise<boolean> {
+    const session = sessions.get(opening);
+    if (!session) return false;
+    if (session.saving === 'pending') await saveNow(session.space);
+
+    return (
+        sessions.has(opening) &&
+        [...sessions.values()].every((other) => other.number !== session.number || listening(other))
+    );
+}
+
+export function restore(opening: string, note: ShownNote, current: Basis, target: Text) {
+    const { title, body, tags } = target;
+    const text = { title, body, tags };
+    begin({ opening, text, seen: current.text_version, basis: current, from: null }, note.space, note.number);
+    void deliver(opening, { request: uuid(), text });
+}
+
 export function release(opening: string) {
     const session = sessions.get(opening);
     if (!session) {
@@ -280,7 +298,7 @@ export function release(opening: string) {
     if (!session.sending && session.saving === 'pending') {
         push(opening);
     }
-    if (session.number !== null) {
+    if (session.number !== null && (session.last || unsaved(session))) {
         void send('delete', `/notes/${session.number}/openings/${opening}`);
     }
     patch(opening, { released: true });
