@@ -1,5 +1,4 @@
 use laravel::auth::Auth;
-use laravel::cookie::Cookie;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::session::Session;
@@ -7,7 +6,7 @@ use laravel::validation::invalid;
 use webauthn_rs::prelude::RegisterPublicKeyCredential;
 
 use crate::actions::invites::{self, EmailTaken, Redemption, TOKEN_HEADER};
-use crate::actions::sessions::{self, SIGNED_IN_COOKIE, Through};
+use crate::actions::sessions::{self, Through};
 use crate::models::{Community, Person};
 use crate::services::Passkeys;
 
@@ -54,5 +53,5 @@ pub async fn store(
     }
     inertia::flash("welcome", true)?;
 
-    Ok(Response::new(StatusCode::NO_CONTENT).with_cookie(Cookie::new(SIGNED_IN_COOKIE, "1").forever()))
+    Ok(super::sessions::signed_in())
 }

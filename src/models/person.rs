@@ -1,11 +1,11 @@
 use laravel::auth::{Authenticatable, UserProvider};
 use laravel::container::singleton;
 use laravel::hash::PasswordHash;
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 
-use crate::models::{Client, Member, MemberKind};
+use crate::models::{Client, Member};
 
 #[model(table = "people")]
 pub struct Person {
@@ -83,25 +83,5 @@ impl UserProvider for People {
 
     async fn update_remember_token(&self, _person: &Person, _token: &str) -> laravel::Result<()> {
         Ok(())
-    }
-}
-
-#[factory(Person)]
-pub struct PersonFactory;
-
-impl PersonFactory {
-    fn definition(fake: &mut Faker) -> impl IntoCreate<Person> {
-        create!(Person {
-            member: Member {
-                kind: MemberKind::Person,
-                name: fake.name(),
-            },
-            email: fake.unique().email(),
-            webauthn_user_handle: Uuid::new_v4(),
-        })
-    }
-
-    pub fn admin(self) -> Self {
-        self.state(|person, _| person.is_admin(true))
     }
 }

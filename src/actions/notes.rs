@@ -4,7 +4,7 @@ use laravel::db::{self, Json, col};
 use laravel::errors::Status;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, civil::Date};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -91,57 +91,83 @@ pub struct Saved {
     pub citations: Vec<Citation>,
 }
 
-pub struct ListNotes {
-    pub space: Uuid,
+#[derive(db::FromRow)]
+struct ListedNote {
+    id: Uuid,
+    number: i64,
+    title: String,
+    tags: Json<Vec<String>>,
+    text_by: i64,
+    text_client: Client,
+    text_at: Timestamp,
+    card_version: i32,
+    state: Option<i32>,
+    assignee: Option<i64>,
+    due: Option<Date>,
+    external_reference: Option<String>,
 }
 
-impl SpaceOperation for ListNotes {
-    type Output = Vec<Row>;
-
-    const RULE: SpaceRule = SpaceRule::Read;
-
-    fn space(&self) -> Uuid {
-        self.space
-    }
-
-    async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<Vec<Row>> {
-        let stamp = permit.stamp();
-        let guide = permit.space().guide_note;
-        let mut notes = Note::query()
-            .filter(Note::space_id.eq(permit.space().id) & Note::trashed_at.is_null())
-            .order_by(Note::text_at.desc())
-            .order_by(Note::number.desc())
-            .get()
-            .await?;
-        notes.sort_by_key(|note| Some(note.number) != guide);
-        let readers = permit
-            .readers_among(notes.iter().filter_map(|n| n.assignee).collect())
-            .await?;
-        let members = members(
-            notes
-                .iter()
-                .flat_map(|note| [note.text_by].into_iter().chain(note.assignee)),
-        )
+pub(super) async fn list(permit: &SpacePermit<super::spaces::ShowSpace>) -> laravel::Result<Vec<Row>> {
+    let stamp = permit.stamp();
+    let guide = permit.space().guide_note;
+    let mut notes = db::table("notes")
+        .select([
+            "id",
+            "number",
+            "title",
+            "tags",
+            "text_by",
+            "text_client",
+            "text_at",
+            "card_version",
+            "state",
+            "assignee",
+            "due",
+            "external_reference",
+        ])
+        .filter(col("space_id").eq(permit.space().id) & col("trashed_at").is_null())
+        .order_by(col("text_at").desc())
+        .order_by(col("number").desc())
+        .get::<ListedNote>()
         .await?;
-        let files = attachments::counts(permit.space().id).await?;
-
-        Ok(notes
-            .into_iter()
-            .map(|note| Row {
-                files: files.get(&note.id).copied().unwrap_or(0),
-                assignee_has_access: note.assignee.is_none_or(|id| readers.contains(&id)),
-                card: cards::Card::of(&note, &members),
-                by: writer(&members, note.text_by, note.text_client),
-                fresh: note.text_by != stamp.author()
-                    && (0..FRESH_MICROSECONDS).contains(&(stamp.at().as_microsecond() - note.text_at.as_microsecond())),
-                number: note.number,
-                title: note.title,
-                tags: note.tags.0,
-                guide: Some(note.number) == guide,
-                at: note.text_at,
-            })
-            .collect())
+    if notes.is_empty() {
+        return Ok(Vec::new());
     }
+    notes.sort_by_key(|note| Some(note.number) != guide);
+    let readers = permit
+        .readers_among(member_ids(notes.iter().filter_map(|n| n.assignee)))
+        .await?;
+    let members = members(
+        notes
+            .iter()
+            .flat_map(|note| [note.text_by].into_iter().chain(note.assignee)),
+    )
+    .await?;
+    let files = attachments::counts(permit.space().id).await?;
+
+    Ok(notes
+        .into_iter()
+        .map(|note| Row {
+            files: files.get(&note.id).copied().unwrap_or(0),
+            assignee_has_access: note.assignee.is_none_or(|id| readers.contains(&id)),
+            card: cards::Card::new(
+                note.card_version,
+                note.state,
+                note.assignee,
+                note.due,
+                note.external_reference,
+                &members,
+            ),
+            by: writer(&members, note.text_by, note.text_client),
+            fresh: note.text_by != stamp.author()
+                && (0..FRESH_MICROSECONDS).contains(&(stamp.at().as_microsecond() - note.text_at.as_microsecond())),
+            number: note.number,
+            title: note.title,
+            tags: note.tags.0,
+            guide: Some(note.number) == guide,
+            at: note.text_at,
+        })
+        .collect())
 }
 
 pub struct ShowNote {
@@ -240,18 +266,15 @@ pub struct History {
     earlier: Vec<Edition>,
 }
 
-fn archived_texts(note: &Note) -> db::Builder {
-    db::table("note_versions")
-        .select([col("id").max()])
-        .filter(col("note_id").eq(note.id) & col("text_version").lt(note.text_version))
-        .group_by(["text_version"])
-}
-
 fn completed_sessions(note: &Note) -> db::Builder {
-    db::table("note_versions")
+    let versions = db::table("note_versions").filter(col("note_id").eq(note.id));
+    let last_saves = versions
+        .clone()
+        .filter(col("text_group").lt(note.text_group))
         .select([col("text_version").max()])
-        .filter(col("note_id").eq(note.id) & col("text_group").lt(note.text_group))
-        .group_by(["text_group"])
+        .group_by(["text_group"]);
+
+    versions.filter(col("text_version").is_in(last_saves))
 }
 
 pub struct ListVersions {
@@ -270,10 +293,10 @@ impl NoteOperation for ListVersions {
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<History> {
         let note = permit.note();
         let states = permit.space().states.0.clone();
-        let cards = cards::history(note, 1).await?;
-        let rows = db::table("note_versions")
-            .filter(col("id").is_in(archived_texts(note)) & col("text_version").is_in(completed_sessions(note)))
+        let cards = cards::history(note).await?;
+        let rows = completed_sessions(note)
             .select(["text_version", "text_by", "text_client", "text_at"])
+            .distinct()
             .order_by(col("text_version").desc())
             .get::<(i32, i64, Client, Timestamp)>()
             .await?;
@@ -286,19 +309,8 @@ impl NoteOperation for ListVersions {
                 at,
             })
             .collect();
-        let citations = citations::resolve(permit.readable_spaces(), &note.body).await?;
-        let note = permit.into_note();
-        let current = Snapshot {
-            edition: Edition {
-                text_version: note.text_version,
-                by: writer(&members, note.text_by, note.text_client),
-                at: note.text_at,
-            },
-            title: note.title,
-            body: note.body,
-            tags: note.tags.0,
-            citations,
-        };
+        let readable = permit.readable_spaces();
+        let current = Text::from(permit.into_note()).snapshot(&members, readable).await?;
 
         Ok(History {
             states,
@@ -324,30 +336,14 @@ impl NoteOperation for ShowVersion {
     }
 
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<Snapshot> {
-        let note = permit.note();
-        let saved = NoteVersion::query()
-            .filter(
-                NoteVersion::id.is_in(archived_texts(note))
-                    & NoteVersion::text_version.eq(self.version)
-                    & NoteVersion::text_version.is_in(completed_sessions(note)),
-            )
-            .first()
+        let saved = completed_sessions(permit.note())
+            .filter(col("text_version").eq(self.version))
+            .first::<NoteVersion>()
             .await?
             .ok_or(Refusal::NotFound)?;
         let members = members([saved.text_by]).await?;
-        let citations = citations::resolve(permit.readable_spaces(), &saved.body).await?;
 
-        Ok(Snapshot {
-            edition: Edition {
-                text_version: saved.text_version,
-                by: writer(&members, saved.text_by, saved.text_client),
-                at: saved.text_at,
-            },
-            title: saved.title,
-            body: saved.body,
-            tags: saved.tags.0,
-            citations,
-        })
+        Text::from(saved).snapshot(&members, permit.readable_spaces()).await
     }
 }
 
@@ -393,7 +389,7 @@ impl SpaceOperation for CreateNote {
             let Some(note) = note else {
                 return Err(Refusal::NotFound.into());
             };
-            return answer(&note, &receipt, stamp.author(), permit.readable_spaces()).await;
+            return answer(note, &receipt, stamp.author(), permit.readable_spaces()).await;
         }
 
         if !permit.may(SpaceRule::Write) {
@@ -432,7 +428,7 @@ impl SpaceOperation for CreateNote {
         })
         .await?;
 
-        answer(&note, &receipt, stamp.author(), permit.readable_spaces()).await
+        answer(note, &receipt, stamp.author(), permit.readable_spaces()).await
     }
 }
 
@@ -463,7 +459,7 @@ impl NoteOperation for SaveNote {
         let input_digest = digest(&(&self.title, &self.body, &self.tags));
 
         if let Some(receipt) = receipt(&key_digest, &input_digest).await? {
-            return answer(&note, &receipt, stamp.author(), readable).await;
+            return answer(note, &receipt, stamp.author(), readable).await;
         }
 
         let wrote = note.title != self.title || note.body != self.body || note.tags.0 != self.tags;
@@ -503,7 +499,7 @@ impl NoteOperation for SaveNote {
         })
         .await?;
 
-        answer(&note, &receipt, stamp.author(), readable).await
+        answer(note, &receipt, stamp.author(), readable).await
     }
 }
 
@@ -588,14 +584,30 @@ struct Text {
     at: Timestamp,
 }
 
-impl From<&Note> for Text {
-    fn from(note: &Note) -> Self {
+impl Text {
+    async fn snapshot(self, members: &HashMap<i64, Member>, readable: db::Builder) -> laravel::Result<Snapshot> {
+        Ok(Snapshot {
+            edition: Edition {
+                text_version: self.version,
+                by: writer(members, self.by, self.client),
+                at: self.at,
+            },
+            citations: citations::resolve(readable, &self.body).await?,
+            title: self.title,
+            body: self.body,
+            tags: self.tags,
+        })
+    }
+}
+
+impl From<Note> for Text {
+    fn from(note: Note) -> Self {
         Text {
             version: note.text_version,
             group: note.text_group,
-            title: note.title.clone(),
-            body: note.body.clone(),
-            tags: note.tags.0.clone(),
+            title: note.title,
+            body: note.body,
+            tags: note.tags.0,
             by: note.text_by,
             client: note.text_client,
             at: note.text_at,
@@ -618,53 +630,53 @@ impl From<NoteVersion> for Text {
     }
 }
 
-async fn texts(note: &Note, after: i32, through: i32) -> laravel::Result<Vec<Text>> {
-    let mut texts: Vec<Text> = NoteVersion::query()
-        .filter(
-            NoteVersion::id.is_in(archived_texts(note))
-                & NoteVersion::text_version.gt(after)
-                & NoteVersion::text_version.le(through),
-        )
-        .order_by(NoteVersion::text_version.asc())
-        .get()
-        .await?
-        .into_iter()
-        .map(Text::from)
-        .collect();
-    if (after + 1..=through).contains(&note.text_version) {
-        texts.push(Text::from(note));
-    }
-
-    Ok(texts)
-}
-
-async fn answer(note: &Note, receipt: &Receipt, author: i64, readable: db::Builder) -> laravel::Result<Saved> {
+async fn answer(note: Note, receipt: &Receipt, author: i64, readable: db::Builder) -> laravel::Result<Saved> {
+    let number = note.number;
     let version = receipt.text_version;
-    let mut texts = texts(note, receipt.seen_text.min(version - 1), version).await?;
-    let text = texts
-        .pop()
-        .filter(|text| text.version == version)
-        .ok_or_else(|| laravel::abort(500))?;
+    let superseded = note.text_version > version;
+    let earlier = if receipt.seen_text < version - 1 {
+        db::table("note_versions")
+            .filter(
+                col("note_id").eq(note.id)
+                    & col("text_version").gt(receipt.seen_text)
+                    & col("text_version").lt(version)
+                    & col("text_by").ne(author),
+            )
+            .select(["text_version", "text_by", "text_client"])
+            .distinct()
+            .order_by(col("text_version").asc())
+            .get::<(i32, i64, Client)>()
+            .await?
+    } else {
+        Vec::new()
+    };
+    let text = if note.text_version == version {
+        Text::from(note)
+    } else {
+        let saved = NoteVersion::query()
+            .filter(NoteVersion::note_id.eq(note.id) & NoteVersion::text_version.eq(version))
+            .first()
+            .await?
+            .ok_or_else(|| laravel::abort(500))?;
+        Text::from(saved)
+    };
 
+    let last = (text.by != author && version > receipt.seen_text).then_some((version, text.by, text.client));
     let mut others: Vec<(i64, Client)> = Vec::new();
-    for earlier in texts.iter().filter(|earlier| earlier.by != author) {
-        others.retain(|(member, _)| *member != earlier.by);
-        others.push((earlier.by, earlier.client));
-    }
-    if text.by != author && version > receipt.seen_text {
-        others.retain(|(member, _)| *member != text.by);
-        others.push((text.by, text.client));
+    for (_, by, client) in earlier.into_iter().chain(last) {
+        others.retain(|(member, _)| *member != by);
+        others.push((by, client));
     }
     let members = members(others.iter().map(|(member, _)| *member).chain([text.by])).await?;
     let citations = citations::resolve(readable, &text.body).await?;
 
     Ok(Saved {
-        number: note.number,
-        text_version: version,
+        number,
+        text_version: text.version,
         by: writer(&members, text.by, text.client),
         at: text.at,
         new_version: receipt.wrote && text.group == version,
-        superseded: note.text_version > version,
+        superseded,
         also_changed_by: others
             .into_iter()
             .map(|(member, client)| writer(&members, member, client))
@@ -676,13 +688,16 @@ async fn answer(note: &Note, receipt: &Receipt, author: i64, readable: db::Build
     })
 }
 
-pub(super) async fn members(ids: impl IntoIterator<Item = i64>) -> laravel::Result<HashMap<i64, Member>> {
+fn member_ids(ids: impl IntoIterator<Item = i64>) -> Vec<i64> {
     let mut ids: Vec<i64> = ids.into_iter().collect();
     ids.sort_unstable();
     ids.dedup();
+    ids
+}
 
+pub(super) async fn members(ids: impl IntoIterator<Item = i64>) -> laravel::Result<HashMap<i64, Member>> {
     Ok(Member::query()
-        .filter(Member::id.is_in(ids))
+        .filter(Member::id.is_in(member_ids(ids)))
         .get()
         .await?
         .into_iter()

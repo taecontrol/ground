@@ -1,3 +1,4 @@
+mod note_support;
 mod support;
 
 use app::models::Note;
@@ -5,36 +6,8 @@ use laravel::db::{self, col};
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use note_support::{acme, join, space};
 use serde_json::Value;
-
-struct Acme {
-    marta: TestResponse,
-    li: TestResponse,
-    billing: String,
-}
-
-async fn acme(app: &Application) -> laravel::Result<Acme> {
-    support::community().await?;
-    let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
-    let li = support::person("Li Wei", "li@acme.example", false).await?;
-    let marta = support::sign_in(app, &marta).await;
-    let li = support::sign_in(app, &li).await;
-
-    let billing = space(app, &marta, "Billing", "open").await;
-
-    Ok(Acme { marta, li, billing })
-}
-
-async fn space(app: &Application, session: &TestResponse, name: &str, visibility: &str) -> String {
-    let created = app
-        .post("/spaces")
-        .with_cookies_from(session)
-        .json(json!({ "name": name, "visibility": visibility }))
-        .await;
-    created.assert_ok();
-
-    created.json()["id"].as_str().expect("the Space has an id").to_owned()
-}
 
 async fn create(app: &Application, session: &TestResponse, space: &str, title: &str, body: &str) -> (i64, Uuid) {
     let request = Uuid::new_v4();
@@ -101,7 +74,7 @@ fn trashed(page: &Value) -> Vec<i64> {
         .collect()
 }
 
-async fn history(app: &Application, session: &TestResponse, space: &str) -> Vec<(String, Option<String>)> {
+async fn history(app: &Application, session: &TestResponse, space: &str) -> Vec<Value> {
     let page = page(app, session, &format!("/spaces/{space}/history")).await;
 
     page["space"]["history"]
@@ -114,10 +87,8 @@ async fn history(app: &Application, session: &TestResponse, space: &str) -> Vec<
                 .is_some_and(|kind| kind.starts_with("note_") || kind.starts_with("guide_"))
         })
         .map(|line| {
-            (
-                line["kind"].as_str().expect("a line has a kind").to_owned(),
-                line["to"].as_str().or(line["from"].as_str()).map(str::to_owned),
-            )
+            assert!(line["at"].is_string());
+            json!([line["kind"], line["actor"], line["from"], line["to"]])
         })
         .collect()
 }
@@ -170,8 +141,8 @@ async fn a_note_in_the_trash_leaves_the_space_and_a_restore_brings_it_back_whole
     assert_eq!(
         history(&app, &acme.marta, &acme.billing).await,
         [
-            ("note_restored".to_owned(), Some(terms.to_string())),
-            ("note_trashed".to_owned(), Some(terms.to_string())),
+            json!(["note_restored", "Marta Ruiz", null, terms.to_string()]),
+            json!(["note_trashed", "Marta Ruiz", null, terms.to_string()]),
         ]
     );
 
@@ -248,7 +219,7 @@ async fn a_trashed_note_is_bare_in_citations_and_absent_from_cited_in_and_the_pi
 
     let shown = page(&app, &acme.marta, &format!("/notes/{refunds}")).await;
     assert_eq!(shown["note"]["citations"], json!([{ "number": terms, "title": null }]));
-    assert!(!citable().await.contains(&terms));
+    assert_eq!(citable().await, [refunds]);
 
     restore(&app, &acme.marta, &acme.billing, terms)
         .await
@@ -262,7 +233,7 @@ async fn a_trashed_note_is_bare_in_citations_and_absent_from_cited_in_and_the_pi
     let cited = page(&app, &acme.marta, &format!("/notes/{terms}")).await;
     assert_eq!(cited["note"]["cited_by"][0]["number"], refunds);
     assert_eq!(cited["note"]["cited_by"].as_array().map(Vec::len), Some(1));
-    assert!(citable().await.contains(&terms));
+    assert_eq!(citable().await, [refunds, terms]);
 
     Ok(())
 }
@@ -297,7 +268,7 @@ async fn a_purge_removes_the_note_and_its_versions_and_history_keeps_only_who_pu
     let acme = acme(&app).await?;
     let (guide, request) = create(&app, &acme.marta, &acme.billing, "How we write here", "Plainly").await;
     let (refunds, _) = create(&app, &acme.marta, &acme.billing, "Refunds", &format!("See #{guide}")).await;
-    save(&app, &acme.marta, guide, 1, "Plainly, and short")
+    save(&app, &acme.marta, guide, 1, &format!("Short, like #{refunds}"))
         .await
         .assert_ok();
     let set = async |note: i64| {
@@ -308,9 +279,17 @@ async fn a_purge_removes_the_note_and_its_versions_and_history_keeps_only_who_pu
             .assert_no_content();
     };
     set(guide).await;
+    app.delete(format!("/spaces/{}/guide/{guide}", acme.billing))
+        .with_cookies_from(&acme.marta)
+        .await
+        .assert_no_content();
+    set(guide).await;
     set(refunds).await;
     set(guide).await;
     let id = note(guide).await?.id;
+    let left = |table: &'static str| async move { db::table(table).filter(col("note_id").eq(id)).count().await };
+    assert_eq!(left("note_versions").await?, 1);
+    assert_eq!(left("note_citations").await?, 1);
 
     purge(&app, &acme.marta, &acme.billing, guide).await.assert_not_found();
     trash(&app, &acme.marta, guide).await.assert_no_content();
@@ -318,10 +297,10 @@ async fn a_purge_removes_the_note_and_its_versions_and_history_keeps_only_who_pu
         .await
         .assert_no_content();
     trash(&app, &acme.marta, guide).await.assert_no_content();
-    purge(&app, &acme.marta, &acme.billing, guide).await.assert_no_content();
+    join(&app, &acme.li, &acme.billing).await;
+    purge(&app, &acme.li, &acme.billing, guide).await.assert_no_content();
 
     assert!(Note::query().filter(Note::number.eq(guide)).first().await?.is_none());
-    let left = |table: &'static str| async move { db::table(table).filter(col("note_id").eq(id)).count().await };
     assert_eq!(left("note_versions").await?, 0);
     assert_eq!(left("note_citations").await?, 0);
     let guide_note: Option<i64> = db::table("spaces")
@@ -333,10 +312,15 @@ async fn a_purge_removes_the_note_and_its_versions_and_history_keeps_only_who_pu
     assert_eq!(
         history(&app, &acme.marta, &acme.billing).await,
         [
-            ("note_purged".to_owned(), Some(guide.to_string())),
-            ("guide_set".to_owned(), Some(refunds.to_string())),
+            json!(["note_purged", "Li Wei", null, guide.to_string()]),
+            json!(["guide_set", "Marta Ruiz", null, refunds.to_string()]),
         ]
     );
+    let purged: Option<Value> = db::table("space_events")
+        .filter(col("kind").eq("note_purged") & col("actor_id").eq(acme.li_id) & col("client").eq("web"))
+        .value("detail")
+        .await?;
+    assert_eq!(purged, Some(json!({ "from": null, "to": guide.to_string() })));
     let set_refunds: Option<Value> = db::table("space_events")
         .filter(col("kind").eq("guide_set"))
         .value("detail")

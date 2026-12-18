@@ -53,7 +53,7 @@ pub struct Card {
 }
 
 impl Card {
-    fn new(
+    pub(super) fn new(
         version: i32,
         state: Option<i32>,
         assignee: Option<i64>,
@@ -94,60 +94,96 @@ pub struct Revision {
     at: Timestamp,
 }
 
-pub async fn history(note: &Note, from: i32) -> laravel::Result<Vec<Revision>> {
-    if note.card_version == 0 {
-        return Ok(vec![]);
-    }
-    let mut rows = db::table("note_versions")
-        .filter(
-            col("note_id").eq(note.id)
-                & col("card_version").ge(from.max(1))
-                & col("card_version").lt(note.card_version),
-        )
-        .select([
+#[derive(db::FromRow)]
+struct Recorded {
+    card_version: i32,
+    state: Option<i32>,
+    assignee: Option<i64>,
+    due: Option<Date>,
+    external_reference: Option<String>,
+    card_by: i64,
+    card_client: Client,
+    card_at: Timestamp,
+}
+
+impl Recorded {
+    fn archived(note: &Note) -> db::Builder {
+        db::table("note_versions").filter(col("note_id").eq(note.id)).select([
             "card_version",
             "state",
             "assignee",
             "due",
+            "external_reference",
             "card_by",
             "card_client",
             "card_at",
-            "external_reference",
         ])
-        .distinct()
-        .order_by(col("card_version").asc())
-        .get::<(
-            i32,
-            Option<i32>,
-            Option<i64>,
-            Option<Date>,
-            i64,
-            Client,
-            Timestamp,
-            Option<String>,
-        )>()
-        .await?;
-    rows.push((
-        note.card_version,
-        note.state,
-        note.assignee,
-        note.due,
-        note.card_by.ok_or_else(|| laravel::abort(500))?,
-        note.card_client.ok_or_else(|| laravel::abort(500))?,
-        note.card_at.ok_or_else(|| laravel::abort(500))?,
-        note.external_reference.clone(),
-    ));
-    let members = members(rows.iter().flat_map(|row| row.2.into_iter().chain([row.4]))).await?;
-    Ok(rows
-        .into_iter()
-        .map(
-            |(version, state, assignee, due, by, client, at, external_reference)| Revision {
-                card: Card::new(version, state, assignee, due, external_reference, &members),
-                by: writer(&members, by, client),
-                at,
-            },
+    }
+
+    async fn since(note: &Note, from: i32) -> laravel::Result<Vec<Self>> {
+        let mut rows = Self::archived(note)
+            .filter(col("card_version").ge(from.max(1)) & col("card_version").lt(note.card_version))
+            .distinct()
+            .order_by(col("card_version").asc())
+            .get::<Self>()
+            .await?;
+        rows.push(Self {
+            card_version: note.card_version,
+            state: note.state,
+            assignee: note.assignee,
+            due: note.due,
+            external_reference: note.external_reference.clone(),
+            card_by: note.card_by.ok_or_else(|| laravel::abort(500))?,
+            card_client: note.card_client.ok_or_else(|| laravel::abort(500))?,
+            card_at: note.card_at.ok_or_else(|| laravel::abort(500))?,
+        });
+        Ok(rows)
+    }
+
+    fn participants(&self) -> impl Iterator<Item = i64> {
+        self.assignee.into_iter().chain([self.card_by])
+    }
+
+    fn card(self, members: &HashMap<i64, Member>) -> Card {
+        Card::new(
+            self.card_version,
+            self.state,
+            self.assignee,
+            self.due,
+            self.external_reference,
+            members,
         )
-        .collect())
+    }
+
+    fn revision(self, members: &HashMap<i64, Member>) -> Revision {
+        Revision {
+            by: writer(members, self.card_by, self.card_client),
+            at: self.card_at,
+            card: self.card(members),
+        }
+    }
+}
+
+pub(super) async fn history(note: &Note) -> laravel::Result<Vec<Revision>> {
+    if note.card_version == 0 {
+        return Ok(vec![]);
+    }
+    let rows = Recorded::since(note, 1).await?;
+    let members = members(rows.iter().flat_map(Recorded::participants)).await?;
+    Ok(rows.into_iter().map(|row| row.revision(&members)).collect())
+}
+
+async fn replay(note: &Note, version: i32) -> laravel::Result<Card> {
+    if version == note.card_version {
+        return Ok(Card::of(note, &members(note.assignee).await?));
+    }
+    let row = Recorded::archived(note)
+        .filter(col("card_version").eq(version))
+        .first::<Recorded>()
+        .await?
+        .ok_or_else(|| laravel::abort(500))?;
+    let members = members(row.assignee).await?;
+    Ok(row.card(&members))
 }
 
 #[derive(Deserialize, Serialize)]
@@ -176,22 +212,77 @@ pub enum Change {
     Remove,
 }
 
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Fields<'a> {
+    state: Option<i32>,
+    assignee: Option<i64>,
+    due: Option<Date>,
+    external_reference: Option<&'a str>,
+}
+
 impl Change {
-    fn conflicts(&self, before: Option<&Values>, after: Option<&Values>) -> bool {
-        let (Some(before), Some(after)) = (before, after) else {
+    fn apply<'a>(&'a self, current: Fields<'a>) -> laravel::Result<Fields<'a>> {
+        Ok(match self {
+            Self::Create {
+                state,
+                assignee,
+                due,
+                external_reference,
+            } => Fields {
+                state: Some(*state),
+                assignee: Some(*assignee),
+                due: *due,
+                external_reference: reference(external_reference.as_deref())?,
+            },
+            Self::Reference { external_reference } => Fields {
+                external_reference: reference(external_reference.as_deref())?,
+                ..current
+            },
+            Self::State { state } => Fields {
+                state: Some(*state),
+                ..current
+            },
+            Self::Assignee { assignee } => Fields {
+                assignee: Some(*assignee),
+                ..current
+            },
+            Self::Date { due } => Fields {
+                due: Some(*due),
+                ..current
+            },
+            Self::ClearDate => Fields { due: None, ..current },
+            Self::Remove => Fields::default(),
+        })
+    }
+
+    async fn conflict(&self, note: &Note, seen: i32) -> laravel::Result<Option<Recorded>> {
+        let mut rows = Recorded::since(note, seen).await?;
+        while let Some(after) = rows.pop() {
+            if after.card_version <= seen {
+                break;
+            }
+            if rows.last().is_none_or(|before| self.conflicts(before, &after)) {
+                return Ok(Some(after));
+            }
+        }
+        Ok(None)
+    }
+
+    fn conflicts(&self, before: &Recorded, after: &Recorded) -> bool {
+        if before.state.is_none() || after.state.is_none() {
             return true;
-        };
+        }
         match self {
             Self::Create { .. } | Self::Remove => true,
             Self::Reference { .. } => before.external_reference != after.external_reference,
             Self::State { .. } => before.state != after.state,
-            Self::Assignee { .. } => before.assignee.id != after.assignee.id,
+            Self::Assignee { .. } => before.assignee != after.assignee,
             Self::Date { .. } | Self::ClearDate => before.due != after.due,
         }
     }
 }
 
-fn reference(value: Option<String>) -> laravel::Result<Option<String>> {
+fn reference(value: Option<&str>) -> laravel::Result<Option<&str>> {
     let Some(text) = value else {
         return Ok(None);
     };
@@ -203,7 +294,7 @@ fn reference(value: Option<String>) -> laravel::Result<Option<String>> {
     {
         return Err(laravel::abort(422));
     }
-    Ok((!text.is_empty()).then(|| text.to_owned()))
+    Ok((!text.is_empty()).then_some(text))
 }
 
 pub struct UpdateCard {
@@ -237,12 +328,7 @@ impl NoteOperation for UpdateCard {
         let input_digest = digest(&(self.seen_card, &self.change));
         if let Some(receipt) = receipt(&key_digest, &input_digest).await? {
             let version = receipt.card_version.ok_or_else(|| laravel::abort(500))?;
-            let current = history(note, version)
-                .await?
-                .into_iter()
-                .next()
-                .ok_or_else(|| laravel::abort(500))?
-                .card;
+            let current = replay(note, version).await?;
             return Ok(Answer {
                 states,
                 current,
@@ -254,24 +340,16 @@ impl NoteOperation for UpdateCard {
         if self.seen_card > note.card_version {
             return Err(laravel::abort(422));
         }
-        if self.seen_card < note.card_version {
-            let mut versions = history(note, self.seen_card).await?;
-            let clash = (0..versions.len()).rev().find(|&i| {
-                if versions[i].card.version <= self.seen_card {
-                    return false;
-                }
-                let before = i.checked_sub(1).and_then(|j| versions[j].card.value.as_ref());
-                self.change.conflicts(before, versions[i].card.value.as_ref())
+        if self.seen_card < note.card_version
+            && let Some(conflict) = self.change.conflict(note, self.seen_card).await?
+        {
+            let members = members(conflict.participants().chain(note.assignee)).await?;
+            return Ok(Answer {
+                states,
+                current: Card::of(note, &members),
+                superseded: false,
+                conflict: Some(conflict.revision(&members)),
             });
-            if let Some(i) = clash {
-                let current = Card::of(note, &members(note.assignee).await?);
-                return Ok(Answer {
-                    states,
-                    current,
-                    superseded: false,
-                    conflict: Some(versions.swap_remove(i)),
-                });
-            }
         }
 
         if note.state.is_none() != matches!(self.change, Change::Create { .. }) {
@@ -282,42 +360,28 @@ impl NoteOperation for UpdateCard {
         {
             return Err(laravel::abort(422));
         }
-        let mut external_reference = note.external_reference.clone();
-        let (state, assignee, due) = match self.change {
-            Change::Create {
-                state,
-                assignee,
-                due,
-                external_reference: value,
-            } => {
-                external_reference = reference(value)?;
-                (Some(state), Some(assignee), due)
-            }
-            Change::Reference {
-                external_reference: value,
-            } => {
-                external_reference = reference(value)?;
-                (note.state, note.assignee, note.due)
-            }
-            Change::State { state } => (Some(state), note.assignee, note.due),
-            Change::Assignee { assignee } => (note.state, Some(assignee), note.due),
-            Change::Date { due } => (note.state, note.assignee, Some(due)),
-            Change::ClearDate => (note.state, note.assignee, None),
-            Change::Remove => {
-                external_reference = None;
-                (None, None, None)
-            }
+        let mut note = permit.into_note();
+        let current = Fields {
+            state: note.state,
+            assignee: note.assignee,
+            due: note.due,
+            external_reference: note.external_reference.as_deref(),
         };
-        if state.is_some_and(|id| !permit.space().states.0.iter().any(|s| s.id == id))
-            || due.is_some_and(|day| day.year() < 1)
+        let next = self.change.apply(current)?;
+        if next.state.is_some_and(|id| !states.iter().any(|s| s.id == id)) || next.due.is_some_and(|day| day.year() < 1)
         {
             return Err(laravel::abort(422));
         }
-        let wrote = external_reference != note.external_reference
-            || (state, assignee, due) != (note.state, note.assignee, note.due);
-        let mut note = permit.into_note();
+        let wrote = next != current;
         if wrote {
             archive(&note).await?;
+            let Fields {
+                state,
+                assignee,
+                due,
+                external_reference,
+            } = next;
+            let external_reference = external_reference.map(str::to_owned);
             update!(note {
                 card_version: note.card_version + 1,
                 state,

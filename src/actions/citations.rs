@@ -2,6 +2,7 @@ use std::collections::HashMap;
 
 use laravel::db::{self, col};
 use laravel::str::Uuid;
+use laravel::stream::TryStreamExt;
 use serde::Serialize;
 
 use crate::access::{Operation, Permit, Rule};
@@ -17,7 +18,7 @@ pub struct Citation {
     pub title: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(db::FromRow, Serialize)]
 pub struct Citable {
     pub number: i64,
     pub title: String,
@@ -69,31 +70,26 @@ pub async fn resolve(readable: db::Builder, body: &str) -> laravel::Result<Vec<C
         .collect())
 }
 
-pub async fn citers(readable: db::Builder, number: i64) -> laravel::Result<Vec<Citable>> {
-    let rows: Vec<(i64, String, Uuid, String)> = db::table("note_citations as citation")
-        .join("notes as note", col("note.id").eq(col("citation.note_id")))
+fn citable(readable: db::Builder) -> db::Builder {
+    db::table("notes as note")
         .join("spaces as space", col("space.id").eq(col("note.space_id")))
-        .filter(
-            col("citation.number").eq(number)
-                & col("note.number").ne(number)
-                & col("note.space_id").is_in(readable)
-                & col("note.trashed_at").is_null(),
-        )
+        .filter(col("note.space_id").is_in(readable) & col("note.trashed_at").is_null())
         .order_by(col("note.text_at").desc())
         .order_by(col("note.number").desc())
-        .select(["note.number", "note.title", "space.id", "space.name"])
-        .get()
-        .await?;
+        .select([
+            "note.number",
+            "note.title",
+            "space.id as space",
+            "space.name as space_name",
+        ])
+}
 
-    Ok(rows
-        .into_iter()
-        .map(|(number, title, space, space_name)| Citable {
-            number,
-            title,
-            space,
-            space_name,
-        })
-        .collect())
+pub async fn citers(readable: db::Builder, number: i64) -> laravel::Result<Vec<Citable>> {
+    citable(readable)
+        .join("note_citations as citation", col("note.id").eq(col("citation.note_id")))
+        .filter(col("citation.number").eq(number) & col("note.number").ne(number))
+        .get()
+        .await
 }
 
 pub struct FindCitable {
@@ -106,68 +102,50 @@ impl Operation for FindCitable {
     const RULE: Rule = Rule::Anyone;
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Vec<Citable>> {
-        let readable = db::table("notes as note")
-            .join("spaces as space", col("space.id").eq(col("note.space_id")))
-            .filter(col("note.space_id").is_in(permit.readable_spaces()) & col("note.trashed_at").is_null())
-            .order_by(col("note.text_at").desc())
-            .order_by(col("note.number").desc())
-            .select(["note.number", "note.title", "space.id", "space.name"]);
+        let notes = citable(permit.readable_spaces());
         let typed = fold(self.query.trim());
+        if typed.is_empty() {
+            return notes.limit(MOST_RECENT).get().await;
+        }
 
-        let rows: Vec<(i64, String, Uuid, String)> = if typed.is_empty() {
-            readable.limit(MOST_RECENT).get().await?
-        } else {
-            readable.get().await?
+        let parts = words(&typed);
+        let Some(first) = parts.first() else {
+            return Ok(Vec::new());
         };
-        let mut found: Vec<(u8, Citable)> = rows
-            .into_iter()
-            .filter_map(|(number, title, space, space_name)| {
-                let rank = rank(&typed, number, &title)?;
-                Some((
-                    rank,
-                    Citable {
-                        number,
-                        title,
-                        space,
-                        space_name,
-                    },
-                ))
-            })
-            .collect();
-        found.sort_by_key(|(rank, _)| *rank);
-
-        Ok(found.into_iter().take(MOST_FOUND).map(|(_, citable)| citable).collect())
+        let numeric = typed.bytes().all(|b| b.is_ascii_digit());
+        let mut preferred = Vec::new();
+        let mut others = Vec::new();
+        let mut rows = notes.cursor::<Citable>();
+        while let Some(note) = rows.try_next().await? {
+            let priority = if numeric {
+                let digits = note.number.to_string();
+                if !digits.starts_with(&typed) {
+                    continue;
+                }
+                digits == typed
+            } else {
+                let title = fold(&note.title);
+                let in_title = words(&title);
+                if !parts
+                    .iter()
+                    .all(|part| in_title.iter().any(|word| word.starts_with(part)))
+                {
+                    continue;
+                }
+                in_title.first().is_some_and(|word| word.starts_with(first))
+            };
+            if priority {
+                preferred.push(note);
+                if preferred.len() == MOST_FOUND {
+                    break;
+                }
+            } else if others.len() < MOST_FOUND {
+                others.push(note);
+            }
+        }
+        preferred.extend(others.into_iter().take(MOST_FOUND - preferred.len()));
+        Ok(preferred)
     }
-}
-
-fn rank(typed: &str, number: i64, title: &str) -> Option<u8> {
-    if typed.is_empty() {
-        return Some(0);
-    }
-    if typed.chars().all(|c| c.is_ascii_digit()) {
-        let digits = number.to_string();
-        return if digits == typed {
-            Some(0)
-        } else {
-            digits.starts_with(typed).then_some(1)
-        };
-    }
-    let title = fold(title);
-    let in_title = words(&title);
-    let parts = words(typed);
-    let first = parts.first()?;
-    if !parts
-        .iter()
-        .all(|part| in_title.iter().any(|word| word.starts_with(part)))
-    {
-        return None;
-    }
-
-    Some(if in_title.first().is_some_and(|word| word.starts_with(first)) {
-        0
-    } else {
-        1
-    })
 }
 
 fn words(text: &str) -> Vec<&str> {

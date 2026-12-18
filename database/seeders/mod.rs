@@ -120,8 +120,16 @@ pub async fn database() -> laravel::Result<()> {
     .await?;
     space("Trip planning", None, members_only, &[marta, maria], Some((maria, 1))).await?;
 
-    let notes = [
-        (operations, marta, 240, None, "Supplier contacts", SUPPLIERS),
+    let notes: &[SampleNote] = &[
+        (
+            operations,
+            marta,
+            240,
+            None,
+            "Supplier contacts",
+            SUPPLIERS,
+            &["suppliers", "contacts"],
+        ),
         (
             operations,
             chidi,
@@ -129,6 +137,7 @@ pub async fn database() -> laravel::Result<()> {
             Some((marta, 30)),
             "Packaging checklist",
             PACKAGING,
+            &["warehouse", "checklist"],
         ),
         (
             operations,
@@ -137,6 +146,7 @@ pub async fn database() -> laravel::Result<()> {
             None,
             "Delivery windows for the north route",
             DELIVERIES,
+            &["deliveries", "north route", "carriers"],
         ),
         (
             operations,
@@ -145,11 +155,28 @@ pub async fn database() -> laravel::Result<()> {
             Some((marta, 4)),
             "Returns: what to check first",
             RETURNS,
+            &["returns"],
         ),
-        (operations, marta, 90, None, "Weekly stock count", STOCK),
-        (operations, chidi, 60, None, "Carrier rates for next year", CARRIERS),
-        (operations, li, 26, None, "Warehouse access", ACCESS),
-        (billing, ana, 48, None, "Invoice reminders", REMINDERS),
+        (
+            operations,
+            marta,
+            90,
+            None,
+            "Weekly stock count",
+            STOCK,
+            &["warehouse", "weekly"],
+        ),
+        (
+            operations,
+            chidi,
+            60,
+            None,
+            "Carrier rates for next year",
+            CARRIERS,
+            &["carriers", "costs"],
+        ),
+        (operations, li, 26, None, "Warehouse access", ACCESS, &[]),
+        (billing, ana, 48, None, "Invoice reminders", REMINDERS, &["invoices"]),
         (
             billing,
             bruno.member_id,
@@ -157,8 +184,9 @@ pub async fn database() -> laravel::Result<()> {
             Some((ana, 2)),
             "Payment terms by customer size",
             TERMS,
+            &["customers", "payment terms"],
         ),
-        (partners, ana, 16, None, "Partner margins", MARGINS),
+        (partners, ana, 16, None, "Partner margins", MARGINS, &["partners"]),
         (
             billing,
             bruno.member_id,
@@ -166,27 +194,15 @@ pub async fn database() -> laravel::Result<()> {
             None,
             "Refund policy for annual plans",
             REFUNDS,
+            &["refunds", "policy"],
         ),
     ];
-    let tags: [&[&str]; 11] = [
-        &["suppliers", "contacts"],
-        &["warehouse", "checklist"],
-        &["deliveries", "north route", "carriers"],
-        &["returns"],
-        &["warehouse", "weekly"],
-        &["carriers", "costs"],
-        &[],
-        &["invoices"],
-        &["customers", "payment terms"],
-        &["partners"],
-        &["refunds", "policy"],
-    ];
-    for (number, (sample, tags)) in (1..).zip(notes.into_iter().zip(tags)) {
-        note(number, sample, tags).await?;
+    for (number, &sample) in (1..).zip(notes) {
+        note(number, sample).await?;
     }
     db::table("note_counter")
         .filter(col("id").eq(1))
-        .increment("last", 11)
+        .increment("last", notes.len() as i64)
         .await?;
 
     for (creator, days_ago) in [(admin.member_id, 1), (bruno.member_id, 4)] {
@@ -241,12 +257,11 @@ async fn space(
     Ok(space.id)
 }
 
-type SampleNote<'a> = (Uuid, i64, i64, Option<(i64, i64)>, &'a str, &'a str);
+type SampleNote<'a> = (Uuid, i64, i64, Option<(i64, i64)>, &'a str, &'a str, &'a [&'a str]);
 
 async fn note(
     number: i64,
-    (space_id, by, hours_ago, edited, title, body): SampleNote<'_>,
-    tags: &[&str],
+    (space_id, by, hours_ago, edited, title, body, tags): SampleNote<'_>,
 ) -> laravel::Result<()> {
     let tags: Vec<String> = tags.iter().map(|tag| (*tag).to_owned()).collect();
     let created = Timestamp::from(laravel::now() - hours_ago.hours());

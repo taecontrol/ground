@@ -1,79 +1,26 @@
 use laravel::db::{self, Json};
 use laravel::errors::Status;
-use laravel::model::{create, update};
-use laravel::time::Timestamp;
-use serde::Serialize;
+use laravel::model::update;
 use serde_json::json;
 use webauthn_rs::prelude::{AuthenticationResult, Passkey as Credential};
 
 use crate::access::{Confirmation, Operation, Permit, Refusal, Rule, Stamp};
 use crate::actions::{pairing, sessions};
-use crate::models::{PairingLink, Passkey, Person, SecurityEvent, SecurityEventKind};
+use crate::models::{Passkey, Person, SecurityEvent, SecurityEventKind};
 use crate::services::{Addition, KeyOwner};
-
-pub const NAME_LIMIT: usize = 60;
 
 #[derive(Debug, thiserror::Error, Status)]
 #[error("The passkey was not created.")]
 #[status(422)]
 pub struct PasskeyRefused;
 
-#[derive(Serialize)]
-pub struct Keyring {
-    pub passkeys: Vec<ListedPasskey>,
-    pub link: Option<PendingPairing>,
-}
-
-#[derive(Serialize)]
-pub struct ListedPasskey {
-    pub id: i64,
-    pub name: Option<String>,
-    pub created_at: Timestamp,
-    pub last_used_at: Option<Timestamp>,
-}
-
-#[derive(Serialize)]
-pub struct PendingPairing {
-    pub id: i64,
-    pub name: String,
-    pub expires_at: Timestamp,
-}
-
-pub struct OwnKeyring;
-
-impl Operation for OwnKeyring {
-    type Output = Keyring;
-
-    const RULE: Rule = Rule::Anyone;
-
-    async fn perform(self, permit: Permit<Self>) -> laravel::Result<Keyring> {
-        let actor = permit.actor().member_id;
-        let passkeys = Passkey::query()
-            .filter(Passkey::person_id.eq(actor))
-            .order_by(Passkey::id.asc())
-            .get()
-            .await?;
-        let link = PairingLink::query()
-            .filter(PairingLink::person_id.eq(actor) & PairingLink::expires_at.gt(permit.stamp().at()))
-            .first()
-            .await?;
-
-        Ok(Keyring {
-            passkeys: passkeys
-                .into_iter()
-                .map(|passkey| ListedPasskey {
-                    id: passkey.id,
-                    name: passkey.name,
-                    created_at: passkey.created_at,
-                    last_used_at: passkey.last_used_at,
-                })
-                .collect(),
-            link: link.map(|link| PendingPairing {
-                id: link.id,
-                name: link.name,
-                expires_at: link.expires_at,
-            }),
-        })
+impl PasskeyRefused {
+    pub(super) fn on_duplicate(error: laravel::Error) -> laravel::Error {
+        if db::is_unique_violation(&error) {
+            Self.into()
+        } else {
+            error
+        }
     }
 }
 
@@ -199,20 +146,9 @@ impl Operation for AddPasskey {
 }
 
 pub async fn enrol(credential: &Credential, name: &str, through: &str, stamp: Stamp) -> laravel::Result<Passkey> {
-    let passkey = create!(Passkey {
-        person_id: stamp.author(),
-        credential_id: credential.cred_id().to_vec(),
-        credential: Json(credential.clone()),
-        name: Some(name),
-    })
-    .await
-    .map_err(|error| {
-        if db::is_unique_violation(&error) {
-            PasskeyRefused.into()
-        } else {
-            error
-        }
-    })?;
+    let passkey = Passkey::register(stamp.author(), credential, Some(name))
+        .await
+        .map_err(PasskeyRefused::on_duplicate)?;
     SecurityEvent::by_person_about(
         stamp.author(),
         SecurityEventKind::PasskeyAdded,

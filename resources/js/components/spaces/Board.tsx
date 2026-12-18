@@ -2,14 +2,14 @@ import { router } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 import { CardAssignee } from '@/components/notes/CardAssignee';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
-import { saveCard, type CardRow } from '@/components/notes/cards';
+import { saveCard, saveColumns, type CardRow } from '@/components/notes/cards';
 import { uuid } from '@/components/notes/saving';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogActions } from '@/components/ui/Dialog';
 import { IconButton } from '@/components/ui/IconButton';
 import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
-import { problemOf, reread, send } from '@/lib/api';
+import { problemOf, reread } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { dueDate } from '@/lib/dates';
 import type { CardState, ShownSpace } from '@/types';
@@ -95,19 +95,12 @@ export function Board({ space, cards, openNote, poll, expanded, setExpanded }: P
         setAction({ kind: 'saving', item, destination });
         setError('');
         const reply = column
-            ? await send<never>(
-                  'put',
-                  `/spaces/${space.id}/columns`,
-                  { seen: item.seen, order: reordered(item.seen, item.state, destination) },
-                  {},
-                  AbortSignal.timeout(15000),
-              )
+            ? await saveColumns(space.id, item.seen, reordered(item.seen, item.state, destination))
             : await saveCard(item.number, {
                   change: { kind: 'state', state: destination },
                   seen_card: item.version,
                   request: uuid(),
               });
-        if (column) router.clearHistory();
         if (!root.current && window.location.pathname !== `/spaces/${space.id}`) {
             poll.start();
             return;

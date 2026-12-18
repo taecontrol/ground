@@ -1,5 +1,4 @@
 use laravel::auth::{Auth, Authenticated};
-use laravel::cookie::Cookie;
 use laravel::inertia::{self, Page, props};
 use laravel::prelude::*;
 use laravel::session::Session;
@@ -40,9 +39,7 @@ pub async fn store(
     }
     inertia::flash("welcome", true)?;
 
-    Ok(Response::new(StatusCode::NO_CONTENT)
-        .with_cookie(Cookie::new(sessions::SIGNED_IN_COOKIE, "1").forever())
-        .without_cookie(actions::setup::COOKIE))
+    Ok(super::sessions::signed_in().without_cookie(actions::setup::COOKIE))
 }
 
 pub async fn show(session: Session, Authenticated(person): Authenticated<Person>) -> laravel::Result<Page> {

@@ -1,17 +1,15 @@
-import { router } from '@inertiajs/react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
+import { saveState, type SavedState } from '@/components/notes/cards';
 import { uuid } from '@/components/notes/saving';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
 import { TextField } from '@/components/ui/TextField';
 import { useLocale } from '@/i18n/locale';
-import { refresh, send } from '@/lib/api';
+import { problemOf, refresh } from '@/lib/api';
 import type { CardState, ShownSpace } from '@/types';
-
-export type SavedState = { id: number; states: CardState[] };
 
 interface EditorProps {
     space: string;
@@ -46,19 +44,14 @@ export function StateEditor({ space, state, picker, onSave, onCancel }: EditorPr
             editor.current?.querySelector('input')?.focus();
             return;
         }
-        const change = state
-            ? { kind: 'edit', seen: state, name: label === state[locale] ? null : label, finished }
-            : { kind: 'add', request, name: label, finished };
         setPending(true);
         setProblem('');
-        const reply = await send<SavedState>(
-            'put',
-            `/spaces/${space}/states`,
-            { change },
-            {},
-            AbortSignal.timeout(15000),
+        const reply = await saveState(
+            space,
+            state
+                ? { kind: 'edit', seen: state, name: label === state[locale] ? null : label, finished }
+                : { kind: 'add', request, name: label, finished },
         );
-        router.clearHistory();
         if (!editor.current) return;
         const fresh = await refresh<{ space: ShownSpace }>(['note', 'space', 'notes']);
         if (!editor.current) return;
@@ -68,16 +61,7 @@ export function StateEditor({ space, state, picker, onSave, onCancel }: EditorPr
         }
         flushSync(() => setPending(false));
         if (reply.status === 422) setError(copy.invalidStateName);
-        else
-            setProblem(
-                reply.status === 409
-                    ? copy.stateChanged
-                    : reply.ok || !fresh
-                      ? copy.unconfirmed
-                      : reply.status === 0
-                        ? copy.unanswered
-                        : copy.actionFailed,
-            );
+        else setProblem(reply.status === 409 ? copy.stateChanged : copy[problemOf(reply, !!fresh) ?? 'unconfirmed']);
         editor.current.querySelector('input')?.focus();
     }
 

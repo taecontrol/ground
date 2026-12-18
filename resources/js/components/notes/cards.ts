@@ -26,8 +26,25 @@ type Answer =
           conflict: CardRevision | null;
       };
 
-export async function saveCard(number: number, edit: Edit) {
-    const reply = await send<Answer>('put', `/notes/${number}/card`, edit, {}, AbortSignal.timeout(15000));
+export type SavedState = { id: number; states: CardState[] };
+type StateChange =
+    | { kind: 'add'; request: string; name: string; finished: boolean }
+    | { kind: 'edit'; seen: CardState; name: string | null; finished: boolean };
+
+export function saveCard(number: number, edit: Edit) {
+    return put<Answer>(`/notes/${number}/card`, edit);
+}
+
+export function saveState(space: string, change: StateChange) {
+    return put<SavedState>(`/spaces/${space}/states`, { change });
+}
+
+export function saveColumns(space: string, seen: number[], order: number[]) {
+    return put<never>(`/spaces/${space}/columns`, { seen, order });
+}
+
+async function put<T>(url: string, data: unknown) {
+    const reply = await send<T>('put', url, data, {}, AbortSignal.timeout(15000));
     router.clearHistory();
     return reply;
 }

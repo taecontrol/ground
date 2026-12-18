@@ -3,7 +3,7 @@ use laravel::prelude::*;
 use laravel::session::Session;
 
 use crate::access::{self, Evidence};
-use crate::actions::membership::{GrantAdmin, RevokeAdmin};
+use crate::actions::membership::SetAdmin;
 use crate::models::Person;
 
 pub async fn store(
@@ -11,7 +11,11 @@ pub async fn store(
     Authenticated(person): Authenticated<Person>,
     Params(target): Params<i64>,
 ) -> laravel::Result<Response> {
-    access::execute(Evidence::of(&person, &session), GrantAdmin { person: target }).await?;
+    let grant = SetAdmin {
+        person: target,
+        is_admin: true,
+    };
+    access::execute(Evidence::of(&person, &session), grant).await?;
 
     Ok(Response::new(StatusCode::NO_CONTENT))
 }
@@ -21,7 +25,11 @@ pub async fn destroy(
     Authenticated(person): Authenticated<Person>,
     Params(target): Params<i64>,
 ) -> laravel::Result<Response> {
-    access::execute(Evidence::of(&person, &session), RevokeAdmin { person: target }).await?;
+    let revoke = SetAdmin {
+        person: target,
+        is_admin: false,
+    };
+    access::execute(Evidence::of(&person, &session), revoke).await?;
 
     Ok(Response::new(StatusCode::NO_CONTENT))
 }

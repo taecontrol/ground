@@ -50,6 +50,7 @@ async fn the_first_person_can_create_several_agents_with_no_implicit_access(app:
         .equals("listing.agents.0.name", "Atlas")
         .equals("listing.agents.0.owner_id", ana.member_id)
         .has_count("listing.agents.0.grants", 0);
+    app.assert_database_count("agent_grants", 0).await;
     app.assert_database_count("agent_events", 2).await;
     Ok(())
 }
@@ -262,7 +263,9 @@ async fn cards_require_live_access_and_keep_the_agent_after_the_owner_leaves(app
         .with_cookies_from(&admin)
         .json(json!({"assignee":id}))
         .await;
-    found.assert_ok();
+    found
+        .assert_ok()
+        .assert_json_path("hits.0.number", &created.json()["number"]);
     assert_eq!(found.json()["assignees"][id.to_string()]["kind"], "agent");
     app.get("/people")
         .with_cookies_from(&admin)

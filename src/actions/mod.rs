@@ -1,3 +1,4 @@
+pub mod account;
 pub mod agents;
 pub mod attachments;
 pub mod citations;
@@ -9,7 +10,6 @@ pub mod pairing;
 pub mod passkeys;
 pub mod recovery;
 pub mod search;
-pub mod security_history;
 pub mod sessions;
 pub mod setup;
 pub mod spaces;

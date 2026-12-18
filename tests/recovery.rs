@@ -9,12 +9,6 @@ use laravel::testing::prelude::*;
 
 const PAIRING_HEADER: &str = "x-ground-pairing";
 
-fn base64_url(bytes: &[u8]) -> String {
-    use base64::Engine;
-
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
-}
-
 async fn grant_by_reference(reference: &str) -> laravel::Result<EnrolmentGrant> {
     Ok(EnrolmentGrant::query()
         .filter(EnrolmentGrant::reference.eq(reference))
@@ -107,12 +101,15 @@ async fn the_reference_alone_grants_nothing_until_the_operator_approves(app: App
 
     let request = app.post("/recover/requests").json(json!({})).await;
     let reference = request.json()["reference"].as_str().unwrap().to_owned();
-    let cookie = request.cookie(recovery::COOKIE).unwrap_or_default();
+    let cookie = request
+        .cookie(recovery::COOKIE)
+        .expect("the recovery request set its cookie");
+    let options = || {
+        app.post("/recover/passkey-options")
+            .header("x-ground-reference", &reference)
+    };
 
-    app.post("/recover/passkey-options")
-        .with_cookies_from(&request)
-        .await
-        .assert_not_found();
+    options().with_cookies_from(&request).await.assert_not_found();
 
     let compact = reference.replace('-', "").to_lowercase();
     app.command(&format!("recovery:approve ANA@ACME.EXAMPLE {compact}"))
@@ -124,11 +121,12 @@ async fn the_reference_alone_grants_nothing_until_the_operator_approves(app: App
 
     app.post("/recover/passkey-options").await.assert_not_found();
 
-    let options = app
-        .post("/recover/passkey-options")
-        .header("x-ground-reference", &reference)
+    options().await.assert_not_found();
+    app.post("/recover/passkey-options")
         .with_cookies_from(&request)
-        .await;
+        .await
+        .assert_not_found();
+    let options = options().with_cookies_from(&request).await;
     options
         .assert_ok()
         .assert_json_path("publicKey.rp.name", "Ground")
@@ -136,7 +134,7 @@ async fn the_reference_alone_grants_nothing_until_the_operator_approves(app: App
         .assert_json_path("publicKey.user.displayName", "Ana Morales");
     assert_eq!(
         options.json()["publicKey"]["user"]["id"],
-        json!(base64_url(ana.webauthn_user_handle.as_bytes()))
+        json!(support::base64_url(ana.webauthn_user_handle.as_bytes()))
     );
     assert!(
         options.json()["publicKey"]
@@ -203,7 +201,7 @@ async fn the_operator_cannot_approve_an_unknown_former_or_expired_request(app: A
     ));
     app.get("/recover/request")
         .header("accept", "application/json")
-        .with_cookies_from(&request)
+        .cookie(recovery::COOKIE, request.cookie(recovery::COOKIE).unwrap())
         .await
         .assert_not_found();
 
@@ -401,15 +399,11 @@ async fn a_duplicate_passkey_from_another_person_rolls_back_recovery(app: Applic
     let ana = support::community().await?;
     let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
     support::passkey(&ana, Some("Ana laptop"), "ana-laptop").await?;
-    let mut marta_key = support::passkey(&marta, Some("Marta laptop"), "marta-laptop").await?;
-    update!(marta_key {
-        credential_id: base64::Engine::decode(
-            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-            registration()["rawId"].as_str().unwrap()
-        )
-        .unwrap(),
-    })
-    .await?;
+    let credential_id = base64::Engine::decode(
+        &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+        registration()["rawId"].as_str().unwrap(),
+    )?;
+    support::passkey(&marta, Some("Marta laptop"), credential_id).await?;
 
     let req = recovery::request().await?;
     recovery::approve("ana@acme.example", &req.reference).await?;
@@ -548,8 +542,10 @@ async fn expired_recovery_requests_are_pruned_when_a_new_one_starts(app: Applica
     app.assert_database_count("enrolment_grants", 1).await;
 
     app.travel((recovery::GRANT_MINUTES + 1).minutes());
-    recovery::request().await?;
+    let fresh = recovery::request().await?;
     app.assert_database_count("enrolment_grants", 1).await;
+    app.assert_database_has("enrolment_grants", json!({ "reference": fresh.reference }))
+        .await;
 
     Ok(())
 }
@@ -566,7 +562,10 @@ async fn a_recovered_session_stays_alive_in_the_same_second_that_old_sessions_en
     let req = recovery::request().await?;
     recovery::approve("ana@acme.example", &req.reference).await?;
     let response = finish(&app, &req).await;
-    response.assert_no_content().assert_cookie_expired(recovery::COOKIE);
+    response
+        .assert_no_content()
+        .assert_cookie_present(app::actions::sessions::SIGNED_IN_COOKIE)
+        .assert_cookie_expired(recovery::COOKIE);
     app.get("/account")
         .with_cookies_from(&response)
         .await
@@ -601,7 +600,7 @@ async fn finish(app: &Application, request: &recovery::NewRequest) -> TestRespon
         "crossOrigin": false,
     });
     let mut response = registration();
-    response["response"]["clientDataJSON"] = json!(base64_url(client.to_string().as_bytes()));
+    response["response"]["clientDataJSON"] = json!(support::base64_url(client.to_string().as_bytes()));
     app.post("/recover")
         .cookie(recovery::COOKIE, &request.secret)
         .with_cookies_from(&options)

@@ -25,11 +25,10 @@ impl inertia::Middleware for HandleInertiaRequests {
             email: person.email.clone(),
         });
         let session = request.session()?.clone();
-        let community = Community::current().await?.map(|community| community.name);
 
         Ok(props! {
             locale => Locale::of(request),
-            community => community,
+            community => inertia::lazy(async || -> laravel::Result<_> { Ok(Community::current().await?.map(|community| community.name)) }),
             person => person,
             app_url => laravel::config().app.url.clone(),
             spaces => inertia::lazy(async move || match viewer {

@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::access::{Operation, Permit, Refusal, Rule, Stamp};
-use crate::actions::{pairing, recovery};
+use crate::actions::{invites, pairing, recovery};
 use crate::models::{Invite, Person, SecurityEvent, SecurityEventKind};
 
 #[derive(Serialize)]
@@ -24,14 +24,17 @@ impl Operation for OwnStanding {
     const RULE: Rule = Rule::Anyone;
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Standing> {
-        let people = Person::query().filter(Person::removed_at.is_null()).get().await?;
-        let admins = people.iter().filter(|person| person.is_admin).count();
+        let (people, admins): (i64, i64) = db::table("people")
+            .filter(Person::removed_at.is_null())
+            .select((col("*").count(), db::raw!("count(*) filter (where is_admin)")))
+            .sole()
+            .await?;
         let is_admin = permit.actor().is_admin;
 
         Ok(Standing {
             is_admin,
             only_admin: is_admin && admins == 1,
-            alone: people.len() == 1,
+            alone: people == 1,
         })
     }
 }
@@ -125,11 +128,7 @@ impl Operation for Directory {
 
         let links = if viewer.is_admin {
             let pending = Invite::query()
-                .filter(
-                    Invite::used_at.is_null()
-                        & Invite::revoked_at.is_null()
-                        & Invite::expires_at.gt(permit.stamp().at()),
-                )
+                .filter(Invite::pending_at(permit.stamp().at()))
                 .order_by(Invite::id.desc())
                 .get()
                 .await?;
@@ -163,11 +162,12 @@ impl Operation for Directory {
     }
 }
 
-pub struct GrantAdmin {
+pub struct SetAdmin {
     pub person: i64,
+    pub is_admin: bool,
 }
 
-impl Operation for GrantAdmin {
+impl Operation for SetAdmin {
     type Output = ();
 
     const RULE: Rule = Rule::Admins;
@@ -176,47 +176,22 @@ impl Operation for GrantAdmin {
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<()> {
         let stamp = permit.stamp();
         let mut person = locked(self.person).await?;
-        if person.is_admin {
+        if person.is_admin == self.is_admin {
             return Ok(());
         }
 
-        update!(person { is_admin: true }).await?;
-        SecurityEvent::by_person(
-            person.member_id,
-            SecurityEventKind::AdminGranted,
-            stamp.author(),
-            stamp.client(),
-        )
-        .await
-    }
-}
+        let kind = if self.is_admin {
+            SecurityEventKind::AdminGranted
+        } else {
+            keep_an_admin().await?;
+            SecurityEventKind::AdminRevoked
+        };
 
-pub struct RevokeAdmin {
-    pub person: i64,
-}
-
-impl Operation for RevokeAdmin {
-    type Output = ();
-
-    const RULE: Rule = Rule::Admins;
-    const CHANGES_MEMBERSHIP: bool = true;
-
-    async fn perform(self, permit: Permit<Self>) -> laravel::Result<()> {
-        let stamp = permit.stamp();
-        let mut person = locked(self.person).await?;
-        if !person.is_admin {
-            return Ok(());
-        }
-        keep_an_admin().await?;
-
-        update!(person { is_admin: false }).await?;
-        SecurityEvent::by_person(
-            person.member_id,
-            SecurityEventKind::AdminRevoked,
-            stamp.author(),
-            stamp.client(),
-        )
-        .await
+        update!(person {
+            is_admin: self.is_admin
+        })
+        .await?;
+        SecurityEvent::by_person(person.member_id, kind, stamp.author(), stamp.client()).await
     }
 }
 
@@ -294,14 +269,7 @@ async fn end(mut person: Person, stamp: Stamp) -> laravel::Result<()> {
         .filter(col("user_id").eq(person.member_id))
         .delete()
         .await?;
-    update!(Invite::query().filter(
-        Invite::created_by.eq(person.member_id) & Invite::used_at.is_null() & Invite::revoked_at.is_null()
-    ) {
-        revoked_at: stamp.at(),
-        revoked_by: stamp.author(),
-        revoked_through: stamp.client(),
-    })
-    .await?;
+    invites::revoke_by_creator(person.member_id, stamp).await?;
     super::agents::end_owned(person.member_id, stamp).await?;
     pairing::cancel(person.member_id, stamp).await?;
     recovery::cancel_for(person.member_id).await?;
