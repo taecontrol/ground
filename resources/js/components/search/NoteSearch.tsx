@@ -1,5 +1,5 @@
 import { Link } from '@inertiajs/react';
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
@@ -8,7 +8,7 @@ import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import { SearchFilters } from './SearchFilters';
-import { fold, useSearch, type Preview, type Query, type Results } from './search';
+import { fold, useSearch, type Hit, type Preview, type Query, type Results } from './search';
 
 const NoteBody = lazy(() => import('./NoteBody'));
 
@@ -132,7 +132,10 @@ function SearchList({ query, change, expanded, toggle, selected, select, open, c
     const active = hits[index]?.number;
     const blank = !Object.values(query).some((value) => value?.trim());
     const invalid = Boolean(query.from && query.to && query.from > query.to);
-    const terms = fold(query.q.replace(/(?:^|\s)#\d+(?=\s|$)/gu, ' ')).match(/[\p{L}\p{N}]+/gu) ?? [];
+    const terms = useMemo(
+        () => fold(query.q.replace(/(?:^|\s)#\d+(?=\s|$)/gu, ' ')).match(/[\p{L}\p{N}]+/gu) ?? [],
+        [query.q],
+    );
 
     useLayoutEffect(() => {
         input.current?.focus({ preventScroll: true });
@@ -161,20 +164,9 @@ function SearchList({ query, change, expanded, toggle, selected, select, open, c
         if (!blank && data !== null && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
             event.preventDefault();
             const step = event.key === 'ArrowDown' ? 1 : -1;
-            select({ ...selected, offset: (selected?.offset ?? 0) + step });
+            if (hits.length) select({ number: hits[(index + step + hits.length) % hits.length].number });
+            else if (!data) select({ ...selected, offset: (selected?.offset ?? 0) + step });
         }
-    }
-
-    function mark(text: string) {
-        return text.split(/([\p{L}\p{M}\p{N}]+)/gu).map((word, i) =>
-            i % 2 && terms.some((term) => fold(word).startsWith(term)) ? (
-                <mark className="bg-transparent font-extrabold text-shade" key={i}>
-                    {word}
-                </mark>
-            ) : (
-                word
-            ),
-        );
     }
 
     return (
@@ -262,7 +254,7 @@ function SearchList({ query, change, expanded, toggle, selected, select, open, c
                             key={hit.number}
                             aria-selected={hit.number === active}
                             className={cn(
-                                'grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-start gap-x-[21px] rounded-button px-4 py-3.5 leading-[1.35] wrap-anywhere aria-selected:bg-sky max-md:block max-md:px-3 max-md:py-[13px]',
+                                'group/option grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-start gap-x-[21px] rounded-button px-4 py-3.5 leading-[1.35] wrap-anywhere aria-selected:bg-sky max-md:block max-md:px-3 max-md:py-[13px]',
                                 !selected && 'max-md:aria-selected:bg-transparent',
                             )}
                             onPointerMove={(e) => {
@@ -271,29 +263,7 @@ function SearchList({ query, change, expanded, toggle, selected, select, open, c
                             }}
                             onClick={() => open(hit.number)}
                         >
-                            <div>
-                                <strong
-                                    className={cn(
-                                        'text-[17px] font-bold tracking-[-0.01em] text-pretty',
-                                        hit.number === active && 'md:text-deep',
-                                    )}
-                                >
-                                    {mark(hit.title || copy.untitled)}
-                                </strong>
-                                {hit.excerpt && <p className="mt-1 text-[15px] text-wrap">{mark(hit.excerpt)}</p>}
-                                {hit.tags.length > 0 && (
-                                    <p className="mt-1 text-[15px]">
-                                        {copy.cardTag} · {mark(hit.tags.join(', '))}
-                                    </p>
-                                )}
-                            </div>
-                            <div className="flex max-w-48 flex-col gap-1 text-right text-[14px] font-medium text-sub max-md:mt-1 max-md:max-w-none max-md:flex-row max-md:flex-wrap max-md:gap-x-2.5 max-md:text-left">
-                                <span>{data.spaces[hit.space].name}</span>
-                                <span>
-                                    <code>#{hit.number}</code>
-                                    {hit.finished && ' · ' + copy.searchDone}
-                                </span>
-                            </div>
+                            <ResultText hit={hit} terms={terms} space={data.spaces[hit.space].name} />
                         </div>
                     ))}
                 </div>
@@ -317,6 +287,44 @@ function SearchList({ query, change, expanded, toggle, selected, select, open, c
         </>
     );
 }
+
+const ResultText = memo(function ResultText({ hit, terms, space }: { hit: Hit; terms: string[]; space: string }) {
+    const { copy } = useLocale();
+    function mark(text: string) {
+        return text.split(/([\p{L}\p{M}\p{N}]+)/gu).map((word, i) =>
+            i % 2 && terms.some((term) => fold(word).startsWith(term)) ? (
+                <mark className="bg-transparent font-extrabold text-shade" key={i}>
+                    {word}
+                </mark>
+            ) : (
+                word
+            ),
+        );
+    }
+
+    return (
+        <>
+            <div>
+                <strong className="text-[17px] font-bold tracking-[-0.01em] text-pretty md:group-aria-selected/option:text-deep">
+                    {mark(hit.title || copy.untitled)}
+                </strong>
+                {hit.excerpt && <p className="mt-1 text-[15px] text-wrap">{mark(hit.excerpt)}</p>}
+                {hit.tags.length > 0 && (
+                    <p className="mt-1 text-[15px]">
+                        {copy.cardTag} · {mark(hit.tags.join(', '))}
+                    </p>
+                )}
+            </div>
+            <div className="flex max-w-48 flex-col gap-1 text-right text-[14px] font-medium text-sub max-md:mt-1 max-md:max-w-none max-md:flex-row max-md:flex-wrap max-md:gap-x-2.5 max-md:text-left">
+                <span>{space}</span>
+                <span>
+                    <code>#{hit.number}</code>
+                    {hit.finished && ' · ' + copy.searchDone}
+                </span>
+            </div>
+        </>
+    );
+});
 
 function Reader({ number, back, close }: { number: number; back: () => void; close: () => void }) {
     const { copy } = useLocale();
