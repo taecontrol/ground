@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Avatar } from '@/components/ui/Avatar';
+import { AgentBadge } from '@/components/notes/Attribution';
+import { Avatar, MemberAvatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { fill, useLocale } from '@/i18n/locale';
@@ -14,6 +15,7 @@ interface Props {
     onAdding: () => void;
     onAdd: (person: SpacePerson) => Promise<boolean>;
     onRemove: (person: SpacePerson) => Promise<boolean>;
+    onRevoke: (id: number) => Promise<boolean>;
     onJoin: () => Promise<void>;
     onLeave: () => void;
 }
@@ -22,7 +24,18 @@ function byName(one: SpacePerson, other: SpacePerson) {
     return one.name.localeCompare(other.name);
 }
 
-export function PeoplePanel({ space, adding, last, community, onAdding, onAdd, onRemove, onJoin, onLeave }: Props) {
+export function PeoplePanel({
+    space,
+    adding,
+    last,
+    community,
+    onAdding,
+    onAdd,
+    onRemove,
+    onRevoke,
+    onJoin,
+    onLeave,
+}: Props) {
     const { copy } = useLocale();
     const [undone, setUndone] = useState<SpacePerson[]>([]);
     const awaited = adding && space.candidates === null;
@@ -96,7 +109,43 @@ export function PeoplePanel({ space, adding, last, community, onAdding, onAdd, o
                     })}
                 </ul>
             )}
-            {rows.length === 0 && !awaited && (
+            {!adding && space.agents.length > 0 && (
+                <ul className="divide-y divide-rule border-b border-rule">
+                    {space.agents.map((a) => (
+                        <li key={a.id} className="flex min-h-[70px] items-center gap-3 py-3">
+                            <MemberAvatar member={{ ...a, agent: true }} />
+                            <div className="min-w-0 flex-1 text-[15px] leading-snug wrap-anywhere">
+                                <strong>{a.name}</strong> <AgentBadge writer={{ kind: 'agent' }} />
+                                <p className="mt-0.5 text-[14px]">
+                                    {[
+                                        fill(copy.ownedBy, { name: a.owner }),
+                                        a.access === 'write' ? copy.writeSpace : copy.readSpace,
+                                        a.paused && copy.pausedAgent,
+                                        a.blocked && copy.blockedAgent,
+                                    ]
+                                        .filter(Boolean)
+                                        .join(' · ')}
+                                </p>
+                            </div>
+                            {canChange && (
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="-mr-2.5 px-2.5 hover:bg-blush hover:text-red"
+                                    aria-label={copy.remove + ' ' + a.name}
+                                    pendingAnnouncement={copy.remove}
+                                    onClick={async () => {
+                                        await onRevoke(a.id);
+                                    }}
+                                >
+                                    {copy.remove}
+                                </Button>
+                            )}
+                        </li>
+                    ))}
+                </ul>
+            )}
+            {rows.length === 0 && (adding || !space.agents.length) && !awaited && (
                 <p className="mt-2">{adding ? fill(copy.everyoneHere, { community }) : copy.nobodyHere}</p>
             )}
             {!adding &&

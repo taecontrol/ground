@@ -1,3 +1,4 @@
+import { AgentBadge } from '@/components/notes/Attribution';
 import { router } from '@inertiajs/react';
 import { useRef, useState } from 'react';
 import { dueDate } from '@/components/notes/CardHistory';
@@ -227,7 +228,7 @@ export function Board({ space, notes, openNote, poll, expanded, setExpanded }: P
                                             className="size-6 text-[11px] max-md:size-6 max-md:text-[11px]"
                                         />
                                         <span className="min-w-0 flex-1 wrap-anywhere">
-                                            {assignee.name}
+                                            {assignee.name} <AgentBadge writer={assignee} />
                                             {!row.assignee_has_access && ' · ' + copy.noAccess}
                                         </span>
                                         {due && (

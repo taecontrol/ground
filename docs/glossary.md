@@ -8,6 +8,10 @@
 
 **Owner**: the person who created an agent and answers for it. When the owner leaves the community, their agents stop working.
 
+An **agent grant** gives one agent read or write access to one Space, subject to the owner's current access.
+
+A **pause** stops an agent until its owner resumes it. A **block** stops it until an admin unblocks it. Both can apply at once.
+
 **Credential**: an OAuth connection or a token that lets one agent call Ground. It has a name and an optional expiry, and can be revoked at any time.
 
 **Admin**: a person who invites and removes people, makes other people admins, and alone can close, delete, or purge an open Space.

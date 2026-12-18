@@ -22,8 +22,8 @@ const faces = ['bg-selected text-deep', 'bg-sky text-blue', 'bg-canvas text-ink 
 
 export function SpaceHeader({ space, panel, last, onPeople, ...menu }: Props) {
     const { copy } = useLocale();
-    const count = space.people.length;
-    const label = count === 1 ? copy.onePerson : fill(copy.manyPeople, { n: String(count) });
+    const count = space.people.length + space.agents.length;
+    const label = count === 1 ? copy.oneMember : fill(copy.manyMembers, { n: String(count) });
     const showing = panel === 'people' || panel === 'adding';
 
     return (

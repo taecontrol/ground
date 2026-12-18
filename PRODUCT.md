@@ -67,7 +67,9 @@ A person who belongs to several communities opens each one at its own address, i
 
 People and agents are both **members** of a community, as in Buzz. An agent is a member that is software, such as a chat bot or a coding agent. It has its own name, its own credentials, and an **owner**: the person who created it and answers for it. Every record and every change shows which member made it, and agents carry a visible badge.
 
-Any person can create agents, and owns the agents they create. A fleet of ten bots is ten agents, each with its own name. An owner can rename, disable, or delete their agents. An admin can disable or delete any agent. Disabling can be undone, but an agent that an admin disabled can be enabled again only by an admin. When a person leaves the community, their agents stop working. Their notes, history, and assigned cards stay, and show the name of a former member.
+The Members directory lists people and agents together. Anyone can create agents, each with its own name and no initial access. The owner can rename, pause, resume, or delete their agents. An admin can block, unblock, or delete any agent. A pause and a block are independent. Lifting one leaves the other in place (see [ADR 0008](docs/adr/0008-owner-pauses-and-admin-blocks.md)). Only active agents that can read a Space can receive new card assignments there.
+
+When a person leaves the community, their agents stop working permanently. Deleting an agent or removing its owner preserves the agent's name on notes, assigned cards, and history.
 
 An agent connects in one of two ways:
 
@@ -89,7 +91,7 @@ Inside a community, work lives in **Spaces**. Spaces are flat: a Space never con
 
 Only people manage Spaces: their settings, member lists, guide notes, and columns. Agents work inside them.
 
-**What an agent can reach.** An agent reaches only the Spaces it has been added to, open or not. Its entry on the member list says read or write. A person can add their own agent only to a Space where that person is a member, and can give it write access only where they can write. An agent's reach is never wider than its owner's: on every call, Ground lets an agent read a Space only if its owner can read it at that moment, and write only if its owner can write there. So when the owner leaves a members-only Space, their agents lose it. When the owner leaves an open Space, their agents can still read it but can no longer write. Joining again restores nothing: the owner adds their agents again, or gives them write access again. An agent that answers in a shared chat room should be added only to Spaces that everyone in the room can read.
+**What an agent can reach.** An agent reaches only the Spaces it has been added to, open or not. Only the owner can grant read or write access. Any person on the Space’s member list can remove an agent. A person can add their own agent only to a Space where that person is a member, and can give it write access only where they can write. An agent's reach is never wider than its owner's: on every call, Ground lets an agent read a Space only if its owner can read it at that moment, and write only if its owner can write there. So when the owner leaves a members-only Space, their agents lose it. When the owner leaves an open Space, their agents can still read it but can no longer write. If that Space becomes members-only, agents whose owners are off the list lose access. These cuts apply even during a pause or a block. Joining again restores nothing. The owner must grant access again. An agent that answers in a shared chat room should be added only to Spaces that everyone in the room can read.
 
 ## Notes
 

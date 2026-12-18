@@ -1,7 +1,7 @@
 import { fill, useLocale } from '@/i18n/locale';
 import { clock, day } from '@/lib/dates';
 import type { CardRevision, CardState, Locale } from '@/types';
-import { clientName } from './Attribution';
+import { clientName, AgentBadge } from './Attribution';
 
 export function dueDate(date: string, locale: Locale) {
     return day(date + 'T12:00:00', locale);
@@ -19,6 +19,7 @@ export function CardHistory({ states, changes }: { states: CardState[]; changes:
                 copy.cardCreated,
                 state(after.state),
                 after.assignee.name,
+                after.assignee.kind === 'agent' && copy.agentBadge,
                 after.due && dueDate(after.due, locale),
                 after.external_reference,
             ]
@@ -26,7 +27,12 @@ export function CardHistory({ states, changes }: { states: CardState[]; changes:
                 .join(' · ');
         if (before.state !== after.state)
             return fill(copy.cardMoved, { from: state(before.state), to: state(after.state) });
-        if (before.assignee.id !== after.assignee.id) return fill(copy.cardAssigned, { name: after.assignee.name });
+        if (before.assignee.id !== after.assignee.id)
+            return (
+                <>
+                    {fill(copy.cardAssigned, { name: after.assignee.name })} <AgentBadge writer={after.assignee} />
+                </>
+            );
         if (before.external_reference !== after.external_reference)
             return after.external_reference
                 ? fill(copy.referenceSet, { reference: after.external_reference })
@@ -44,7 +50,7 @@ export function CardHistory({ states, changes }: { states: CardState[]; changes:
                         <div className="min-w-0 wrap-anywhere">
                             <strong className="font-semibold">{action(index)}</strong>
                             <p className="mt-1 text-[14px] text-sub">
-                                {by.name} · {clientName(by, copy)} · {day(at, locale)}
+                                {by.name} <AgentBadge writer={by} /> · {clientName(by, copy)} · {day(at, locale)}
                             </p>
                         </div>
                     </li>

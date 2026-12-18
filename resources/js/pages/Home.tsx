@@ -42,7 +42,7 @@ export default function Home() {
                     ) : (
                         <Button href="/people" variant="primary" className="mt-6">
                             <Icon name="people" />
-                            {copy.people}
+                            {copy.members}
                         </Button>
                     )}
                     {failed && (
@@ -72,7 +72,7 @@ export default function Home() {
                         {first && (
                             <Button href="/people" variant="link" className="px-2.5">
                                 <Icon name="people" />
-                                {copy.people}
+                                {copy.members}
                             </Button>
                         )}
                         <AboutLink className="px-2.5" />

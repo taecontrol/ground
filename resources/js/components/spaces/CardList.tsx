@@ -1,3 +1,4 @@
+import { AgentBadge } from '@/components/notes/Attribution';
 import { dueDate } from '@/components/notes/CardHistory';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
 import { Avatar } from '@/components/ui/Avatar';
@@ -28,7 +29,10 @@ export function CardFilters({ notes, states, filters, setFilters }: Omit<Props, 
     for (const row of notes) {
         const card = row.card.value;
         if (!card) continue;
-        people.set(String(card.assignee.id), card.assignee.name);
+        people.set(
+            String(card.assignee.id),
+            card.assignee.kind === 'agent' ? card.assignee.name + ' · ' + copy.agentBadge : card.assignee.name,
+        );
         for (const tag of row.tags) tags.set(tag, tag);
     }
     if (filters.assignee && !people.has(filters.assignee.id)) people.set(filters.assignee.id, filters.assignee.name);
@@ -119,7 +123,7 @@ export function CardList({ notes, states, filters, openNote }: Omit<Props, 'setF
                                         className="size-6 text-[11px] max-md:size-6 max-md:text-[11px]"
                                     />
                                     <span>
-                                        {assignee.name}
+                                        {assignee.name} <AgentBadge writer={assignee} />
                                         {!row.assignee_has_access && ' · ' + copy.noAccess}
                                     </span>
                                 </span>

@@ -1,0 +1,395 @@
+import { useLayoutEffect, useRef, useState } from 'react';
+import { Button, pressable } from '@/components/ui/Button';
+import { Icon } from '@/components/ui/Icon';
+import { IconButton } from '@/components/ui/IconButton';
+import { cn } from '@/lib/cn';
+
+import { AgentBadge } from '@/components/notes/Attribution';
+import { MemberAvatar } from '@/components/ui/Avatar';
+import { Message } from '@/components/ui/Message';
+import { Profile, MemberDialog, type Member, type Action } from '@/components/people/Profile';
+
+import { fill, useLocale } from '@/i18n/locale';
+import { change, type Problem } from '@/lib/api';
+import type { Listing } from '@/types';
+
+const normalize = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
+
+export function Directory({ listing, community, viewer }: { listing: Listing; community: string; viewer: number }) {
+    const { copy, locale } = useLocale();
+    const admin = listing.is_admin;
+    const title = copy.members;
+    const searchLabel = copy.searchMembers;
+    const [selectedId, setSelected] = useState<number | null>(null);
+    const [action, open] = useState<Action | null>(null);
+    const [busy, setBusy] = useState(false);
+    const [problem, report] = useState<Problem | 'linkLost' | null>(null);
+    const members: Member[] = [
+        ...listing.people.map((p) => ({ ...p, agent: false as const })),
+        ...listing.agents.map((a) => ({
+            ...a,
+            agent: true as const,
+            owner: listing.people.find((p) => p.id === a.owner_id)?.name ?? '',
+        })),
+    ];
+    members.sort((a, b) => a.name.localeCompare(b.name, locale));
+    function select(m: Member | null) {
+        setSelected(m?.id ?? null);
+    }
+    async function mutate(method: 'post' | 'put' | 'delete', url: string, data?: unknown) {
+        if (busy) return;
+        setBusy(true);
+        report(null);
+        const reply = await change<{ id: number }>(method, url, data);
+        setBusy(false);
+        report(reply.problem);
+        open(null);
+        if (!reply.problem && reply.body?.id) {
+            setQuery('');
+            setSelected(reply.body.id);
+        }
+    }
+    const [query, setQuery] = useState('');
+    const shell = useRef<HTMLDivElement>(null);
+    const search = useRef<HTMLInputElement>(null);
+    const list = useRef<HTMLDivElement>(null);
+    const inspector = useRef<HTMLElement>(null);
+    const [wide, setWide] = useState(false);
+
+    useLayoutEffect(() => {
+        const resize = () => setWide(shell.current!.clientWidth >= 648);
+        resize();
+        const observer = new ResizeObserver(resize);
+        observer.observe(shell.current!);
+        return () => observer.disconnect();
+    }, []);
+
+    useLayoutEffect(() => {
+        function shortcut(event: KeyboardEvent) {
+            if (event.key !== '/' || event.ctrlKey || event.altKey || event.metaKey || !search.current?.offsetWidth)
+                return;
+            if (event.target instanceof Element && event.target.closest('input, textarea, [role=dialog], dialog'))
+                return;
+            event.preventDefault();
+            search.current.focus();
+        }
+        document.addEventListener('keydown', shortcut);
+        return () => document.removeEventListener('keydown', shortcut);
+    }, []);
+
+    const results = members.filter((m) => normalize([m.name, m.owner, m.email].join(' ')).includes(normalize(query)));
+    const selected = results.find((m) => m.id === selectedId) ?? (wide ? results[0] : undefined);
+    const active = selected ? results.indexOf(selected) : -1;
+    const row = (i: number) => list.current?.querySelectorAll('button')[i];
+
+    useLayoutEffect(() => {
+        if (wide && active >= 0) row(active)?.scrollIntoView({ block: 'nearest' });
+    }, [wide, active, query]);
+    function back() {
+        if (!wide) select(null);
+        requestAnimationFrame(() => (row(active) ?? search.current)?.focus());
+    }
+
+    function jump(index: number) {
+        if (!results[index]) return;
+        row(index)?.focus();
+        if (wide) select(results[index]);
+    }
+
+    return (
+        <>
+            {problem && (
+                <Message problem className="mx-5 my-2">
+                    {copy[problem]}
+                </Message>
+            )}
+            <div ref={shell} className="flex min-h-0 flex-1 flex-col selection:bg-sky selection:text-deep">
+                {(wide || !selected) && (
+                    <header
+                        className={cn(
+                            'flex flex-wrap items-center gap-2 px-5 py-4',
+                            wide && 'border-b border-rule px-[clamp(22px,2.5vw,38px)] py-5',
+                        )}
+                    >
+                        <h1 className={cn('mr-auto flex items-baseline gap-2', !wide && admin && 'w-full')}>
+                            {title}
+                            <span className="text-[18px] font-medium text-sub tabular-nums">{members.length}</span>
+                        </h1>
+                        <Button
+                            variant="primary"
+                            size="sm"
+                            className={cn(
+                                'text-[15px] whitespace-nowrap',
+                                !wide && admin && 'min-h-11 flex-auto gap-1.5 px-2',
+                            )}
+                            onClick={() => {
+                                open({ kind: 'create' });
+                            }}
+                        >
+                            <Icon name="add" />
+                            {copy.createAgent}
+                        </Button>
+                        {admin && (
+                            <>
+                                <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className={cn(
+                                        'text-[15px] whitespace-nowrap',
+                                        !wide && 'min-h-11 flex-auto gap-1.5 px-2',
+                                    )}
+                                    onClick={() => open({ kind: 'invite' })}
+                                >
+                                    <Icon name="addPerson" />
+                                    {copy.inviteMember}
+                                </Button>
+                                <IconButton
+                                    icon="more"
+                                    className="size-10"
+                                    hint
+                                    label={copy.memberTools}
+                                    onClick={() => open({ kind: 'tools' })}
+                                />
+                            </>
+                        )}
+                    </header>
+                )}
+                <div className="flex min-h-0 flex-1">
+                    <section
+                        aria-label={title}
+                        className={cn(
+                            'flex min-h-0 min-w-0 flex-col',
+                            wide
+                                ? 'w-[clamp(285px,40%,454px)] shrink-0 border-r border-rule bg-tint pt-5'
+                                : selected
+                                  ? 'hidden'
+                                  : 'flex-1',
+                        )}
+                    >
+                        {(members.length > 1 || query) && (
+                            <div className="relative mx-5 mb-2.5 flex items-center">
+                                <Icon name="find" className="pointer-events-none absolute left-3 text-sub" />
+                                <input
+                                    ref={search}
+                                    type="search"
+                                    placeholder={searchLabel}
+                                    aria-label={searchLabel}
+                                    value={query}
+                                    className={cn(
+                                        'w-full min-w-0 rounded-button border border-rule px-10 py-2 text-[16px] caret-blue placeholder:text-sub focus:border-blue [&::-webkit-search-cancel-button]:hidden',
+                                        wide ? 'bg-white' : 'bg-tint',
+                                    )}
+                                    onChange={(event) => {
+                                        setSelected(null);
+                                        setQuery(event.target.value);
+                                    }}
+                                    onKeyDown={(event) => {
+                                        if (event.key === 'Escape') setQuery('');
+                                        if (event.key === 'ArrowDown') {
+                                            event.preventDefault();
+                                            jump(0);
+                                        }
+                                        if (event.key === 'Enter' && results[0]) {
+                                            select(results[0]);
+                                            requestAnimationFrame(() => inspector.current?.focus());
+                                        }
+                                    }}
+                                />
+                                {query ? (
+                                    <IconButton
+                                        icon="close"
+                                        className="absolute right-1"
+                                        label={copy.clearSearch}
+                                        onClick={() => {
+                                            setQuery('');
+                                            search.current?.focus();
+                                        }}
+                                    />
+                                ) : (
+                                    wide && (
+                                        <kbd
+                                            className="pointer-events-none absolute right-3 rounded-small px-1 font-mono text-sm text-sub"
+                                            aria-hidden
+                                        >
+                                            /
+                                        </kbd>
+                                    )
+                                )}
+                            </div>
+                        )}
+                        <div ref={list} className="min-h-0 flex-1 overflow-y-auto px-2.5 pb-4">
+                            {!results.length && (
+                                <p role="status" className="px-3 py-5">
+                                    {copy.noMembersFound}
+                                </p>
+                            )}
+                            {results.map((m, i: number) => {
+                                const current = i === active;
+                                const status = m.blocked ? copy.blockedAgent : m.paused ? copy.pausedAgent : null;
+                                return (
+                                    <button
+                                        key={m.id}
+                                        type="button"
+                                        aria-current={current || undefined}
+                                        className={cn(
+                                            pressable,
+                                            'group min-h-[64px] w-full justify-start gap-3 px-2.5 py-2 text-left focus-visible:-outline-offset-3',
+                                            current
+                                                ? 'bg-blue text-white focus-visible:outline-white'
+                                                : 'hover:bg-canvas',
+                                        )}
+                                        onClick={() => {
+                                            select(m);
+                                            if (!wide)
+                                                requestAnimationFrame(() =>
+                                                    inspector.current?.querySelector('button')?.focus(),
+                                                );
+                                        }}
+                                        onKeyDown={(event) => {
+                                            switch (event.key) {
+                                                case 'ArrowUp':
+                                                    if (i) jump(i - 1);
+                                                    else search.current?.focus();
+                                                    break;
+                                                case 'ArrowDown':
+                                                    jump(i + 1);
+                                                    break;
+                                                case 'Home':
+                                                    jump(0);
+                                                    break;
+                                                case 'End':
+                                                    jump(results.length - 1);
+                                                    break;
+                                                case 'Escape':
+                                                    search.current?.focus();
+                                                    break;
+                                                case 'ArrowRight':
+                                                case 'Enter':
+                                                    select(m);
+                                                    requestAnimationFrame(() => inspector.current?.focus());
+                                                    break;
+                                                default:
+                                                    return;
+                                            }
+                                            event.preventDefault();
+                                        }}
+                                    >
+                                        {<MemberAvatar member={m} />}
+                                        <span className="min-w-0 flex-1">
+                                            <span className="flex flex-wrap items-center gap-x-1.5">
+                                                <span className="wrap-anywhere">{m.name}</span>
+                                                {m.agent && <AgentBadge writer={{ kind: 'agent' }} />}
+                                                {m.is_you && (
+                                                    <span
+                                                        className={cn(
+                                                            'text-[14px] font-normal',
+                                                            current ? 'text-sky' : 'text-sub',
+                                                        )}
+                                                    >
+                                                        · {copy.you}
+                                                    </span>
+                                                )}
+                                            </span>
+                                            {(m.agent || m.email) && (
+                                                <span
+                                                    className={cn(
+                                                        'block text-[14px] font-normal wrap-anywhere',
+                                                        current ? 'text-sky' : 'text-sub',
+                                                    )}
+                                                >
+                                                    {m.agent ? fill(copy.agentOwner, { name: m.owner }) : m.email}
+                                                </span>
+                                            )}
+                                        </span>
+                                        {m.is_admin && (
+                                            <span
+                                                className={cn(
+                                                    'flex items-center gap-1 text-[13px] font-medium',
+                                                    !current && 'text-sub',
+                                                )}
+                                            >
+                                                <Icon name="shield" className="size-4" />
+                                                {copy.role}
+                                            </span>
+                                        )}
+                                        {status && (
+                                            <span
+                                                className={cn(
+                                                    'text-[13px]',
+                                                    current
+                                                        ? m.blocked
+                                                            ? 'text-amber'
+                                                            : 'text-white'
+                                                        : m.blocked
+                                                          ? 'text-red'
+                                                          : 'text-sub',
+                                                )}
+                                            >
+                                                {status}
+                                            </span>
+                                        )}
+                                        {(!wide || (current && !status && !m.is_admin)) && (
+                                            <Icon name="next" className={cn('size-4', !current && 'text-sub')} />
+                                        )}
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </section>
+                    {selected && (
+                        <section
+                            key={selected.id}
+                            ref={inspector}
+                            aria-label={selected.name}
+                            tabIndex={-1}
+                            onKeyDown={(event) => {
+                                if (
+                                    event.key === 'Escape' ||
+                                    (event.key === 'ArrowLeft' && event.currentTarget === event.target)
+                                )
+                                    back();
+                            }}
+                            className="min-w-0 flex-1 overflow-y-auto outline-none"
+                        >
+                            <div
+                                className={cn(
+                                    'mx-auto max-w-[636px] pb-8',
+                                    wide ? 'p-[clamp(22px,3vw,50px)]' : 'px-5 pt-2',
+                                )}
+                            >
+                                {!wide && (
+                                    <Button variant="link" className="mb-3 -ml-3.5" onClick={back}>
+                                        <Icon name="back" />
+                                        {title}
+                                    </Button>
+                                )}
+                                <Profile
+                                    member={selected}
+                                    members={members}
+                                    listing={listing}
+                                    community={community}
+                                    viewer={viewer}
+                                    select={select}
+                                    mutate={mutate}
+                                    busy={busy}
+                                    open={open}
+                                />
+                            </div>
+                        </section>
+                    )}
+                </div>
+            </div>
+            {action && (
+                <MemberDialog
+                    action={action}
+                    listing={listing}
+                    community={community}
+                    open={open}
+                    mutate={mutate}
+                    busy={busy}
+                    report={report}
+                />
+            )}
+        </>
+    );
+}

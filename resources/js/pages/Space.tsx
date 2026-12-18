@@ -541,6 +541,7 @@ export default function Space() {
                                 onAdding={() => show('adding')}
                                 onAdd={adds}
                                 onRemove={removes}
+                                onRevoke={(id) => act('delete', base + '/agents/' + id)}
                                 onJoin={join}
                                 onLeave={leave}
                             />

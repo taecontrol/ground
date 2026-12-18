@@ -1,3 +1,4 @@
+import { AgentBadge } from '@/components/notes/Attribution';
 import { Avatar } from '@/components/ui/Avatar';
 import { fill, useLocale } from '@/i18n/locale';
 import { day } from '@/lib/dates';
@@ -22,6 +23,13 @@ function told(
     const values = { community, name: line.subject ?? '', from: line.from ?? '', to: line.to ?? '' };
 
     switch (line.kind) {
+        case 'agent_departed':
+            return copy.historyAccessLost;
+        case 'agent_access':
+            return fill(
+                line.to === 'read' ? copy.historyRead : line.to === 'write' ? copy.historyWrite : copy.historyRemoved,
+                values,
+            );
         case 'created':
             return copy.historyCreated;
         case 'renamed':
@@ -75,7 +83,8 @@ export function HistoryList({
     return (
         <ol>
             {lines.map((line, place) => {
-                const who = (line.kind === 'departed' ? line.subject : line.actor) ?? '';
+                const who =
+                    (line.kind === 'departed' || line.kind === 'agent_departed' ? line.subject : line.actor) ?? '';
 
                 return (
                     <li
@@ -91,6 +100,12 @@ export function HistoryList({
                                 community,
                                 locale,
                                 (id) => states.find((s) => s.id === id)?.[locale] ?? String(id),
+                            )}
+                            {(line.kind === 'agent_departed' || line.kind === 'agent_access') && (
+                                <>
+                                    {' '}
+                                    <AgentBadge writer={{ kind: 'agent' }} />
+                                </>
                             )}
                             <div className="mt-1 text-[13px] text-sub">{day(line.at, locale)}</div>
                         </div>
