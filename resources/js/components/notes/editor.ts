@@ -13,7 +13,6 @@ import StarterKit from '@tiptap/starter-kit';
 import Suggestion from '@tiptap/suggestion';
 import { useEffect, useRef } from 'react';
 import type { Copy } from '@/i18n/en';
-import type { CitableNote } from '@/types';
 import { CitationPicker, Citations, redrawCitations, type Titles } from './citations';
 import { blocksFor, slashStore, type Block } from './slash';
 
@@ -385,21 +384,11 @@ interface Options {
     titles: Titles;
     onChange?: (markdown: string) => void;
     onOpen: (number: number) => void;
-    search: (query: string, signal: AbortSignal) => Promise<CitableNote[]>;
 }
 
-export function useNoteEditor({
-    markdown,
-    stored,
-    editable,
-    copy,
-    titles,
-    onChange,
-    onOpen,
-    search,
-}: Options): Editor | null {
-    const current = useRef({ copy, onChange, stored, titles, onOpen, search });
-    current.current = { copy, onChange, stored, titles, onOpen, search };
+export function useNoteEditor({ markdown, stored, editable, copy, titles, onChange, onOpen }: Options): Editor | null {
+    const current = useRef({ copy, onChange, stored, titles, onOpen });
+    current.current = { copy, onChange, stored, titles, onOpen };
     const storedDoc = useRef<{ of: string; doc: Node | null }>({ of: '', doc: null });
 
     function asWritten(editor: Editor): string {
@@ -475,7 +464,6 @@ export function useNoteEditor({
                     onOpen: (number) => current.current.onOpen(number),
                 }),
                 CitationPicker.configure({
-                    search: (query, signal) => current.current.search(query, signal),
                     allowed: (transaction) => !fromElsewhere(transaction),
                 }),
             ],
