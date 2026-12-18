@@ -28,14 +28,30 @@ async function onBoard(check: (container: HTMLDivElement) => Promise<void>) {
         tags: [],
         by: { ...person, kind: 'person', client: 'web' },
         at: '2026-12-01T00:00:00Z',
-        card: { version: 1, value: { state: 1, assignee: person, due: null, external_reference: null } },
+        card: {
+            version: 1,
+            value: {
+                state: 1,
+                assignee: { id: 2, name: 'Scout', kind: 'agent' },
+                due: '2027-04-01',
+                external_reference: null,
+            },
+        },
+        assignee_has_access: false,
+    };
+    const plain = {
+        ...note,
+        number: 13,
+        title: 'Stock policy',
+        tags: ['policy'],
+        card: { version: 2, value: null },
         assignee_has_access: true,
     };
     const page = {
         component: 'Space',
         url: location.pathname + location.search,
         version: null,
-        props: { errors: {}, person, space, notes: [note], panel: null, note: null },
+        props: { errors: {}, person, space, notes: [note, plain], panel: null, note: null },
         flash: {},
         rescuedProps: [],
         rememberedState: {},
@@ -56,6 +72,26 @@ async function onBoard(check: (container: HTMLDivElement) => Promise<void>) {
         container.remove();
     }
 }
+
+test('the board and list keep the assignment when access ends and leave out former cards', async () => {
+    await onBoard(async (container) => {
+        const check = (selector: string) => {
+            const rows = container.querySelectorAll(selector);
+            expect(rows).toHaveLength(1);
+            expect(rows[0].textContent).toContain('Scout Agent · No access');
+            expect(rows[0].querySelector('time')?.textContent).toBe('1 Apr 2027');
+        };
+        check('[data-card]');
+        flushSync(() => container.querySelector<HTMLButtonElement>('#list')!.click());
+        check('[data-row]');
+        expect(container.querySelector('select[aria-label="Assignee"] option[value="2"]')?.textContent).toBe(
+            'Scout · Agent',
+        );
+        expect(container.querySelector('select[aria-label="Tag"] option[value="policy"]')).toBeNull();
+        flushSync(() => container.querySelector<HTMLButtonElement>('#notes')!.click());
+        expect(container.querySelector('[data-row="13"]')?.textContent).toContain('Stock policy');
+    });
+});
 
 test('swiping across board titles does not pick up work, and Back restores the board', async () => {
     await onBoard(async (container) => {

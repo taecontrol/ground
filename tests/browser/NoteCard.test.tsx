@@ -8,7 +8,7 @@ import { NoteCard } from '@/components/notes/NoteCard';
 import { LocaleProvider } from '@/i18n/locale';
 import type { Assignee } from '@/types';
 
-test('a focused state button keeps showing new card values between edits', () => {
+test('card updates show the current assignee and access without replacing focused edits', () => {
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);
     const mara = { id: 1, name: 'Mara Gil', kind: 'person' as const };
@@ -47,13 +47,17 @@ test('a focused state button keeps showing new card values between edits', () =>
         show(3, mara, null);
         expect(container.innerText).toContain(mara.name);
         expect(field.value).toBe('order-28');
+        show(4, { id: 3, name: 'Scout', kind: 'agent' }, null);
+        const assignee = container.querySelector<HTMLButtonElement>('[aria-controls="card-who"]')!;
+        expect(assignee.getAttribute('aria-label')).toBe('Assignee, Scout, Agent, No access');
+        expect(assignee.textContent).toContain('No access');
     } finally {
         root.unmount();
         container.remove();
     }
 });
 
-test('moving Done to the first column does not finish new cards', () => {
+test('new cards start in To do even after reordering and keep the selected agent', () => {
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);
     const note = {
@@ -65,7 +69,7 @@ test('moving Done to the first column does not finish new cards', () => {
             { id: 2, en: 'Doing', es: 'En curso', finished: false },
             { id: 1, en: 'To do', es: 'Por hacer', finished: false },
         ],
-        assignees: [],
+        assignees: [{ id: 1, name: 'Scout', kind: 'agent' as const }],
         assignee_has_access: true,
     };
     try {
@@ -78,6 +82,10 @@ test('moving Done to the first column does not finish new cards', () => {
         );
         flushSync(() => container.querySelector<HTMLButtonElement>('#create-card')!.click());
         expect(container.querySelector('[aria-controls="card-state"]')?.textContent).toBe('To do');
+        const assignee = container.querySelector<HTMLButtonElement>('[aria-controls="card-who"]')!;
+        flushSync(() => assignee.click());
+        flushSync(() => container.querySelector<HTMLButtonElement>('#card-who [role=menuitem]')!.click());
+        expect(assignee.getAttribute('aria-label')).toBe('Assignee, Scout, Agent');
     } finally {
         root.unmount();
         container.remove();
