@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { ReferenceErrors } from '@/components/notes/CardReference';
 import { NoteCard } from '@/components/notes/NoteCard';
+import { en } from '@/i18n/en';
 import { LocaleProvider } from '@/i18n/locale';
 import type { Assignee, Card } from '@/types';
 
@@ -113,7 +114,7 @@ test('replacing the add action with the state name field keeps the picker open',
 });
 
 test('a duplicate reference rejected after closing the note is still editable on return', async () => {
-    const { show, reference } = mountNote();
+    const { container, show, reference } = mountNote();
     const reply = Promise.withResolvers<never>();
     const request = vi.spyOn(http.getClient(), 'request').mockReturnValueOnce(reply.promise);
     onTestFinished(() => request.mockRestore());
@@ -121,10 +122,21 @@ test('a duplicate reference rejected after closing the note is still editable on
     enterReference(reference(), 'order-28');
     reference().blur();
     show(null);
-    await act(async () => {
-        reply.reject({ response: { status: 409, data: JSON.stringify({ reference_in_use: true }) } });
-    });
+    vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
+    try {
+        await act(async () => {
+            reply.reject({ response: { status: 409, data: JSON.stringify({ reference_in_use: true }) } });
+        });
+    } finally {
+        vi.unstubAllGlobals();
+    }
     show(card(1, ana));
     expect(reference().value).toBe('order-28');
     expect(reference().getAttribute('aria-invalid')).toBe('true');
+    expect(container.querySelector('[role=alert]')?.textContent).toBe(en.referenceTaken);
+    expect(reference().matches(':read-write')).toBe(true);
+    enterReference(reference(), 'order-29');
+    expect(reference().value).toBe('order-29');
+    expect(reference().getAttribute('aria-invalid')).toBe('false');
+    expect(container.querySelector('[role=alert]')).toBeNull();
 });
