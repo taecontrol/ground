@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::access::{Operation, Permit, Reached, Refusal, Rule, SpaceOperation, SpacePermit, SpaceRule, Stamp};
+use crate::access::{Operation, Permit, Reach, Reached, Refusal, Rule, SpaceOperation, SpacePermit, SpaceRule, Stamp};
 use crate::actions::{
     agents::{self, Loss},
     attachments, notes, trash,
@@ -118,27 +118,29 @@ impl Operation for Browse {
     const RULE: Rule = Rule::Anyone;
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Browsing> {
-        let viewer = permit.actor().member_id;
-        let reach = permit.reach().await?;
-        let mut spaces: Vec<Found> = reach
-            .under(SpaceRule::Read)
-            .map(|reached| Found {
-                space: Listed::of(&reached.space),
-                people: reached.people.len(),
-                on_list: reached.people.contains(&viewer),
-            })
-            .collect();
-        spaces.sort_by_key(|found| found.space.order());
+        Ok(browse(permit.actor(), &permit.reach().await?))
+    }
+}
 
-        Ok(Browsing {
-            is_admin: permit.actor().is_admin,
-            spaces,
-            has_deleted: reach.under(SpaceRule::Recover).next().is_some(),
-            unseen: reach.members_only().map(|members_only| Unseen {
-                members_only,
-                unattended: reach.under(SpaceRule::Claim).count(),
-            }),
+fn browse(actor: &Person, reach: &Reach) -> Browsing {
+    let mut spaces: Vec<Found> = reach
+        .under(SpaceRule::Read)
+        .map(|reached| Found {
+            space: Listed::of(&reached.space),
+            people: reached.people.len(),
+            on_list: reached.people.contains(&actor.member_id),
         })
+        .collect();
+    spaces.sort_by_key(|found| found.space.order());
+
+    Browsing {
+        is_admin: actor.is_admin,
+        spaces,
+        has_deleted: reach.under(SpaceRule::Recover).next().is_some(),
+        unseen: reach.members_only().map(|members_only| Unseen {
+            members_only,
+            unattended: reach.under(SpaceRule::Claim).count(),
+        }),
     }
 }
 
@@ -150,20 +152,14 @@ pub struct Trashed {
     pub deleted_by: Option<String>,
 }
 
-#[derive(Serialize)]
-pub struct Trash {
-    pub is_admin: bool,
-    pub spaces: Vec<Trashed>,
-}
-
 pub struct DeletedSpaces;
 
 impl Operation for DeletedSpaces {
-    type Output = Trash;
+    type Output = (Browsing, Vec<Trashed>);
 
     const RULE: Rule = Rule::Anyone;
 
-    async fn perform(self, permit: Permit<Self>) -> laravel::Result<Trash> {
+    async fn perform(self, permit: Permit<Self>) -> laravel::Result<Self::Output> {
         let reach = permit.reach().await?;
         let deleted: Vec<&Reached> = reach.under(SpaceRule::Recover).collect();
         let names = names(deleted.iter().filter_map(|reached| reached.space.deleted_by).collect()).await?;
@@ -178,10 +174,7 @@ impl Operation for DeletedSpaces {
             .collect();
         trashed.sort_by_key(|space| std::cmp::Reverse(space.deleted_at));
 
-        Ok(Trash {
-            is_admin: permit.actor().is_admin,
-            spaces: trashed,
-        })
+        Ok((browse(permit.actor(), &reach), trashed))
     }
 }
 
@@ -201,11 +194,11 @@ pub struct Unclaimed {
 pub struct UnattendedSpaces;
 
 impl Operation for UnattendedSpaces {
-    type Output = Unclaimed;
+    type Output = (Browsing, Unclaimed);
 
     const RULE: Rule = Rule::Admins;
 
-    async fn perform(self, permit: Permit<Self>) -> laravel::Result<Unclaimed> {
+    async fn perform(self, permit: Permit<Self>) -> laravel::Result<Self::Output> {
         let reach = permit.reach().await?;
         let mut spaces = Vec::new();
         for reached in reach.under(SpaceRule::Claim) {
@@ -216,10 +209,11 @@ impl Operation for UnattendedSpaces {
         }
         spaces.sort_by_key(|space| space.space.order());
 
-        Ok(Unclaimed {
+        let unclaimed = Unclaimed {
             members_only: reach.members_only().unwrap_or_default(),
             spaces,
-        })
+        };
+        Ok((browse(permit.actor(), &reach), unclaimed))
     }
 }
 
