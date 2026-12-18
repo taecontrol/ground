@@ -277,18 +277,15 @@ pub struct History {
     earlier: Vec<Edition>,
 }
 
-fn archived_texts(note: &Note) -> db::Builder {
-    db::table("note_versions")
-        .select([col("id").max()])
-        .filter(col("note_id").eq(note.id) & col("text_version").lt(note.text_version))
-        .group_by(["text_version"])
-}
-
 fn completed_sessions(note: &Note) -> db::Builder {
-    db::table("note_versions")
+    let versions = db::table("note_versions").filter(col("note_id").eq(note.id));
+    let last_saves = versions
+        .clone()
+        .filter(col("text_group").lt(note.text_group))
         .select([col("text_version").max()])
-        .filter(col("note_id").eq(note.id) & col("text_group").lt(note.text_group))
-        .group_by(["text_group"])
+        .group_by(["text_group"]);
+
+    versions.filter(col("text_version").is_in(last_saves))
 }
 
 pub struct ListVersions {
@@ -308,9 +305,9 @@ impl NoteOperation for ListVersions {
         let note = permit.note();
         let states = permit.space().states.0.clone();
         let cards = cards::history(note, 1).await?;
-        let rows = db::table("note_versions")
-            .filter(col("id").is_in(archived_texts(note)) & col("text_version").is_in(completed_sessions(note)))
+        let rows = completed_sessions(note)
             .select(["text_version", "text_by", "text_client", "text_at"])
+            .distinct()
             .order_by(col("text_version").desc())
             .get::<(i32, i64, Client, Timestamp)>()
             .await?;
@@ -323,19 +320,8 @@ impl NoteOperation for ListVersions {
                 at,
             })
             .collect();
-        let citations = citations::resolve(permit.readable_spaces(), &note.body).await?;
-        let note = permit.into_note();
-        let current = Snapshot {
-            edition: Edition {
-                text_version: note.text_version,
-                by: writer(&members, note.text_by, note.text_client),
-                at: note.text_at,
-            },
-            title: note.title,
-            body: note.body,
-            tags: note.tags.0,
-            citations,
-        };
+        let readable = permit.readable_spaces();
+        let current = Text::from(permit.into_note()).snapshot(&members, readable).await?;
 
         Ok(History {
             states,
@@ -361,30 +347,14 @@ impl NoteOperation for ShowVersion {
     }
 
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<Snapshot> {
-        let note = permit.note();
-        let saved = NoteVersion::query()
-            .filter(
-                NoteVersion::id.is_in(archived_texts(note))
-                    & NoteVersion::text_version.eq(self.version)
-                    & NoteVersion::text_version.is_in(completed_sessions(note)),
-            )
-            .first()
+        let saved = completed_sessions(permit.note())
+            .filter(col("text_version").eq(self.version))
+            .first::<NoteVersion>()
             .await?
             .ok_or(Refusal::NotFound)?;
         let members = members([saved.text_by]).await?;
-        let citations = citations::resolve(permit.readable_spaces(), &saved.body).await?;
 
-        Ok(Snapshot {
-            edition: Edition {
-                text_version: saved.text_version,
-                by: writer(&members, saved.text_by, saved.text_client),
-                at: saved.text_at,
-            },
-            title: saved.title,
-            body: saved.body,
-            tags: saved.tags.0,
-            citations,
-        })
+        Text::from(saved).snapshot(&members, permit.readable_spaces()).await
     }
 }
 
@@ -623,6 +593,22 @@ struct Text {
     by: i64,
     client: Client,
     at: Timestamp,
+}
+
+impl Text {
+    async fn snapshot(self, members: &HashMap<i64, Member>, readable: db::Builder) -> laravel::Result<Snapshot> {
+        Ok(Snapshot {
+            edition: Edition {
+                text_version: self.version,
+                by: writer(members, self.by, self.client),
+                at: self.at,
+            },
+            citations: citations::resolve(readable, &self.body).await?,
+            title: self.title,
+            body: self.body,
+            tags: self.tags,
+        })
+    }
 }
 
 impl From<Note> for Text {
