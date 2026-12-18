@@ -1,16 +1,18 @@
 import type { KeyboardEvent } from 'react';
 import { cn } from '@/lib/cn';
 import { pressable } from './Button';
+import { Icon, type IconName } from './Icon';
 
 interface Props<Id extends string> {
     label: string;
-    tabs: { id: Id; label: string }[];
+    segmented?: boolean;
+    tabs: { id: Id; label: string; icon?: IconName }[];
     selected: Id;
     controls: string;
     onSelect: (id: Id) => void;
 }
 
-export function Tabs<Id extends string>({ label, tabs, selected, controls, onSelect }: Props<Id>) {
+export function Tabs<Id extends string>({ label, tabs, selected, controls, onSelect, segmented }: Props<Id>) {
     function choose(id: Id) {
         onSelect(id);
         document.getElementById(id)?.focus();
@@ -32,7 +34,11 @@ export function Tabs<Id extends string>({ label, tabs, selected, controls, onSel
 
     return (
         <div
-            className="flex gap-[30px] border-b border-rule max-md:justify-between max-md:gap-0"
+            className={
+                segmented
+                    ? 'flex gap-1 rounded-button bg-tint p-0.5 max-md:gap-0'
+                    : 'flex gap-[30px] border-b border-rule max-md:justify-between max-md:gap-0'
+            }
             role="tablist"
             aria-label={label}
         >
@@ -47,15 +53,20 @@ export function Tabs<Id extends string>({ label, tabs, selected, controls, onSel
                     aria-selected={selected === tab.id}
                     className={cn(
                         pressable,
-                        'relative h-[46px] rounded-none text-[15px] font-medium text-sub hover:text-blue',
-                        'max-md:text-[14px] max-[375px]:text-[13px]',
-                        'aria-selected:font-bold aria-selected:text-blue',
-                        "aria-selected:after:absolute aria-selected:after:inset-x-0 aria-selected:after:-bottom-px aria-selected:after:content-['']",
-                        'aria-selected:after:h-[3px] aria-selected:after:rounded-small aria-selected:after:bg-current',
+                        segmented
+                            ? 'h-10 gap-1.5 rounded-small px-3 text-[15px] font-medium text-sub hover:text-blue aria-selected:bg-white aria-selected:font-semibold aria-selected:text-blue aria-selected:shadow-sm max-md:px-2.5 max-md:text-[14px] max-[365px]:px-2'
+                            : [
+                                  'relative h-[46px] rounded-none text-[15px] font-medium text-sub hover:text-blue',
+                                  'max-md:text-[14px] max-[375px]:text-[13px]',
+                                  'aria-selected:font-bold aria-selected:text-blue',
+                                  "aria-selected:after:absolute aria-selected:after:inset-x-0 aria-selected:after:-bottom-px aria-selected:after:content-['']",
+                                  'aria-selected:after:h-[3px] aria-selected:after:rounded-small aria-selected:after:bg-current',
+                              ],
                     )}
                     onClick={() => choose(tab.id)}
                     onKeyDown={(event) => move(event, index)}
                 >
+                    {tab.icon && <Icon name={tab.icon} className="size-[18px] max-md:hidden" />}
                     {tab.label}
                 </button>
             ))}

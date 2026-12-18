@@ -1,4 +1,18 @@
 const paths = {
+    notes: (
+        <>
+            <rect x="5" y="3" width="14" height="18" rx="2" />
+            <path d="M9 8h6m-6 4h6m-6 4h3" />
+        </>
+    ),
+    board: (
+        <>
+            <rect x="3" y="4" width="7" height="16" rx="1.5" />
+            <rect x="14" y="4" width="7" height="11" rx="1.5" />
+        </>
+    ),
+    list: <path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5" />,
+
     clock: (
         <>
             <circle cx="12" cy="12" r="9" />
