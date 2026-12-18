@@ -24,13 +24,16 @@ interface Guide {
     link: NewPairingLink | null;
 }
 
-type Problem = 'failure' | 'unconfirmed' | 'unanswered' | null;
+interface Problem {
+    word: 'failure' | 'unconfirmed' | 'unanswered';
+    target?: number | 'add' | 'pending';
+}
 
-function outcome(fresh: Keyring | null, done: boolean): Problem {
+function outcome(fresh: Keyring | null, done: boolean, target?: Problem['target']): Problem | null {
     if (!fresh) {
-        return 'unconfirmed';
+        return { word: 'unconfirmed', target };
     }
-    return done ? null : 'failure';
+    return done ? null : { word: 'failure', target };
 }
 
 export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[] }) {
@@ -38,19 +41,19 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
     const [editing, setEditing] = useState<{ id: number; value: string } | null>(null);
     const [removing, setRemoving] = useState<ListedPasskey | null>(null);
     const [guide, setGuide] = useState<Guide | null>(null);
-    const [problem, setProblem] = useState<Problem>(null);
+    const [problem, setProblem] = useState<Problem | null>(null);
     const [focus, setFocus] = useState<string | null>(null);
     const only = passkeys.length === 1;
     const pending = link !== null;
     const shown = guide?.link?.id ?? null;
     const naming = guide !== null && shown === null;
-    const watching = (pending || shown !== null || problem === 'unconfirmed') && !naming;
+    const watching = (pending || shown !== null || problem?.word === 'unconfirmed') && !naming;
     const { start, stop } = usePoll(
         WATCH_EVERY_MS,
         () => ({
             only: reload,
             onSuccess: (page) => {
-                setProblem((known) => (known === 'unconfirmed' ? null : known));
+                setProblem((known) => (known?.word === 'unconfirmed' ? null : known));
                 closeSpent(page.props as unknown as Keyring, shown);
             },
         }),
@@ -93,7 +96,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
     }
 
     function begin(passkey?: ListedPasskey) {
-        setProblem((known) => (known === 'unconfirmed' ? known : null));
+        setProblem((known) => (known?.word === 'unconfirmed' ? known : null));
         setEditing(passkey ? { id: passkey.id, value: passkey.name ?? '' } : null);
     }
 
@@ -106,7 +109,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
         await send('put', `/account/passkeys/${id}`, { name });
         const fresh = await refresh<Keyring>(reload);
         const current = fresh?.passkeys.find((key) => key.id === id);
-        setProblem(outcome(fresh, current?.name === name));
+        setProblem(outcome(fresh, current?.name === name, id));
         if (!fresh || (current && current.name !== name)) return;
         setEditing((draft) => (draft === editing || (!current && draft?.id === id) ? null : draft));
         setFocus(current ? `name-${id}` : 'add-key');
@@ -148,7 +151,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
         const earlier = new Set(passkeys.map((passkey) => passkey.id));
         const fresh = await refresh<Keyring>(reload);
         const created = fresh?.passkeys.find((passkey) => !earlier.has(passkey.id) && passkey.name === name);
-        setProblem(outcome(fresh, created !== undefined));
+        setProblem(outcome(fresh, created !== undefined, 'add'));
         if (created) {
             setGuide(null);
             setFocus(`name-${created.id}`);
@@ -168,9 +171,9 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
         if (fresh?.link && fresh.link.id !== link?.id) {
             setGuide(null);
             setFocus('pending');
-            setProblem('unanswered');
+            setProblem({ word: 'unanswered', target: 'pending' });
         } else {
-            setProblem(outcome(fresh, false));
+            setProblem(outcome(fresh, false, 'add'));
         }
     }
 
@@ -182,7 +185,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
 
     const message = problem && (
         <Message problem className="mt-4">
-            {copy[problem]}
+            {copy[problem.word]}
         </Message>
     );
 
@@ -214,7 +217,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
                                     onChange={(value) => setEditing({ id: passkey.id, value: passkeyNameInput(value) })}
                                     onDone={(name) => rename(passkey.id, name)}
                                 >
-                                    {message}
+                                    {problem?.target === passkey.id && message}
                                 </RenamePasskey>
                             )}
                         </div>
@@ -283,6 +286,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
                             <time className={keyDetail} dateTime={link.expires_at}>
                                 {fill(copy.linkExpires, { time: clock(link.expires_at) })}
                             </time>
+                            {problem?.target === 'pending' && message}
                         </div>
                         <Button
                             variant="outline"
@@ -311,7 +315,9 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
                     {copy.addKey}
                 </Button>
             </div>
-            {editing === null && !guide && message && <div className="ml-8">{message}</div>}
+            {problem && (!problem.target || (typeof problem.target === 'number' && problem.target !== editing?.id)) && (
+                <div className="ml-8">{message}</div>
+            )}
             {removing && (
                 <Dialog title={copy.removeKeyTitle} icon="key" clearsClose described onClose={keep}>
                     <DialogSubject>
@@ -339,7 +345,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
                     onStep={() => setProblem(null)}
                     onClose={closeGuide}
                 >
-                    {message}
+                    {problem?.target === 'add' && message}
                 </AddPasskey>
             )}
         </Section>

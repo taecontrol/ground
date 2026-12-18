@@ -110,3 +110,17 @@ test('an unsuccessful pairing link request keeps the chosen device name for retr
     expect(send).toHaveBeenCalledWith('post', '/account/pairing-links', { name: 'Study tablet' });
     expect(view.field()?.value).toBe('Study tablet');
 });
+
+test('a delayed rename error stays out of the add passkey dialog', async () => {
+    using view = account();
+    const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.send>>>();
+    send.mockReturnValueOnce(reply.promise);
+    view.click('Rename Laptop');
+    view.type('Desk');
+    view.click('Save');
+    view.click('Add passkey');
+    reply.resolve({ ok: false, status: 503, body: null });
+    await expect.poll(view.alert).toBeTruthy();
+    expect(document.querySelector('dialog[open]')).toBeTruthy();
+    expect(document.querySelector('dialog [role=alert]')).toBeNull();
+});

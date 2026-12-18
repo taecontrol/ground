@@ -187,6 +187,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onStep
                         <DialogSubject className="text-blue">
                             <strong className={dialogSubjectName}>{named}</strong>
                         </DialogSubject>
+                        {children}
                         {declined && (
                             <Message problem className="mt-[18px]">
                                 {copy.cancelled}
@@ -200,7 +201,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onStep
                         </DialogActions>
                     </>
                 )}
-                {children}
+                {stage !== 'create' && children}
                 {stage === 'link' && link && <Handoff link={link} onClose={onClose} />}
             </div>
         </Dialog>
