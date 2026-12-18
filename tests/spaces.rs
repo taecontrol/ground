@@ -723,3 +723,63 @@ async fn rights_over_a_space_end_on_the_next_call_when_a_role_or_a_membership_en
 
     Ok(())
 }
+
+#[laravel::test]
+async fn only_members_can_reorder_their_spaces_current_columns(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let open = space(&app, &a.member, "Sales", "open").await;
+    let private = space(&app, &a.member, "Operations", "members_only").await;
+    let reorder = |id: &str| app.put(format!("/spaces/{id}/columns"));
+    let edit = json!({"seen":[1,2,3],"order":[2,3,1]});
+    reorder(&open).json(edit.clone()).await.assert_unauthorized();
+    reorder(&open)
+        .with_cookies_from(&a.admin)
+        .json(edit.clone())
+        .await
+        .assert_forbidden();
+    for id in [&private[..], UNKNOWN] {
+        reorder(id)
+            .with_cookies_from(&a.admin)
+            .json(edit.clone())
+            .await
+            .assert_not_found();
+    }
+    for order in [json!([2, 2, 3]), json!([2, 3]), json!([1, 2, 4]), json!([1, 2, 3, 4])] {
+        reorder(&open)
+            .with_cookies_from(&a.member)
+            .json(json!({"seen":[1,2,3],"order":order}))
+            .await
+            .assert_unprocessable();
+    }
+    reorder(&open)
+        .with_cookies_from(&a.member)
+        .json(edit)
+        .await
+        .assert_no_content();
+    reorder(&open)
+        .with_cookies_from(&a.member)
+        .json(json!({"seen":[1,2,3],"order":[3,2,1]}))
+        .await
+        .assert_status(409);
+    app.get(format!("/spaces/{open}/history"))
+        .with_cookies_from(&a.other)
+        .await
+        .assert_inertia()
+        .equals("space.states.0.id", 2)
+        .has_count("space.history", 2);
+    app.get(format!("/spaces/{private}"))
+        .with_cookies_from(&a.member)
+        .await
+        .assert_inertia()
+        .equals("space.states.0.id", 1);
+    app.delete(format!("/spaces/{private}"))
+        .with_cookies_from(&a.member)
+        .await
+        .assert_no_content();
+    reorder(&private)
+        .with_cookies_from(&a.member)
+        .json(json!({"seen":[1,2,3],"order":[2,1,3]}))
+        .await
+        .assert_not_found();
+    Ok(())
+}

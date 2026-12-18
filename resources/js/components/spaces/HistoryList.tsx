@@ -1,10 +1,11 @@
 import { Avatar } from '@/components/ui/Avatar';
 import { fill, useLocale } from '@/i18n/locale';
 import { day } from '@/lib/dates';
-import type { HistoryLine } from '@/types';
+import type { CardState, HistoryLine } from '@/types';
 import type { Copy } from '@/i18n/en';
 
-function told(line: HistoryLine, copy: Copy, community: string): string {
+function told(line: HistoryLine, copy: Copy, community: string, stateName: (id: number) => string): string {
+    if (line.kind === 'columns_reordered') return fill(copy.reordered, { order: line.to.map(stateName).join(' → ') });
     const values = { community, name: line.subject ?? '', from: line.from ?? '', to: line.to ?? '' };
 
     switch (line.kind) {
@@ -47,7 +48,15 @@ function told(line: HistoryLine, copy: Copy, community: string): string {
     }
 }
 
-export function HistoryList({ lines, community }: { lines: HistoryLine[]; community: string }) {
+export function HistoryList({
+    lines,
+    community,
+    states,
+}: {
+    lines: HistoryLine[];
+    community: string;
+    states: CardState[];
+}) {
     const { copy, locale } = useLocale();
 
     return (
@@ -62,7 +71,13 @@ export function HistoryList({ lines, community }: { lines: HistoryLine[]; commun
                     >
                         <Avatar name={who} className="size-9 text-[13px]" />
                         <div className="min-w-0 flex-1 text-[15px] leading-[1.45] wrap-anywhere">
-                            <strong className="font-semibold">{who}</strong> {told(line, copy, community)}
+                            <strong className="font-semibold">{who}</strong>{' '}
+                            {told(
+                                line,
+                                copy,
+                                community,
+                                (id) => states.find((s) => s.id === id)?.[locale] ?? String(id),
+                            )}
                             <div className="mt-1 text-[13px] text-sub">{day(line.at, locale)}</div>
                         </div>
                     </li>
