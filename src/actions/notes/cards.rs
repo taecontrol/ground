@@ -8,12 +8,13 @@ use serde::{Deserialize, Serialize};
 
 use super::{Writer, archive, digest, members, receipt, writer};
 use crate::access::{NoteOperation, NotePermit, SpaceRule};
-use crate::models::{Client, Member, Note, Receipt};
+use crate::models::{Client, Member, MemberKind, Note, Receipt};
 
 #[derive(Serialize)]
 pub struct Assignee {
     pub id: i64,
     name: String,
+    kind: MemberKind,
 }
 
 pub async fn assignees<O>(permit: &NotePermit<O>) -> laravel::Result<Vec<Assignee>> {
@@ -22,8 +23,9 @@ pub async fn assignees<O>(permit: &NotePermit<O>) -> laravel::Result<Vec<Assigne
         .await?
         .into_iter()
         .map(|person| Assignee {
-            id: person.member_id,
-            name: person.name().to_owned(),
+            id: person.id,
+            name: person.name,
+            kind: person.kind,
         })
         .collect::<Vec<_>>();
     people.sort_by_key(|person| person.name.to_lowercase());
@@ -58,6 +60,7 @@ impl Card {
             assignee: Assignee {
                 id,
                 name: members[&id].name.clone(),
+                kind: members[&id].kind,
             },
             due,
             external_reference,

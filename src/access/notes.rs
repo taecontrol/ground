@@ -6,7 +6,7 @@ use laravel::str::Uuid;
 use super::spaces::{admits, lists, readable_by};
 use super::{Admitted, Evidence, Refusal, Stamp, admit};
 use crate::access::{Reached, SpaceRule};
-use crate::models::{Note, Person, Space};
+use crate::models::{Member, Note, Person, Space};
 
 pub trait NoteOperation: Sized + Send {
     type Output: Send;
@@ -53,35 +53,23 @@ impl<O> NotePermit<O> {
         readable_by(&self.actor)
     }
 
-    pub async fn readers(&self) -> laravel::Result<Vec<Person>> {
-        let active = Person::query()
-            .with(Person::member)
-            .filter(Person::removed_at.is_null());
-        let candidates = if self.space().is_open() {
-            active
-        } else {
-            active.filter(Person::member_id.is_in(self.reached.people.clone()))
-        };
-        Ok(candidates
+    pub async fn readers(&self) -> laravel::Result<Vec<Member>> {
+        let ids = super::agents::readers(&self.reached, None, false).await?;
+        Member::query()
+            .filter(Member::id.is_in(ids.into_iter().collect::<Vec<_>>()))
             .get()
-            .await?
-            .into_iter()
-            .filter(|person| admits(SpaceRule::Read, person, &self.reached).is_ok())
-            .collect())
+            .await
     }
 
     pub async fn can_assign(&self, member: i64) -> laravel::Result<bool>
     where
         O: NoteOperation,
     {
-        let active = Person::query().filter(Person::member_id.eq(member) & Person::removed_at.is_null());
-        let candidate = if O::RULE == SpaceRule::Read {
-            active
-        } else {
-            active.shared_lock()
-        };
-        let person = candidate.first().await?;
-        Ok(person.is_some_and(|person| admits(SpaceRule::Read, &person, &self.reached).is_ok()))
+        Ok(
+            super::agents::readers(&self.reached, Some(&[member]), O::RULE != SpaceRule::Read)
+                .await?
+                .contains(&member),
+        )
     }
 
     pub fn into_note(self) -> Note {

@@ -42,6 +42,8 @@ pub struct Listing {
     pub only_admin: bool,
     pub alone: bool,
     pub people: Vec<Listed>,
+    pub agents: Vec<super::agents::Listed>,
+    pub spaces: Vec<super::agents::Available>,
     pub links: Option<Vec<PendingLink>>,
     pub former: Option<Vec<Former>>,
 }
@@ -147,7 +149,10 @@ impl Operation for Directory {
             None
         };
 
+        let (agents, spaces) = super::agents::directory(&permit).await?;
         Ok(Listing {
+            agents,
+            spaces,
             is_admin: viewer.is_admin,
             only_admin: viewer.is_admin && admins == 1,
             alone: people.len() == 1 && former.is_empty(),
@@ -297,6 +302,7 @@ async fn end(mut person: Person, stamp: Stamp) -> laravel::Result<()> {
         revoked_through: stamp.client(),
     })
     .await?;
+    super::agents::end_owned(person.member_id, stamp).await?;
     pairing::cancel(person.member_id, stamp).await?;
     recovery::cancel_for(person.member_id).await?;
 

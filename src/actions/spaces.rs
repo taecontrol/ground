@@ -9,7 +9,10 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::access::{Operation, Permit, Reached, Refusal, Rule, SpaceOperation, SpacePermit, SpaceRule, Stamp};
-use crate::actions::{attachments, trash};
+use crate::actions::{
+    agents::{self, Loss},
+    attachments, trash,
+};
 use crate::models::{
     Change, Member, Note, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, SpacePurge, Visibility,
 };
@@ -23,7 +26,7 @@ pub struct Listed {
 }
 
 impl Listed {
-    fn of(space: &Space) -> Self {
+    pub(super) fn of(space: &Space) -> Self {
         Self {
             id: space.id,
             name: space.name.clone(),
@@ -267,6 +270,7 @@ pub struct Shown {
     pub on_list: bool,
     pub can_keep: bool,
     pub people: Vec<OnList>,
+    pub agents: Vec<agents::InSpace>,
     pub candidates: Option<Vec<OnList>>,
     pub history: Option<Vec<HistoryLine>>,
     pub trash_count: Option<u64>,
@@ -347,6 +351,7 @@ impl SpaceOperation for ShowSpace {
             on_list,
             can_keep: permit.may(SpaceRule::Keep),
             people,
+            agents: agents::in_space(self.space).await?,
             candidates,
             history,
             trash_count,
@@ -570,6 +575,16 @@ impl SpaceOperation for CloseSpace {
     async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<Closed> {
         let stamp = permit.stamp();
         let still_visible = permit.may(SpaceRule::Write);
+        if permit.space().is_open() {
+            agents::cut(
+                self.space,
+                Loss::Closing {
+                    remaining: permit.people(),
+                },
+                stamp,
+            )
+            .await?;
+        }
         let mut space = permit.into_space();
         if space.is_open() {
             update!(space {
@@ -672,6 +687,15 @@ impl SpaceOperation for TakeOff {
             .filter(SpaceMember::space_id.eq(self.space) & SpaceMember::member_id.eq(person))
             .delete()
             .await?;
+        agents::cut(
+            self.space,
+            Loss::Departure {
+                person,
+                open: permit.space().is_open(),
+            },
+            stamp,
+        )
+        .await?;
         if person == stamp.author() {
             record(self.space, SpaceEventKind::Left, stamp, None, None).await
         } else {
@@ -853,12 +877,18 @@ async fn history(space: Uuid) -> laravel::Result<Vec<HistoryLine>> {
         .get()
         .await?;
     let departed = departures(space).await?;
+    let retired: Vec<(i64, Timestamp)> = db::table("agent_grants as g")
+        .join("agents as a", col("a.member_id").eq(col("g.agent_id")))
+        .filter(col("g.space_id").eq(space) & col("a.removed_at").is_not_null())
+        .select(["a.member_id", "a.removed_at"])
+        .get()
+        .await?;
     let names = names(
         events
             .iter()
             .flat_map(|event| [Some(event.actor_id), event.subject_id])
             .flatten()
-            .chain(departed.iter().map(|(person, _)| *person))
+            .chain(departed.iter().chain(&retired).map(|(person, _)| *person))
             .collect(),
     )
     .await?;
@@ -872,6 +902,14 @@ async fn history(space: Uuid) -> laravel::Result<Vec<HistoryLine>> {
             to: event.detail.as_ref().and_then(|d| d.get("to")).cloned(),
             at: event.created_at,
         })
+        .chain(retired.iter().map(|(agent, at)| HistoryLine {
+            kind: LineKind::Derived("agent_departed"),
+            actor: None,
+            subject: names.get(agent).cloned(),
+            from: None,
+            to: None,
+            at: *at,
+        }))
         .chain(departed.iter().map(|(person, at)| HistoryLine {
             kind: LineKind::Derived("departed"),
             actor: None,
