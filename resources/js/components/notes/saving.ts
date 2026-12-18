@@ -304,8 +304,13 @@ export function release(opening: string) {
     patch(opening, { released: true });
 }
 
+export function saved(number: number): boolean {
+    return ![...sessions.values()].some((session) => session.number === number && unsaved(session));
+}
+
 export function saveNow(space: string): Promise<void> {
-    const pending = (session: Session) => session.space === space && session.saving === 'pending' && unsaved(session);
+    const pending = (session: Session) =>
+        session.space === space && (session.saving === 'pending' || session.saving === 'retrying') && unsaved(session);
     for (const session of sessions.values()) {
         if (pending(session) && !session.sending) {
             push(session.opening);

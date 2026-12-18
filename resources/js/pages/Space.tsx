@@ -2,7 +2,7 @@ import { Head, router, usePage, usePoll } from '@inertiajs/react';
 import { createElement, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { NoteList } from '@/components/notes/NoteList';
 import { MovedNotice, PurgeDialog, TrashList, type Purging } from '@/components/notes/Trash';
-import { saveNow, uuid } from '@/components/notes/saving';
+import { saved, saveNow, uuid } from '@/components/notes/saving';
 import { HistoryList } from '@/components/spaces/HistoryList';
 import { PeoplePanel } from '@/components/spaces/PeoplePanel';
 import { SettingsDialog, type Review } from '@/components/spaces/SettingsDialog';
@@ -176,6 +176,10 @@ export default function Space() {
 
     async function trashNote(number: number) {
         await saveNow(space.id);
+        if (!saved(number)) {
+            setProblem('actionFailed');
+            return;
+        }
         const reply = await send('delete', `/notes/${number}`);
         router.clearHistory();
         if (!reply.ok) {
@@ -289,7 +293,7 @@ export default function Space() {
                     {alert}
                 </div>
             )}
-            {moved !== null && member && !reading && (
+            {moved !== null && member && !reading && !notes.some((row) => row.number === moved) && (
                 <div className="mx-7 mt-4 flex-none max-md:mx-4">
                     <MovedNotice number={moved} onUndo={() => undo(moved)} />
                 </div>
