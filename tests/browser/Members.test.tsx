@@ -103,7 +103,7 @@ test('a rename appears immediately and a rejected change keeps the draft for ret
     }
 });
 
-test('saving a grant or pausing an agent keeps keyboard focus on the control', async () => {
+test('agent actions keep focus on the control or return it to the list after deletion', async () => {
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);
     const request = vi.mocked(api.change);
@@ -145,7 +145,33 @@ test('saving a grant or pausing an agent keeps keyboard focus on the control', a
             await expect.poll(() => control.getAttribute('aria-busy')).not.toBe('true');
             expect.soft(document.activeElement === control).toBe(true);
         }
-        expect(request).toHaveBeenCalledTimes(2);
+        const deletion = Promise.withResolvers<Awaited<ReturnType<typeof api.change>>>();
+        request.mockReturnValueOnce(deletion.promise);
+        flushSync(() => button('Delete agent').click());
+        const confirm = [...container.querySelectorAll<HTMLButtonElement>('dialog button')].find(
+            (b) => b.textContent === 'Delete agent',
+        )!;
+        confirm.focus();
+        flushSync(() => confirm.click());
+        flushSync(() =>
+            root.render(
+                <LocaleProvider initial="en">
+                    <Directory listing={{ ...listing, agents: [] }} viewer={1} community="Acme" />
+                </LocaleProvider>,
+            ),
+        );
+        const focusAtClose = new Promise<Element | null>((resolve) => {
+            const observer = new MutationObserver(() => {
+                if (!confirm.isConnected) {
+                    observer.disconnect();
+                    resolve(document.activeElement);
+                }
+            });
+            observer.observe(container, { childList: true, subtree: true });
+        });
+        deletion.resolve({ ok: true, status: 204, body: null, problem: null });
+        expect(await focusAtClose).toBe(button('Li Wei'));
+        expect(request).toHaveBeenCalledTimes(3);
     } finally {
         request.mockReset();
         root.unmount();

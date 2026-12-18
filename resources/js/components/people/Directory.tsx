@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { Button, pressable } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
@@ -64,19 +65,21 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
             if (rename && action.kind === 'rename') open({ ...action, draft: rename.name });
             return;
         }
-        open((current) => (current === action ? null : current));
-        if (!reply.problem && reply.body?.id) {
-            setQuery('');
-            setSelected(reply.body.id);
+        if (action) {
+            flushSync(() => {
+                open((current) => (current === action ? null : current));
+                if (!reply.problem && reply.body?.id) {
+                    setQuery('');
+                    setSelected(reply.body.id);
+                }
+            });
         }
-        requestAnimationFrame(() => {
-            if (document.activeElement !== document.body) return;
-            if (action?.kind === 'remove' && !reply.problem) {
-                (search.current ?? row(0))?.focus();
-            } else {
-                (inspector.current ?? search.current ?? row(0))?.focus();
-            }
-        });
+        if (document.activeElement !== document.body) return;
+        if (action?.kind === 'remove' && !reply.problem) {
+            (search.current ?? row(0))?.focus();
+        } else {
+            (inspector.current ?? search.current ?? row(0))?.focus();
+        }
     }
     const shell = useRef<HTMLDivElement>(null);
     const search = useRef<HTMLInputElement>(null);
