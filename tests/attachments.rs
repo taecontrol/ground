@@ -1,6 +1,6 @@
 mod support;
 
-use app::models::Attachment;
+use app::models::{Attachment, Client};
 use laravel::db::{self, col};
 use laravel::http::client::Attachment as Upload;
 use laravel::storage::{self, FakeDisk};
@@ -13,6 +13,7 @@ use serde_json::Value;
 struct Acme {
     marta: TestResponse,
     li: TestResponse,
+    li_id: i64,
     billing: String,
     terms: i64,
     disk: FakeDisk,
@@ -24,6 +25,7 @@ async fn acme(app: &Application) -> laravel::Result<Acme> {
     let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
     let li = support::person("Li Wei", "li@acme.example", false).await?;
     let marta = support::sign_in(app, &marta).await;
+    let li_id = li.member_id;
     let li = support::sign_in(app, &li).await;
     let billing = space(app, &marta, "Billing", "open").await;
     let terms = create(app, &marta, &billing, "Terms", "Monthly").await;
@@ -31,6 +33,7 @@ async fn acme(app: &Application) -> laravel::Result<Acme> {
     Ok(Acme {
         marta,
         li,
+        li_id,
         billing,
         terms,
         disk,
@@ -287,9 +290,11 @@ async fn a_removed_file_leaves_the_note_and_stays_stored_with_who_removed_it(app
     let contract = attached(&app, &acme.marta, acme.terms, pdf("contract.pdf")).await;
     attached(&app, &acme.marta, acme.terms, Upload::fake_image("dock.png", 8, 8)).await;
 
-    remove(&app, &acme.marta, acme.terms, &contract)
+    app.post(format!("/spaces/{}/membership", acme.billing))
+        .with_cookies_from(&acme.li)
         .await
-        .assert_no_content();
+        .assert_successful();
+    remove(&app, &acme.li, acme.terms, &contract).await.assert_no_content();
     remove(&app, &acme.marta, acme.terms, &contract)
         .await
         .assert_no_content();
@@ -305,8 +310,8 @@ async fn a_removed_file_leaves_the_note_and_stays_stored_with_who_removed_it(app
         .await?;
     assert_eq!(removed.id.to_string(), contract);
     assert_eq!(removed.name, "contract.pdf");
-    assert!(removed.removed_by.is_some());
-    assert!(removed.removed_client.is_some());
+    assert_eq!(removed.removed_by, Some(acme.li_id));
+    assert_eq!(removed.removed_client, Some(Client::Web));
     acme.disk.assert_exists(&contract).await;
 
     Ok(())
