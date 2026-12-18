@@ -92,8 +92,11 @@ jobs:
             - name: Code carries no comments
               run: |
                   policy="Code carries no comments. Put a decision in an ADR and every other reason in a name, a type, or a test."
-                  bash .github/reject.sh "$policy" '^\s*(//|/\*|<!--)' -- '*.rs' '*.ts' '*.tsx' '*.css' '*.html' ':!.agents'
-                  bash .github/reject.sh "$policy" '^\s*#([^!]|$)' -- '*.sh' '*.yml' '*.yaml' 'Dockerfile' ':!pnpm-lock.yaml'
+                  strings='("[^"\\]*(?:\\.[^"\\]*)*"|\x27[^\x27\\]*(?:\\.[^\x27\\]*)*\x27|\x60[^\x60]*\x60)(*SKIP)(*F)'
+                  bash .github/reject.sh "$policy" "$strings"'|(?<!\\)//|/\*|<!--' \
+                      -- '*.rs' '*.ts' '*.tsx' '*.css' '*.html' ':!.agents'
+                  bash .github/reject.sh "$policy" "$strings"'|(?:^|\s)#(?!\!)' \
+                      -- '*.sh' '*.yml' '*.yaml' '*.toml' 'Dockerfile' ':!pnpm-lock.yaml'
 
             - name: Stylesheets hold no classes
               run: |
