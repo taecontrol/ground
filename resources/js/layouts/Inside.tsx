@@ -84,7 +84,7 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                     aria-current={onPeople ? 'page' : undefined}
                 >
                     <Icon name="people" className={cn(!onPeople && 'text-sub')} />
-                    {copy.people}
+                    {copy.members}
                 </Link>
                 <div className="-mt-3 flex min-h-0 flex-col border-t border-rule pt-2 max-md:hidden">
                     <SpacesNav />
@@ -131,7 +131,7 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                             onClick={() => setBrowsing(false)}
                         >
                             <Icon name="people" className={cn(!onPeople && 'text-sub')} />
-                            {copy.people}
+                            {copy.members}
                         </Link>
                         <div className="mt-2 flex min-h-0 flex-col border-t border-rule pt-2">
                             <SpacesNav onLeave={() => setBrowsing(false)} />

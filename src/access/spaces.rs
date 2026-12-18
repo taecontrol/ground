@@ -64,14 +64,7 @@ impl<O> SpacePermit<O> {
         if ids.is_empty() {
             return Ok(HashSet::new());
         }
-        Ok(Person::query()
-            .filter(Person::removed_at.is_null() & Person::member_id.is_in(ids))
-            .get()
-            .await?
-            .into_iter()
-            .filter(|person| admits(SpaceRule::Read, person, &self.reached).is_ok())
-            .map(|person| person.member_id)
-            .collect())
+        super::agents::readers(&self.reached, Some(&ids), false).await
     }
 
     pub fn into_space(self) -> Space {

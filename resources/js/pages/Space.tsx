@@ -444,8 +444,8 @@ export default function Space() {
                             />
                         ) : (
                             <PaneEmptyState
-                                title={alone ? copy.onlyOneHere : copy.noNotes}
-                                sheets={Math.max(1, space.people.length)}
+                                title={alone && !space.agents.length ? copy.onlyOneHere : copy.noNotes}
+                                sheets={Math.max(1, space.people.length + space.agents.length)}
                             >
                                 {!member && (
                                     <>
@@ -541,6 +541,7 @@ export default function Space() {
                                 onAdding={() => show('adding')}
                                 onAdd={adds}
                                 onRemove={removes}
+                                onRevoke={(id) => act('delete', base + '/agents/' + id)}
                                 onJoin={join}
                                 onLeave={leave}
                             />

@@ -11,8 +11,8 @@ import type { Assignee } from '@/types';
 test('a focused state button keeps showing new card values between edits', () => {
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);
-    const mara = { id: 1, name: 'Mara Gil' };
-    const ana = { id: 2, name: 'Ana Sol' };
+    const mara = { id: 1, name: 'Mara Gil', kind: 'person' as const };
+    const ana = { id: 2, name: 'Ana Sol', kind: 'person' as const };
     function show(version: number, assignee: Assignee, due: string | null) {
         const note = {
             number: 12,
@@ -128,7 +128,7 @@ test('replacing the add action with the state name field keeps the picker open',
 test('a duplicate reference rejected after closing the note is still editable on return', async () => {
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);
-    const person = { id: 1, name: 'Ana Sol' };
+    const person = { id: 1, name: 'Ana Sol', kind: 'person' as const };
     const note = {
         number: 12,
         can_write: true,

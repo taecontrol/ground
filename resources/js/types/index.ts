@@ -69,6 +69,8 @@ export type SpaceEventKind =
     | 'claimed'
     | 'deleted'
     | 'restored'
+    | 'agent_access'
+    | 'agent_departed'
     | 'departed'
     | 'guide_set'
     | 'guide_cleared'
@@ -111,6 +113,7 @@ export interface ShownSpace extends ListedSpace {
     on_list: boolean;
     can_keep: boolean;
     people: SpacePerson[];
+    agents: SpaceAgent[];
     candidates: SpacePerson[] | null;
     history: HistoryLine[] | null;
     trash_count: number | null;
@@ -161,7 +164,24 @@ export interface FormerMember {
     removed_by: string | null;
 }
 
+export type Grant = 'read' | 'write';
+export interface Agent {
+    id: number;
+    name: string;
+    blocked: boolean;
+    paused: boolean;
+}
+export interface SpaceAgent extends Agent {
+    owner: string;
+    access: Grant;
+}
+export interface ListedAgent extends Agent {
+    owner_id: number;
+    grants: { space_id: string; access: Grant }[] | null;
+}
 export interface Listing {
+    agents: ListedAgent[];
+    spaces: (ListedSpace & { on_list: boolean })[];
     is_admin: boolean;
     only_admin: boolean;
     alone: boolean;
@@ -270,7 +290,7 @@ export interface CardState {
     finished: boolean;
 }
 
-export type Assignee = { id: number; name: string };
+export type Assignee = { id: number; name: string; kind: NoteWriter['kind'] };
 export type CardValues = { state: number; assignee: Assignee; due: string | null; external_reference: string | null };
 export type Card = { version: number; value: CardValues | null };
 export type CardRevision = Card & { by: NoteWriter; at: string };

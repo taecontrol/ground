@@ -10,6 +10,7 @@ use crate::actions::{confirmations, sessions};
 use crate::config::session::SessionLimits;
 use crate::models::{Client, Community, Person};
 
+mod agents;
 mod notes;
 mod spaces;
 
@@ -134,6 +135,9 @@ pub enum Refusal {
     #[error("Only people in this Space can do this.")]
     #[status(403)]
     NotOnList,
+    #[error("Only the owner can do this.")]
+    #[status(403)]
+    OwnerOnly,
     #[error("A members-only Space keeps at least one person.")]
     #[status(409)]
     OnlyMember,

@@ -29,6 +29,7 @@ pub enum SpaceEventKind {
     ColumnsReordered,
     StateAdded,
     StateEdited,
+    AgentAccess,
 }
 
 #[model]
@@ -47,9 +48,22 @@ pub struct SpaceEvent {
 #[derive(Serialize)]
 #[serde(untagged)]
 pub enum Change {
-    Text { from: Option<String>, to: Option<String> },
-    State { from: Option<State>, to: State },
-    Columns { from: Vec<i32>, to: Vec<i32> },
+    Grant {
+        from: Option<crate::models::Access>,
+        to: Option<crate::models::Access>,
+    },
+    Text {
+        from: Option<String>,
+        to: Option<String>,
+    },
+    State {
+        from: Option<State>,
+        to: State,
+    },
+    Columns {
+        from: Vec<i32>,
+        to: Vec<i32>,
+    },
 }
 
 impl SpaceEvent {

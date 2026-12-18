@@ -3,7 +3,7 @@ use laravel::http::middleware::{LimitUploads, Throttle, Timeout};
 use laravel::prelude::*;
 
 use crate::http::handlers::{
-    account, admins, attachments, cards, citable_notes, communities, confirmation_options, confirmations,
+    account, admins, agents, attachments, cards, citable_notes, communities, confirmation_options, confirmations,
     deleted_spaces, home, invites, join_passkey_options, joins, note_openings, note_search, note_versions, notes,
     pairing_links, pairing_passkey_options, pairings, passkey_options, passkeys, people, recoveries,
     recovery_passkey_options, recovery_requests, sessions, setup_passkey_options, setup_requests, sign_in_options,
@@ -18,6 +18,15 @@ pub fn routes(route: &mut Router) {
         route.get("/about", communities::show);
         route.post("/sign-out", sessions::destroy);
 
+        route.post("/agents", agents::store);
+        route.put("/agents/{agent}", agents::update);
+        route.delete("/agents/{agent}", agents::destroy);
+        route.put("/agents/{agent}/pause", agents::pause);
+        route.delete("/agents/{agent}/pause", agents::resume);
+        route.put("/agents/{agent}/block", agents::block);
+        route.delete("/agents/{agent}/block", agents::unblock);
+        route.put("/spaces/{space}/agents/{agent}", agents::grant);
+        route.delete("/spaces/{space}/agents/{agent}", agents::revoke);
         route.get("/people", people::index);
         route.delete("/people/{person}", people::destroy);
         route.post("/people/{person}/admin", admins::store);

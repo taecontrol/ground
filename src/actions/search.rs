@@ -9,7 +9,7 @@ use serde::Serialize;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::access::{NoteOperation, NotePermit, Operation, Permit, Rule, SpaceRule};
-use crate::actions::{citations, notes};
+use crate::actions::{citations, notes, notes::cards::Assignee};
 use crate::models::{Community, Note, Space, State};
 
 pub struct FindNotes {
@@ -28,7 +28,7 @@ pub struct Results {
     community: String,
     spaces: BTreeMap<Uuid, SearchSpace>,
     tags: BTreeSet<String>,
-    assignees: BTreeMap<i64, String>,
+    assignees: BTreeMap<i64, Assignee>,
     hits: Vec<Hit>,
 }
 
@@ -82,7 +82,7 @@ impl Operation for FindNotes {
         let assignees = notes::members(choices.iter().filter_map(|row| row.1))
             .await?
             .into_iter()
-            .map(|(id, member)| (id, member.name))
+            .map(|(id, member)| (id, Assignee::from(member)))
             .collect();
         let tags = choices.into_iter().flat_map(|(tags, _)| tags.0).collect();
         let mut results = Results {

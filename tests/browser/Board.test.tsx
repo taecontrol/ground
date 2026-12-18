@@ -9,13 +9,14 @@ import Space from '@/pages/Space';
 async function onBoard(check: (container: HTMLDivElement) => Promise<void>) {
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);
-    const person = { id: 1, name: 'Ana Sol' };
+    const person = { id: 1, name: 'Ana Sol', kind: 'person' };
     const space = {
         id: 'operations',
         name: 'Operations',
         visibility: 'open',
         on_list: true,
         people: [person],
+        agents: [],
         states: [
             { id: 1, en: 'To do', es: 'Por hacer', finished: false },
             { id: 2, en: 'Doing', es: 'En curso', finished: false },

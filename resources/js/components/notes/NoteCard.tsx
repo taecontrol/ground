@@ -1,3 +1,4 @@
+import { AgentBadge } from '@/components/notes/Attribution';
 import { saveCard, type Change, type Edit } from './cards';
 import { useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -44,7 +45,7 @@ function Calendar() {
 const value = 'flex items-center gap-2 text-[15px] font-medium text-ink';
 const staticValue = 'min-h-10 px-2.5 max-md:min-h-11';
 
-type Option = { id: number; name: string };
+type Option = { id: number; name: string; kind?: Assignee['kind'] };
 
 function Choice({
     id,
@@ -97,7 +98,9 @@ function Choice({
                             if (!open) setAdding(false);
                             onOpenChange(open);
                         }}
-                        label={[label, selection.name, description].filter(Boolean).join(', ')}
+                        label={[label, selection.name, selection.kind === 'agent' && copy.agentBadge, description]
+                            .filter(Boolean)
+                            .join(', ')}
                         trigger={
                             <>
                                 <span className={cn(value, 'min-w-0 text-left wrap-anywhere')}>
@@ -412,7 +415,10 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
         if (intent?.kind === 'clear_date') return copy.clearDate;
         if (intent?.kind === 'assignee') {
             const person = assignees.find((p) => p.id === intent.assignee);
-            if (person) return fill(copy.assignTo, { name: person.name });
+            if (person)
+                return fill(copy.assignTo, {
+                    name: person.kind === 'agent' ? person.name + ' · ' + copy.agentBadge : person.name,
+                });
         }
         return copy.applyCard;
     }
@@ -490,7 +496,8 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                                             <>
                                                 <Person name={person.name} />
                                                 <span className="min-w-0 wrap-anywhere">
-                                                    {person.name}
+                                                    {person.name}{' '}
+                                                    {person.kind && <AgentBadge writer={{ kind: person.kind }} />}
                                                     {lost && person.id === data.assignee?.id && (
                                                         <span className="ml-2 text-[13px] font-normal text-sub">
                                                             {copy.noAccess}
