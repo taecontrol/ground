@@ -108,6 +108,7 @@ test('replacing the add action with the state name field keeps the picker open',
     flushSync(() =>
         document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
     );
+    expect(state.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(state);
 });
 
