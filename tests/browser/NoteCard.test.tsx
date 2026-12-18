@@ -79,10 +79,16 @@ test('card updates preserve focus on the state button and an unfinished referenc
     expect(container.innerText).toContain(mara.name);
     expect(reference()?.value).toBe('order-28');
     expect(document.activeElement).toBe(reference());
+    flushSync(() => reference().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     show(card(4, scout));
     const assignee = container.querySelector<HTMLButtonElement>('[aria-controls="card-who"]')!;
     expect(assignee.getAttribute('aria-label')).toBe('Assignee, Scout, Agent, No access');
     expect(assignee.textContent).toContain('No access');
+    flushSync(() => assignee.click());
+    const options = container.querySelector('#card-who')!;
+    expect(options.textContent).toContain(mara.name);
+    expect(options.textContent).toContain(ana.name);
+    expect(options.textContent).not.toContain('No access');
 });
 
 test('new cards start in To do even after reordering and keep the selected agent', () => {
