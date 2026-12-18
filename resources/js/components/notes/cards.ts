@@ -1,6 +1,12 @@
 import { router } from '@inertiajs/react';
 import { send } from '@/lib/api';
-import type { Card, CardRevision, CardState } from '@/types';
+import type { Card, CardRevision, CardState, CardValues, NoteRow } from '@/types';
+
+export type CardRow = NoteRow & { card: { value: CardValues } };
+
+export function isCard(row: NoteRow): row is CardRow {
+    return row.card.value !== null;
+}
 
 export type Change =
     | { kind: 'create'; state: number; assignee: number; due: string | null; external_reference: string | null }

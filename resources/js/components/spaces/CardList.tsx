@@ -1,11 +1,12 @@
 import { AgentBadge } from '@/components/notes/Attribution';
 import { dueDate } from '@/components/notes/CardHistory';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
+import type { CardRow } from '@/components/notes/cards';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Filter } from '@/components/ui/Filter';
 import { useLocale } from '@/i18n/locale';
-import type { CardState, NoteRow } from '@/types';
+import type { CardState } from '@/types';
 
 export interface Filters {
     assignee?: { id: string; name: string };
@@ -14,21 +15,20 @@ export interface Filters {
 }
 
 interface Props {
-    notes: NoteRow[];
+    cards: CardRow[];
     states: CardState[];
     filters: Filters;
     setFilters: (filters: Filters) => void;
     openNote: (number: number) => void;
 }
 
-export function CardFilters({ notes, states, filters, setFilters }: Omit<Props, 'openNote'>) {
+export function CardFilters({ cards, states, filters, setFilters }: Omit<Props, 'openNote'>) {
     const { copy, locale } = useLocale();
     const people = new Map<string, string>();
     const tags = new Map<string, string>();
     const columns = new Map(states.map((state) => [String(state.id), state[locale]]));
-    for (const row of notes) {
+    for (const row of cards) {
         const card = row.card.value;
-        if (!card) continue;
         people.set(
             String(card.assignee.id),
             card.assignee.kind === 'agent' ? card.assignee.name + ' · ' + copy.agentBadge : card.assignee.name,
@@ -72,11 +72,10 @@ export function CardFilters({ notes, states, filters, setFilters }: Omit<Props, 
     );
 }
 
-export function CardList({ notes, states, filters, openNote }: Omit<Props, 'setFilters'>) {
+export function CardList({ cards, states, filters, openNote }: Omit<Props, 'setFilters'>) {
     const { copy, locale } = useLocale();
-    const rows = notes.filter((row) => {
+    const rows = cards.filter((row) => {
         const card = row.card.value;
-        if (!card) return false;
         return (
             (!filters.assignee || filters.assignee.id === String(card.assignee.id)) &&
             (!filters.state || filters.state === String(card.state)) &&
@@ -93,7 +92,7 @@ export function CardList({ notes, states, filters, openNote }: Omit<Props, 'setF
             )}
             <ul>
                 {rows.map((row) => {
-                    const { state, assignee, due } = row.card.value!;
+                    const { state, assignee, due } = row.card.value;
                     const column = states.find((s) => s.id === state)!;
                     return (
                         <li key={row.number} className="border-t border-rule">
