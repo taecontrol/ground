@@ -181,19 +181,12 @@ fn behind_a_trusted_proxy() -> Application {
 }
 
 #[laravel::test(app = behind_a_trusted_proxy)]
-async fn a_trusted_proxy_that_served_https_gets_https_redirects(app: Application) {
-    app.get("/")
-        .with_ip([203, 0, 113, 7])
-        .header("x-forwarded-proto", "https")
-        .await
-        .assert_redirect_contains("https://");
-}
-
-#[laravel::test(app = behind_a_trusted_proxy)]
-async fn an_untrusted_caller_cannot_claim_https(app: Application) {
-    app.get("/")
-        .with_ip([198, 51, 100, 9])
-        .header("x-forwarded-proto", "https")
-        .await
-        .assert_redirect_contains("http://");
+async fn only_a_trusted_proxy_can_forward_https(app: Application) {
+    for (address, scheme) in [([203, 0, 113, 7], "https://"), ([198, 51, 100, 9], "http://")] {
+        app.get("/")
+            .with_ip(address)
+            .header("x-forwarded-proto", "https")
+            .await
+            .assert_redirect_contains(scheme);
+    }
 }
