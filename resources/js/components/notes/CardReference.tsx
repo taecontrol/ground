@@ -21,7 +21,7 @@ export function CardReference({ value, edit, onEdit, onSave }: Props) {
         const trimmed = text.trim();
         if (trimmed === (value ?? '')) {
             onEdit(null);
-        } else if (new TextEncoder().encode(trimmed).length > 2048 || /\p{Cc}/u.test(trimmed)) {
+        } else if (new TextEncoder().encode(trimmed).length > 2048 || /[\p{Cc}\p{Zl}\p{Zp}]/u.test(trimmed)) {
             onEdit({ text, error: copy.invalidReference });
         } else {
             onSave?.(trimmed);

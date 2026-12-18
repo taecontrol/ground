@@ -264,8 +264,9 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
     const [problem, setIssue] = useState<Issue | null>(null);
     const issue = note.can_write ? problem : null;
     const latest = saved && saved.version > note.card.version ? saved : note.card;
-    const card = note.can_write && held ? held : latest;
-    const data = note.can_write ? (draft ?? card.value ?? reference?.base.value) : card.value;
+    const current = note.can_write && held ? held : latest;
+    const card = note.can_write && reference && !current.value ? reference.base : current;
+    const data = note.can_write && draft ? draft : card.value;
     const editable = note.can_write && !issue?.conflict;
     const options = states.map((s) => ({ id: s.id, name: s[locale] }));
     const state = (id: number) => options.find((s) => s.id === id)!;
@@ -281,8 +282,15 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
         if (move && selector) here?.querySelector<HTMLElement>(selector)?.focus();
     }
 
-    function reset() {
-        setReference(null);
+    function reset(savedChange?: Change) {
+        if (
+            !savedChange ||
+            savedChange.kind === 'reference' ||
+            savedChange.kind === 'create' ||
+            savedChange.kind === 'remove'
+        ) {
+            setReference(null);
+        }
         setHeld(null);
         setIssue(null);
         setDraft(null);
@@ -317,7 +325,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
             });
         } else if (result?.current && (reply.ok || result.conflict)) {
             focus(result.conflict ? '[aria-describedby="card-conflict"]' : returnFocus ? target : null, () => {
-                reset();
+                reset(reply.ok ? change : undefined);
                 setPending(false);
                 setAdded(result.states);
                 if (!result.superseded) setSaved(result.current);

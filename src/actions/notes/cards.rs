@@ -187,7 +187,11 @@ fn reference(value: Option<String>) -> laravel::Result<Option<String>> {
         return Ok(None);
     };
     let text = text.trim();
-    if text.len() > 2048 || text.chars().any(char::is_control) {
+    if text.len() > 2048
+        || text
+            .chars()
+            .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
+    {
         return Err(laravel::abort(422));
     }
     Ok((!text.is_empty()).then(|| text.to_owned()))

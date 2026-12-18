@@ -1052,9 +1052,9 @@ async fn references_merge_independently_and_empty_values_are_not_reserved(app: A
     }
     let set = |value: &str| json!({"kind":"reference","external_reference":value});
     card(&app, &a.li, n, 1, set("42")).await.assert_forbidden();
-    card(&app, &a.marta, n, 1, set(&"x".repeat(2049)))
-        .await
-        .assert_unprocessable();
+    for value in ["x".repeat(2049), "a\u{2028}b".to_owned(), "a\u{2029}b".to_owned()] {
+        card(&app, &a.marta, n, 1, set(&value)).await.assert_unprocessable();
+    }
     card(&app, &a.marta, n, 1, set("42")).await.assert_ok();
     let merge = card(&app, &a.marta, n, 1, json!({"kind":"state","state":2})).await;
     merge.assert_ok();
