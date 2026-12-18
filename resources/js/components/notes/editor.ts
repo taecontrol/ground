@@ -7,6 +7,7 @@ import { Markdown } from '@tiptap/markdown';
 import type { Fragment, Node } from '@tiptap/pm/model';
 import { EditorState, Plugin, PluginKey, TextSelection, type Selection, type Transaction } from '@tiptap/pm/state';
 import { selectedRect } from '@tiptap/pm/tables';
+import { ReplaceStep } from '@tiptap/pm/transform';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { useEditor, type Editor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -346,7 +347,8 @@ export function replaceText(editor: Editor, markdown: string) {
     }));
     let tr = state.tr;
     for (const { a, b } of found) {
-        tr.replace(b[0], b[0] + a[1] - a[0], next.slice(b[0], b[1]));
+        const step = new ReplaceStep(b[0], b[0] + a[1] - a[0], next.slice(b[0], b[1]));
+        if (tr.maybeStep(step).failed) break;
     }
     let ranges = found.map(({ b }) => ({ from: b[0], to: b[1] }));
     if (!tr.doc.eq(next)) {
