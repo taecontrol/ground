@@ -834,6 +834,7 @@ async fn assigning_a_card_requires_current_read_access_but_losing_it_does_not_bl
         .assert_inertia()
         .equals("note.card.value.assignee.name", "Li Wei")
         .equals("note.assignee_has_access", false)
+        .equals("notes.0.assignee_has_access", false)
         .has_count("note.assignees", 1);
     Ok(())
 }

@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::marker::PhantomData;
 
 use laravel::db::{self, col};
@@ -58,6 +58,20 @@ impl<O> SpacePermit<O> {
 
     pub fn may(&self, rule: SpaceRule) -> bool {
         admits(rule, &self.actor, &self.reached).is_ok()
+    }
+
+    pub async fn readers_among(&self, ids: Vec<i64>) -> laravel::Result<HashSet<i64>> {
+        if ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        Ok(Person::query()
+            .filter(Person::removed_at.is_null() & Person::member_id.is_in(ids))
+            .get()
+            .await?
+            .into_iter()
+            .filter(|person| admits(SpaceRule::Read, person, &self.reached).is_ok())
+            .map(|person| person.member_id)
+            .collect())
     }
 
     pub fn into_space(self) -> Space {

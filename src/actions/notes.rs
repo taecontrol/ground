@@ -37,6 +37,7 @@ pub struct Writer {
 
 #[derive(Serialize)]
 pub struct Row {
+    pub assignee_has_access: bool,
     pub card: cards::Card,
     pub number: i64,
     pub title: String,
@@ -113,6 +114,9 @@ impl SpaceOperation for ListNotes {
             .get()
             .await?;
         notes.sort_by_key(|note| Some(note.number) != guide);
+        let readers = permit
+            .readers_among(notes.iter().filter_map(|n| n.assignee).collect())
+            .await?;
         let members = members(
             notes
                 .iter()
@@ -123,6 +127,7 @@ impl SpaceOperation for ListNotes {
         Ok(notes
             .into_iter()
             .map(|note| Row {
+                assignee_has_access: note.assignee.is_none_or(|id| readers.contains(&id)),
                 card: cards::Card::of(&note, &members),
                 by: writer(&members, note.text_by, note.text_client),
                 fresh: note.text_by != stamp.author()
