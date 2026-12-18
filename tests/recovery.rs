@@ -107,12 +107,15 @@ async fn the_reference_alone_grants_nothing_until_the_operator_approves(app: App
 
     let request = app.post("/recover/requests").json(json!({})).await;
     let reference = request.json()["reference"].as_str().unwrap().to_owned();
-    let cookie = request.cookie(recovery::COOKIE).unwrap_or_default();
+    let cookie = request
+        .cookie(recovery::COOKIE)
+        .expect("the recovery request set its cookie");
+    let options = || {
+        app.post("/recover/passkey-options")
+            .header("x-ground-reference", &reference)
+    };
 
-    app.post("/recover/passkey-options")
-        .with_cookies_from(&request)
-        .await
-        .assert_not_found();
+    options().with_cookies_from(&request).await.assert_not_found();
 
     let compact = reference.replace('-', "").to_lowercase();
     app.command(&format!("recovery:approve ANA@ACME.EXAMPLE {compact}"))
@@ -124,11 +127,12 @@ async fn the_reference_alone_grants_nothing_until_the_operator_approves(app: App
 
     app.post("/recover/passkey-options").await.assert_not_found();
 
-    let options = app
-        .post("/recover/passkey-options")
-        .header("x-ground-reference", &reference)
+    options().await.assert_not_found();
+    app.post("/recover/passkey-options")
         .with_cookies_from(&request)
-        .await;
+        .await
+        .assert_not_found();
+    let options = options().with_cookies_from(&request).await;
     options
         .assert_ok()
         .assert_json_path("publicKey.rp.name", "Ground")
@@ -203,7 +207,7 @@ async fn the_operator_cannot_approve_an_unknown_former_or_expired_request(app: A
     ));
     app.get("/recover/request")
         .header("accept", "application/json")
-        .with_cookies_from(&request)
+        .cookie(recovery::COOKIE, request.cookie(recovery::COOKIE).unwrap())
         .await
         .assert_not_found();
 
@@ -548,8 +552,10 @@ async fn expired_recovery_requests_are_pruned_when_a_new_one_starts(app: Applica
     app.assert_database_count("enrolment_grants", 1).await;
 
     app.travel((recovery::GRANT_MINUTES + 1).minutes());
-    recovery::request().await?;
+    let fresh = recovery::request().await?;
     app.assert_database_count("enrolment_grants", 1).await;
+    app.assert_database_has("enrolment_grants", json!({ "reference": fresh.reference }))
+        .await;
 
     Ok(())
 }
