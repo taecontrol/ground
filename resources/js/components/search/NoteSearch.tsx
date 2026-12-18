@@ -199,7 +199,7 @@ function SearchList({ query, change, expanded, toggle, selected, select, open, c
                     autoComplete="off"
                     spellCheck={false}
                     value={query.q}
-                    className="min-w-0 flex-1 text-[21px] leading-tight font-medium caret-blue outline-none placeholder:text-sub max-md:text-[19px]"
+                    className="min-h-11 min-w-0 flex-1 text-[21px] leading-tight font-medium caret-blue outline-none placeholder:text-sub max-md:text-[19px]"
                     onChange={(event) => change({ ...query, q: event.target.value })}
                     onKeyDown={keydown}
                 />
