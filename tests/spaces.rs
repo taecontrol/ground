@@ -538,7 +538,10 @@ async fn an_admin_sees_a_count_and_the_names_of_spaces_with_nobody_left_and_clai
         .await
         .assert_forbidden();
 
+    app.freeze_second().travel(1.minutes());
     remove_from_the_community(&app, &acme.admin, &acme.li).await;
+    let departed = laravel::now().timestamp();
+    app.travel(1.minutes());
 
     let listed = app.get("/spaces/unattended").with_cookies_from(&acme.admin).await;
     listed
@@ -548,7 +551,7 @@ async fn an_admin_sees_a_count_and_the_names_of_spaces_with_nobody_left_and_clai
         .equals("unclaimed.members_only", 2)
         .has_count("unclaimed.spaces", 1)
         .equals("unclaimed.spaces.0.name", "Supplier audit")
-        .has("unclaimed.spaces.0.since");
+        .equals("unclaimed.spaces.0.since", departed);
     listed.assert_dont_see("Hiring");
 
     app.put(format!("/spaces/unattended/{audit}"))
