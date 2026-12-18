@@ -7,42 +7,18 @@ import { Menu, MenuAction } from '@/components/ui/Menu';
 import { fill, useLocale } from '@/i18n/locale';
 import { send } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import type { CitableNote, ShownNote } from '@/types';
+import type { CitableNote, SavedNote, ShownNote } from '@/types';
 import { Byline, EditLine, GuideMark } from './Attribution';
 import { CitationPickerMenu, CitedIn } from './CitationMenus';
 import { bySpace, pickerStore, titlesOf, type Titles } from './citations';
 import { replaceText, useNoteEditor } from './editor';
 import { FormatButton, PlusButton, SlashMenu, TableBar } from './EditorMenus';
-import { begin, edit, hear, listening, release, resume, useSession, type Basis } from './saving';
+import { begin, edit, hear, listening, readyForHistory, release, resume, useSession, type Basis } from './saving';
 import { slashStore } from './slash';
 import { Tags } from './Tags';
+import { noteText } from './noteText';
 
-const noteText = cn(
-    '[&_.tiptap]:min-h-[32vh] [&_.tiptap]:text-[16px] [&_.tiptap]:leading-[1.6] [&_.tiptap]:wrap-anywhere [&_.tiptap]:caret-blue [&_.tiptap]:outline-none',
-    '[&_.tiptap_p]:text-inherit [&_.tiptap>*+*]:mt-[0.75em] [&_.tiptap>:first-child]:mt-0',
-    '[&_.tiptap_:is(h1,h2,h3)]:leading-[1.3] [&_.tiptap_:is(h1,h2,h3)]:font-bold [&_.tiptap_:is(h1,h2,h3)]:tracking-[-0.018em]',
-    '[&_.tiptap_h1]:mt-[1.6em] [&_.tiptap_h1]:text-[24px] [&_.tiptap_h2]:mt-[1.5em] [&_.tiptap_h2]:text-[20px] [&_.tiptap_h3]:mt-[1.3em] [&_.tiptap_h3]:text-[17px]',
-    '[&_.tiptap_:is(h1,h2,h3)+*]:mt-[0.5em]',
-    '[&_.tiptap_li+li]:mt-[0.25em] [&_.tiptap_ol]:list-decimal [&_.tiptap_ol]:pl-[1.4em] [&_.tiptap_ul:not([data-type=taskList])]:list-disc [&_.tiptap_ul:not([data-type=taskList])]:pl-[1.4em]',
-    '[&_.tiptap_ul[data-type=taskList]]:pl-[0.1em] [&_.tiptap_ul[data-type=taskList]_li]:flex [&_.tiptap_ul[data-type=taskList]_li]:items-start [&_.tiptap_ul[data-type=taskList]_li]:gap-[0.6em]',
-    '[&_.tiptap_ul[data-type=taskList]_li>label]:grid [&_.tiptap_ul[data-type=taskList]_li>label]:min-h-[26px] [&_.tiptap_ul[data-type=taskList]_li>label]:min-w-6 [&_.tiptap_ul[data-type=taskList]_li>label]:flex-none [&_.tiptap_ul[data-type=taskList]_li>label]:cursor-pointer [&_.tiptap_ul[data-type=taskList]_li>label]:place-items-center',
-    '[&_.tiptap_ul[data-type=taskList]_input]:size-[17px] [&_.tiptap_ul[data-type=taskList]_input]:min-h-0 [&_.tiptap_ul[data-type=taskList]_input]:min-w-0 [&_.tiptap_ul[data-type=taskList]_input]:cursor-pointer [&_.tiptap_ul[data-type=taskList]_input]:accent-blue',
-    '[&_.tiptap_li[data-checked=true]>div]:text-sub [&_.tiptap_li[data-checked=true]>div]:line-through',
-    '[&_.tiptap[contenteditable=false]_input]:pointer-events-none',
-    '[&_.tableWrapper]:mt-[1em] [&_.tableWrapper]:overflow-x-auto [&_.tableWrapper]:overscroll-x-contain [&_.tiptap[contenteditable=true]_.tableWrapper]:mb-14',
-    '[&_.tiptap_table]:w-full [&_.tiptap_table]:border-collapse [&_.tiptap_table]:text-[15px]',
-    '[&_.tiptap_:is(th,td)]:min-w-[7em] [&_.tiptap_:is(th,td)]:border [&_.tiptap_:is(th,td)]:border-rule [&_.tiptap_:is(th,td)]:px-[11px] [&_.tiptap_:is(th,td)]:py-[7px] [&_.tiptap_:is(th,td)]:text-left [&_.tiptap_:is(th,td)]:align-top [&_.tiptap_:is(th,td)]:wrap-normal',
-    'motion-safe:[&_.tiptap_[data-changed=even]]:animate-[changed_7s_ease-out_both] motion-safe:[&_.tiptap_[data-changed=odd]]:animate-[changed-again_7s_ease-out_both] [&_.tiptap_[data-changed]]:rounded-[6px] [&_.tiptap_[data-changed]]:bg-sky [&_.tiptap_[data-changed]]:shadow-[0_0_0_5px_var(--color-sky)]',
-    '[&_.tiptap_.selectedCell]:bg-sky [&_.tiptap_[data-doomed]]:bg-blush [&_.tiptap_[data-doomed]]:text-red [&_.tiptap_th]:bg-tint [&_.tiptap_th]:font-semibold',
-    '[&_.tiptap_code]:rounded-[6px] [&_.tiptap_code]:bg-tint [&_.tiptap_code]:px-[0.35em] [&_.tiptap_code]:py-[0.1em] [&_.tiptap_code]:text-[0.9em] [&_.tiptap_strong]:font-bold',
-    '[&_.tiptap_a]:text-blue [&_.tiptap_a]:underline [&_.tiptap_blockquote]:border-l-3 [&_.tiptap_blockquote]:border-rule [&_.tiptap_blockquote]:pl-4',
-    '[&_.tiptap_p.is-empty]:before:pointer-events-none [&_.tiptap_p.is-empty]:before:float-left [&_.tiptap_p.is-empty]:before:h-0 [&_.tiptap_p.is-empty]:before:text-sub [&_.tiptap_p.is-empty]:before:content-[attr(data-placeholder)]',
-    '[&_.tiptap:not(.ProseMirror-focused)_p.is-empty:not(.is-editor-empty)]:before:content-none [&_.tiptap[contenteditable=false]_p.is-empty]:before:content-none',
-    '[&_.tiptap_[data-cite]]:cursor-pointer [&_.tiptap_[data-cite]]:rounded-l-[6px] [&_.tiptap_[data-cite]]:bg-sky [&_.tiptap_[data-cite]]:box-decoration-clone [&_.tiptap_[data-cite]]:py-[2px] [&_.tiptap_[data-cite]]:pl-[5px] [&_.tiptap_[data-cite]]:font-mono [&_.tiptap_[data-cite]]:text-[0.88em] [&_.tiptap_[data-cite]]:font-medium [&_.tiptap_[data-cite]]:text-blue [&_.tiptap_[data-cite]]:no-underline',
-    '[&_.tiptap_[data-cite-title]]:cursor-pointer [&_.tiptap_[data-cite-title]]:rounded-r-[6px] [&_.tiptap_[data-cite-title]]:bg-sky [&_.tiptap_[data-cite-title]]:box-decoration-clone [&_.tiptap_[data-cite-title]]:py-[2px] [&_.tiptap_[data-cite-title]]:pr-[5px] [&_.tiptap_[data-cite-title]]:pl-[0.4em] [&_.tiptap_[data-cite-title]]:font-semibold [&_.tiptap_[data-cite-title]]:text-deep',
-    '[&_.tiptap_:is([data-cite],[data-cite-title]):hover]:bg-hover',
-    'in-data-keyed:[&_.tiptap.ProseMirror-focused]:rounded-[10px] in-data-keyed:[&_.tiptap.ProseMirror-focused]:outline-3 in-data-keyed:[&_.tiptap.ProseMirror-focused]:outline-offset-8 in-data-keyed:[&_.tiptap.ProseMirror-focused]:outline-focus',
-);
+export { NoteHistory } from './NoteHistory';
 
 interface Props {
     space: string;
@@ -54,6 +30,8 @@ interface Props {
     onGuide?: (number: number, on: boolean) => void;
     onOpenNote: (number: number) => void;
     onClose: () => void;
+    onHistory: (number: number) => void;
+    restored?: SavedNote;
 }
 
 async function citable(query: string, signal?: AbortSignal): Promise<CitableNote[]> {
@@ -80,6 +58,8 @@ export function NoteReader({
     onGuide,
     onOpenNote,
     onClose,
+    onHistory,
+    restored,
 }: Props) {
     const { copy } = useLocale();
     const [start] = useState(() => resume(note));
@@ -218,8 +198,15 @@ export function NoteReader({
         (startsBlank.current ? titleField : header).current?.focus({ preventScroll: true });
     }, []);
 
-    const status =
-        session?.saving === 'pending' ? copy.saving : session?.saving === 'idle' && session.last ? copy.saved : '';
+    const restoredHere =
+        restored && !last && session?.saving === 'idle' && restored.text_version === basis?.text_version;
+    const status = restoredHere
+        ? copy.versionRestored
+        : session?.saving === 'pending'
+          ? copy.saving
+          : session?.saving === 'idle' && session.last
+            ? copy.saved
+            : '';
 
     return (
         <article
@@ -268,16 +255,28 @@ export function NoteReader({
                         {status}
                     </span>
                     <CitedIn citers={note?.cited_by ?? []} here={space} onOpen={onOpenNote} />
-                    {onGuide && number !== null && (
+                    {number !== null && (
                         <Menu id="note-menu" label={copy.noteMenu}>
                             {(choose) => (
-                                <MenuAction
-                                    key={guide ? 'clear' : 'set'}
-                                    icon="guide"
-                                    onClick={choose(() => onGuide(number, !guide))}
-                                >
-                                    {guide ? copy.clearGuide : copy.setGuide}
-                                </MenuAction>
+                                <>
+                                    <MenuAction
+                                        icon="history"
+                                        onClick={choose(async () => {
+                                            if (await readyForHistory(opening)) onHistory(number);
+                                        })}
+                                    >
+                                        {copy.versionHistory}
+                                    </MenuAction>
+                                    {onGuide && (
+                                        <MenuAction
+                                            key={guide ? 'clear' : 'set'}
+                                            icon="guide"
+                                            onClick={choose(() => onGuide(number, !guide))}
+                                        >
+                                            {guide ? copy.clearGuide : copy.setGuide}
+                                        </MenuAction>
+                                    )}
+                                </>
                             )}
                         </Menu>
                     )}
@@ -289,6 +288,14 @@ export function NoteReader({
                         onClick={onClose}
                     />
                 </div>
+                {restored && !last && restored.also_changed_by.length > 0 && (
+                    <span role="status" className="flex w-full items-start gap-1.5 px-1 py-1 text-ink">
+                        <Icon name="history" className="mt-px size-4 flex-none text-blue" />
+                        {fill(copy.changedDuringRestore, {
+                            names: restored.also_changed_by.map((writer) => writer.name).join(', '),
+                        })}
+                    </span>
+                )}
                 {session?.saving !== undefined && session.saving !== 'idle' && session.saving !== 'pending' && (
                     <span role="alert" className="w-full px-1 py-1 text-red">
                         {session.saving === 'retrying'
