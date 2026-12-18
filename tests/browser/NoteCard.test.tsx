@@ -35,6 +35,15 @@ test('a focused state button keeps showing new card values between edits', () =>
         expect(document.activeElement).toBe(state);
         expect(container.innerText).toContain(ana.name);
         expect(container.innerText).toContain('1 Apr 2027');
+        const field = container.querySelector<HTMLInputElement>('#card-reference')!;
+        flushSync(() => {
+            field.focus();
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(field, 'order-28');
+            field.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        show(3, mara, null);
+        expect(container.innerText).toContain(mara.name);
+        expect(field.value).toBe('order-28');
     } finally {
         root.unmount();
         container.remove();

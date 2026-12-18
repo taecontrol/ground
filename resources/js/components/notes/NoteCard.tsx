@@ -254,7 +254,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
     const { copy, locale } = useLocale();
     const root = useRef<HTMLDivElement>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
-    const [reference, setReference] = useState<ReferenceEdit | null>(null);
+    const [reference, setReference] = useState<(ReferenceEdit & { base: Card }) | null>(null);
     const [missing, setMissing] = useState(false);
     const [held, setHeld] = useState<Card | null>(null);
     const [added, setAdded] = useState<CardState[]>([]);
@@ -265,7 +265,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
     const issue = note.can_write ? problem : null;
     const latest = saved && saved.version > note.card.version ? saved : note.card;
     const card = note.can_write && held ? held : latest;
-    const data = note.can_write && draft ? draft : card.value;
+    const data = note.can_write ? (draft ?? card.value ?? reference?.base.value) : card.value;
     const editable = note.can_write && !issue?.conflict;
     const options = states.map((s) => ({ id: s.id, name: s[locale] }));
     const state = (id: number) => options.find((s) => s.id === id)!;
@@ -309,7 +309,11 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
         if (result?.reference_in_use && (change.kind === 'reference' || change.kind === 'create')) {
             focus('#card-reference', () => {
                 setPending(false);
-                setReference({ text: change.external_reference ?? '', error: copy.referenceTaken });
+                setReference({
+                    base: reference?.base ?? card,
+                    text: change.external_reference ?? '',
+                    error: copy.referenceTaken,
+                });
             });
         } else if (result?.current && (reply.ok || result.conflict)) {
             focus(result.conflict ? '[aria-describedby="card-conflict"]' : returnFocus ? target : null, () => {
@@ -332,8 +336,17 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
         void refresh(['note', 'space', 'notes']);
     }
 
-    function submit(change: Change, returnFocus = true) {
-        void save({ change, seen_card: card.version, request: uuid() }, returnFocus);
+    function submit(change: Change, returnFocus = true, base = card) {
+        void save({ change, seen_card: base.version, request: uuid() }, returnFocus);
+    }
+
+    function changeReference(text: string) {
+        if (draft) {
+            setDraft({ ...draft, external_reference: text || null });
+            setReference(null);
+        } else if (reference) {
+            submit({ kind: 'reference', external_reference: text }, false, reference.base);
+        }
     }
 
     function changeDue(due: string | null, returnFocus = true) {
@@ -502,20 +515,8 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                                 <CardReference
                                     value={data.external_reference}
                                     edit={editable ? reference : null}
-                                    onEdit={(next) => {
-                                        if (!reference || !next) editing(!!next);
-                                        setReference(next);
-                                    }}
-                                    onSave={
-                                        editable
-                                            ? (text) => {
-                                                  if (draft) {
-                                                      setDraft({ ...draft, external_reference: text || null });
-                                                      setReference(null);
-                                                  } else submit({ kind: 'reference', external_reference: text }, false);
-                                              }
-                                            : undefined
-                                    }
+                                    onEdit={(next) => setReference(next && { ...next, base: reference?.base ?? card })}
+                                    onSave={editable ? changeReference : undefined}
                                 />
                             </dl>
                         )}

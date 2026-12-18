@@ -10,13 +10,15 @@ export type Change =
     | { kind: 'assignee'; assignee: number }
     | { kind: 'date'; due: string };
 export type Edit = { request: string; seen_card: number; change: Change };
-type Answer = {
-    reference_in_use?: boolean;
-    states: CardState[];
-    current: Card;
-    superseded: boolean;
-    conflict: CardRevision | null;
-};
+type Answer =
+    | { reference_in_use: true; current?: never; conflict?: never }
+    | {
+          reference_in_use?: never;
+          states: CardState[];
+          current: Card;
+          superseded: boolean;
+          conflict: CardRevision | null;
+      };
 
 export async function saveCard(number: number, edit: Edit) {
     const reply = await send<Answer>('put', `/notes/${number}/card`, edit, {}, AbortSignal.timeout(15000));

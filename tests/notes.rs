@@ -1001,7 +1001,9 @@ async fn a_reference_is_reserved_in_the_trash_and_released_only_by_purge_or_remo
     let assigned = assign_ref(one).await;
     assigned.assert_ok();
     assert_eq!(assigned.json()["current"]["value"]["external_reference"], reference);
-    assign_ref(two).await.assert_status(409);
+    let duplicate = assign_ref(two).await;
+    duplicate.assert_status(409);
+    assert_eq!(duplicate.json(), json!({"reference_in_use":true}));
     let trash = format!("/spaces/{}/trash/{one}", a.billing);
     for _ in 0..2 {
         app.delete(format!("/notes/{one}"))
