@@ -593,6 +593,32 @@ async fn an_admin_sees_a_count_and_the_names_of_spaces_with_nobody_left_and_clai
 }
 
 #[laravel::test]
+async fn each_unattended_space_shows_when_its_last_person_left(app: Application) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let audit = space(&app, &acme.other, "Audit", "members_only").await;
+    space(&app, &acme.other, "Budget", "members_only").await;
+    add(&app, &acme.other, &audit, &acme.marta).await.assert_no_content();
+
+    app.freeze_second();
+    let budget_since = laravel::now().timestamp();
+    remove_from_the_community(&app, &acme.admin, &acme.li).await;
+    app.travel(1.hours());
+    let audit_since = laravel::now().timestamp();
+    remove_from_the_community(&app, &acme.admin, &acme.marta).await;
+
+    app.get("/spaces/unattended")
+        .with_cookies_from(&acme.admin)
+        .await
+        .assert_inertia()
+        .equals("unclaimed.spaces.0.name", "Audit")
+        .equals("unclaimed.spaces.0.since", audit_since)
+        .equals("unclaimed.spaces.1.name", "Budget")
+        .equals("unclaimed.spaces.1.since", budget_since);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_admin_recovers_a_deleted_space_that_nobody_is_left_on(app: Application) -> laravel::Result<()> {
     let acme = acme(&app).await?;
     let payroll = space(&app, &acme.other, "Payroll", "members_only").await;

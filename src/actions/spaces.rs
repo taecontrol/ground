@@ -200,13 +200,23 @@ impl Operation for UnattendedSpaces {
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Self::Output> {
         let reach = permit.reach().await?;
-        let mut spaces = Vec::new();
-        for reached in reach.under(SpaceRule::Claim) {
-            spaces.push(Unattended {
+        let unattended: Vec<_> = reach.under(SpaceRule::Claim).collect();
+        let ids: Vec<_> = unattended.iter().map(|reached| reached.space.id).collect();
+        let latest: HashMap<_, _> = departures()
+            .filter(col("entry.space_id").is_in(ids))
+            .select(("entry.space_id", col("person.removed_at").max()))
+            .group_by(["entry.space_id"])
+            .get::<(Uuid, Timestamp)>()
+            .await?
+            .into_iter()
+            .collect();
+        let mut spaces: Vec<_> = unattended
+            .into_iter()
+            .map(|reached| Unattended {
                 space: Listed::of(&reached.space),
-                since: last_departure(reached.space.id).await?,
-            });
-        }
+                since: latest.get(&reached.space.id).copied(),
+            })
+            .collect();
         spaces.sort_by_key(|space| space.space.order());
 
         let unclaimed = Unclaimed {
@@ -808,17 +818,10 @@ async fn names(members: Vec<i64>) -> laravel::Result<HashMap<i64, String>> {
         .collect())
 }
 
-async fn departures(space: Uuid) -> laravel::Result<Vec<(i64, Timestamp)>> {
+fn departures() -> db::Builder {
     db::table("space_members as entry")
         .join("people as person", col("person.member_id").eq(col("entry.member_id")))
-        .filter(col("entry.space_id").eq(space) & col("person.removed_at").is_not_null())
-        .select(["entry.member_id", "person.removed_at"])
-        .get()
-        .await
-}
-
-async fn last_departure(space: Uuid) -> laravel::Result<Option<Timestamp>> {
-    Ok(departures(space).await?.into_iter().map(|(_, at)| at).max())
+        .filter(col("person.removed_at").is_not_null())
 }
 
 async fn history(space: Uuid) -> laravel::Result<Vec<HistoryLine>> {
@@ -827,7 +830,11 @@ async fn history(space: Uuid) -> laravel::Result<Vec<HistoryLine>> {
         .order_by(SpaceEvent::id.desc())
         .get()
         .await?;
-    let departed = departures(space).await?;
+    let departed: Vec<(i64, Timestamp)> = departures()
+        .filter(col("entry.space_id").eq(space))
+        .select(["entry.member_id", "person.removed_at"])
+        .get()
+        .await?;
     let retired: Vec<(i64, Timestamp)> = db::table("agent_grants as g")
         .join("agents as a", col("a.member_id").eq(col("g.agent_id")))
         .filter(col("g.space_id").eq(space) & col("a.removed_at").is_not_null())
