@@ -1,10 +1,9 @@
-import { AgentBadge } from '@/components/notes/Attribution';
 import { router } from '@inertiajs/react';
 import { useRef, useState } from 'react';
+import { CardAssignee } from '@/components/notes/CardAssignee';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
 import { saveCard, type CardRow } from '@/components/notes/cards';
 import { uuid } from '@/components/notes/saving';
-import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogActions } from '@/components/ui/Dialog';
 import { IconButton } from '@/components/ui/IconButton';
@@ -299,11 +298,7 @@ export function Board({ space, cards, openNote, poll, expanded, setExpanded }: P
                         {title}
                     </span>
                     <span className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-sub">
-                        <Avatar name={assignee.name} className="size-6 text-[11px] max-md:size-6 max-md:text-[11px]" />
-                        <span className="min-w-0 flex-1 wrap-anywhere">
-                            {assignee.name} <AgentBadge writer={assignee} />
-                            {!row.assignee_has_access && ' · ' + copy.noAccess}
-                        </span>
+                        <CardAssignee assignee={assignee} lostAccess={!row.assignee_has_access} view="board" />
                         {due && (
                             <time className="ml-auto" dateTime={due}>
                                 {dueDate(due, locale)}

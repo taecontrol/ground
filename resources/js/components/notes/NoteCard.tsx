@@ -1,9 +1,6 @@
-import { AgentBadge } from '@/components/notes/Attribution';
-import { saveCard, type Change, type Edit } from './cards';
 import { useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { StateEditor, type SavedState } from '@/components/spaces/States';
-import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
@@ -14,16 +11,14 @@ import { refresh } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { dueDate } from '@/lib/dates';
 import type { Assignee, Card, CardRevision, CardState, CardValues, ShownNote } from '@/types';
+import { CardAssignee, assigneeLabel } from './CardAssignee';
 import { CardReference, useReferenceEdit } from './CardReference';
 import { CardStateIcon } from './CardStateIcon';
+import { saveCard, type Change, type Edit } from './cards';
 import { uuid } from './saving';
 
 type Draft = Omit<CardValues, 'assignee'> & { assignee: Assignee | null };
 type Issue = { edit: Edit; conflict: CardRevision | null; invalid: boolean };
-
-function Person({ name }: { name: string }) {
-    return <Avatar name={name} className="size-6 text-[11px] max-md:size-6 max-md:text-[11px]" />;
-}
 
 function Calendar() {
     return (
@@ -51,7 +46,7 @@ function Choice<T extends Option>({
     id,
     label,
     selection,
-    lost,
+    lostAccess = false,
     options,
     choose,
     onOpenChange,
@@ -61,7 +56,7 @@ function Choice<T extends Option>({
     id: string;
     label: string;
     selection: T | null;
-    lost?: boolean;
+    lostAccess?: boolean;
     options: T[];
     choose?: (option: T) => void;
     onOpenChange: (open: boolean) => void;
@@ -84,15 +79,7 @@ function Choice<T extends Option>({
         }
         if ('kind' in option) {
             return (
-                <>
-                    <Person name={option.name} />
-                    <span className="min-w-0 wrap-anywhere">
-                        {option.name} <AgentBadge writer={option} />
-                        {lost && option.id === selection?.id && (
-                            <span className="ml-2 text-[13px] font-normal text-sub">{copy.noAccess}</span>
-                        )}
-                    </span>
-                </>
+                <CardAssignee assignee={option} lostAccess={lostAccess && option.id === selection?.id} view="note" />
             );
         }
         return (
@@ -129,7 +116,7 @@ function Choice<T extends Option>({
                             if (!open) setAdding(false);
                             onOpenChange(open);
                         }}
-                        label={[label, name, agent && copy.agentBadge, lost && copy.noAccess]
+                        label={[label, name, agent && copy.agentBadge, lostAccess && copy.noAccess]
                             .filter(Boolean)
                             .join(', ')}
                         trigger={
@@ -299,7 +286,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
     const editable = note.can_write && !issue?.conflict;
     const state = (id: number) => states.find((s) => s.id === id)!;
     const assignees = note.assignees;
-    const lost =
+    const lostAccess =
         !!data?.assignee &&
         (note.can_write ? !assignees.some((p) => p.id === data.assignee?.id) : !note.assignee_has_access);
 
@@ -440,10 +427,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
         if (intent?.kind === 'clear_date') return copy.clearDate;
         if (intent?.kind === 'assignee') {
             const person = assignees.find((p) => p.id === intent.assignee);
-            if (person)
-                return fill(copy.assignTo, {
-                    name: person.kind === 'agent' ? person.name + ' · ' + copy.agentBadge : person.name,
-                });
+            if (person) return fill(copy.assignTo, { name: assigneeLabel(person, copy) });
         }
         return copy.applyCard;
     }
@@ -508,7 +492,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                                     id="card-who"
                                     label={copy.cardAssignee}
                                     selection={data.assignee}
-                                    lost={lost}
+                                    lostAccess={lostAccess}
                                     options={assignees}
                                     choose={
                                         editable
@@ -548,7 +532,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                                             root.current?.querySelector<HTMLInputElement>('#card-reference')?.focus();
                                             return;
                                         }
-                                        if (!draft.assignee || lost) {
+                                        if (!draft.assignee || lostAccess) {
                                             focus(who, () => setMissing(true));
                                             return;
                                         }

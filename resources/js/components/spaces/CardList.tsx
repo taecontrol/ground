@@ -1,7 +1,6 @@
-import { AgentBadge } from '@/components/notes/Attribution';
+import { CardAssignee, assigneeLabel } from '@/components/notes/CardAssignee';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
 import type { CardRow } from '@/components/notes/cards';
-import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Filter } from '@/components/ui/Filter';
 import { useLocale } from '@/i18n/locale';
@@ -28,11 +27,8 @@ export function CardFilters({ cards, states, filters, setFilters }: Omit<Props, 
     const tags = new Map<string, string>();
     const columns = new Map(states.map((state) => [String(state.id), state[locale]]));
     for (const row of cards) {
-        const card = row.card.value;
-        people.set(
-            String(card.assignee.id),
-            card.assignee.kind === 'agent' ? card.assignee.name + ' · ' + copy.agentBadge : card.assignee.name,
-        );
+        const { assignee } = row.card.value;
+        people.set(String(assignee.id), assigneeLabel(assignee, copy));
         for (const tag of row.tags) tags.set(tag, tag);
     }
     if (filters.assignee && !people.has(filters.assignee.id)) people.set(filters.assignee.id, filters.assignee.name);
@@ -117,14 +113,11 @@ export function CardList({ cards, states, filters, openNote }: Omit<Props, 'setF
                                     {column[locale]}
                                 </span>
                                 <span className="flex max-w-40 items-center gap-2">
-                                    <Avatar
-                                        name={assignee.name}
-                                        className="size-6 text-[11px] max-md:size-6 max-md:text-[11px]"
+                                    <CardAssignee
+                                        assignee={assignee}
+                                        lostAccess={!row.assignee_has_access}
+                                        view="list"
                                     />
-                                    <span>
-                                        {assignee.name} <AgentBadge writer={assignee} />
-                                        {!row.assignee_has_access && ' · ' + copy.noAccess}
-                                    </span>
                                 </span>
                                 {due && (
                                     <time className="text-sub @min-[700px]:text-right" dateTime={due}>
