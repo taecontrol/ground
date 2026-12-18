@@ -475,6 +475,7 @@ export default function Space() {
                             backLabel: copy[tab],
                             onClose: closeNote,
                             onHistory: (number, cards = false) => setHistory({ number, cards }),
+                            onProblem: setProblem,
                             restored:
                                 history && 'text_version' in history && history.number === note?.number
                                     ? (history ?? undefined)

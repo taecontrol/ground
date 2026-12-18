@@ -1,9 +1,11 @@
+use laravel::db::{self, col};
 use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::access::{NoteOperation, NotePermit, Refusal, SpaceRule, Stamp};
+use crate::actions::attachments;
 use crate::models::{Change, Member, MemberKind, Note, SpaceEvent, SpaceEventKind};
 
 #[derive(Serialize)]
@@ -106,6 +108,7 @@ impl NoteOperation for PurgeNote {
 
         forget_in_history(&note).await?;
         record(&note, SpaceEventKind::NotePurged, stamp).await?;
+        attachments::forget(db::table("notes").select(["id"]).filter(col("id").eq(note.id))).await?;
         note.delete().await?;
 
         Ok(())

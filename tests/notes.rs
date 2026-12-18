@@ -204,16 +204,14 @@ async fn tags_belong_to_the_text_and_a_save_keeps_the_tags_it_replaced(app: Appl
 }
 
 #[laravel::test]
-async fn a_note_needs_a_title_or_text_and_a_refused_create_spends_no_number(app: Application) -> laravel::Result<()> {
+async fn a_refused_create_spends_no_number(app: Application) -> laravel::Result<()> {
     let acme = acme(&app).await?;
 
-    for (title, body) in [("", ""), ("   ", "\n\n"), ("Terms", "left\u{0}right")] {
-        app.post(format!("/spaces/{}/notes", acme.billing))
-            .with_cookies_from(&acme.marta)
-            .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": title, "body": body, "tags": [] }))
-            .await
-            .assert_unprocessable();
-    }
+    app.post(format!("/spaces/{}/notes", acme.billing))
+        .with_cookies_from(&acme.marta)
+        .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "left\u{0}right", "tags": [] }))
+        .await
+        .assert_unprocessable();
     app.post(format!("/spaces/{}/notes", acme.billing))
         .with_cookies_from(&acme.li)
         .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "", "tags": [] }))

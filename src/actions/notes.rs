@@ -9,6 +9,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::access::{NoteOperation, NotePermit, Refusal, SpaceOperation, SpacePermit, SpaceRule, Stamp};
+use crate::actions::attachments::{self, File};
 use crate::actions::citations::{self, Citable, Citation};
 use crate::actions::trash::Mover;
 use crate::models::{Client, Member, MemberKind, Note, NoteVersion, Receipt};
@@ -20,9 +21,6 @@ const FRESH_MICROSECONDS: i64 = 300_000_000;
 
 #[derive(Debug, thiserror::Error, Status)]
 pub enum Rejected {
-    #[error("A note needs a title or some text.")]
-    #[status(422)]
-    Empty,
     #[error("This save was already sent with other content.")]
     #[status(409)]
     Reused,
@@ -46,6 +44,7 @@ pub struct Row {
     pub at: Timestamp,
     pub fresh: bool,
     pub guide: bool,
+    pub files: i64,
 }
 
 #[derive(Serialize)]
@@ -68,6 +67,7 @@ pub struct Shown {
     pub trashed: Option<InTrash>,
     pub citations: Vec<Citation>,
     pub cited_by: Vec<Citable>,
+    pub files: Vec<File>,
 }
 
 #[derive(Serialize)]
@@ -123,10 +123,12 @@ impl SpaceOperation for ListNotes {
                 .flat_map(|note| [note.text_by].into_iter().chain(note.assignee)),
         )
         .await?;
+        let files = attachments::counts(permit.space().id).await?;
 
         Ok(notes
             .into_iter()
             .map(|note| Row {
+                files: files.get(&note.id).copied().unwrap_or(0),
                 assignee_has_access: note.assignee.is_none_or(|id| readers.contains(&id)),
                 card: cards::Card::of(&note, &members),
                 by: writer(&members, note.text_by, note.text_client),
@@ -172,6 +174,7 @@ impl NoteOperation for ShowNote {
         };
         let citations = citations::resolve(permit.readable_spaces(), &note.body).await?;
         let cited_by = citations::citers(permit.readable_spaces(), note.number).await?;
+        let files = attachments::of(note).await?;
         let note = permit.into_note();
         let members = members(
             [note.created_by, note.text_by]
@@ -207,6 +210,7 @@ impl NoteOperation for ShowNote {
             trashed,
             citations,
             cited_by,
+            files,
         })
     }
 }
@@ -391,9 +395,6 @@ impl SpaceOperation for CreateNote {
 
         if !permit.may(SpaceRule::Write) {
             return Err(Refusal::NotOnList.into());
-        }
-        if self.title.trim().is_empty() && self.body.trim().is_empty() {
-            return Err(Rejected::Empty.into());
         }
 
         let number = last + 1;
@@ -671,7 +672,7 @@ async fn answer(note: &Note, receipt: &Receipt, author: i64, readable: db::Build
     })
 }
 
-async fn members(ids: impl IntoIterator<Item = i64>) -> laravel::Result<HashMap<i64, Member>> {
+pub(super) async fn members(ids: impl IntoIterator<Item = i64>) -> laravel::Result<HashMap<i64, Member>> {
     let mut ids: Vec<i64> = ids.into_iter().collect();
     ids.sort_unstable();
     ids.dedup();
@@ -685,7 +686,7 @@ async fn members(ids: impl IntoIterator<Item = i64>) -> laravel::Result<HashMap<
         .collect())
 }
 
-fn writer(members: &HashMap<i64, Member>, id: i64, client: Client) -> Writer {
+pub(super) fn writer(members: &HashMap<i64, Member>, id: i64, client: Client) -> Writer {
     let member = &members[&id];
 
     Writer {

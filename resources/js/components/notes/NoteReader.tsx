@@ -1,11 +1,19 @@
 import { router } from '@inertiajs/react';
 import { EditorContent } from '@tiptap/react';
-import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import {
+    useEffect,
+    useLayoutEffect,
+    useRef,
+    useState,
+    useSyncExternalStore,
+    type DragEvent,
+    type ReactNode,
+} from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuAction, MenuDivider } from '@/components/ui/Menu';
 import { fill, useLocale } from '@/i18n/locale';
-import { send } from '@/lib/api';
+import { send, type Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { CitableNote, SavedNote, ShownNote } from '@/types';
 import { Byline, EditLine, GuideMark } from './Attribution';
@@ -14,11 +22,24 @@ import { CitationPickerMenu, CitedIn } from './CitationMenus';
 import { bySpace, pickerStore, titlesOf, type Titles } from './citations';
 import { replaceText, useNoteEditor } from './editor';
 import { FormatButton, PlusButton, SlashMenu, TableBar } from './EditorMenus';
-import { begin, edit, hear, listening, readyForHistory, release, resume, useSession, type Basis } from './saving';
+import { AddFileButton, DropVeil, FilePicker, FilesMention, FilesSection, useNoteFiles } from './Files';
+import {
+    begin,
+    edit,
+    hear,
+    listening,
+    numbered,
+    readyForHistory,
+    release,
+    resume,
+    useSession,
+    type Basis,
+} from './saving';
 import { slashStore } from './slash';
 import { Tags } from './Tags';
 import { noteText } from './noteText';
 import { InTrashMark, TrashedBand, type Purging } from './Trash';
+import { add, fits } from './uploads';
 
 export { NoteHistory } from './NoteHistory';
 
@@ -37,6 +58,7 @@ interface Props {
     onClose: () => void;
     backLabel: string;
     onHistory: (number: number, cards?: boolean) => void;
+    onProblem: (problem: Problem | null) => void;
     restored?: SavedNote;
 }
 
@@ -69,6 +91,7 @@ export function NoteReader({
     onClose,
     backLabel,
     onHistory,
+    onProblem,
     restored,
 }: Props) {
     const { copy } = useLocale();
@@ -104,6 +127,32 @@ export function NoteReader({
     );
     const fresh = basis !== null && basis === heard;
     const origin = note?.origin ?? (last && number !== null ? last.by : null);
+    const attachable = writable && !trashed;
+    const { files, uploads, focus, said, arrival } = useNoteFiles(
+        number,
+        note && note.number === number ? note.files : [],
+    );
+    const filesId = `note-files-${number}`;
+    const picker = useRef<HTMLInputElement>(null);
+    const pick = () => picker.current?.click();
+    const [dropping, setDropping] = useState(false);
+    const hovered = useRef(0);
+    const carriesFiles = (event: DragEvent) => attachable && event.dataTransfer.types.includes('Files');
+
+    const [refused, setRefused] = useState<string | null>(null);
+
+    async function attach(list: File[], focus: boolean) {
+        const tooLarge = list.find((file) => !fits(file));
+        const nothingToSend = tooLarge !== undefined && !list.some(fits);
+        setRefused(number === null && nothingToSend ? tooLarge.name : null);
+        if (list.length === 0 || (number === null && nothingToSend)) {
+            return;
+        }
+        const target = number ?? (await numbered(opening));
+        if (target !== null) {
+            add(target, list, focus);
+        }
+    }
 
     useLayoutEffect(() => {
         if (editor) {
@@ -189,6 +238,7 @@ export function NoteReader({
                     trashed: null,
                     citations: last.citations,
                     cited_by: [],
+                    files: [],
                 } satisfies ShownNote,
             }),
             onSuccess: () => router.reload({ only: ['notes', 'note'], async: true }),
@@ -228,6 +278,44 @@ export function NoteReader({
         <article
             aria-label={note?.title || copy.newNote}
             className="@container flex min-h-0 min-w-0 flex-1 flex-col motion-safe:animate-[dock_180ms_ease-out_both]"
+            onDragEnter={(event) => {
+                if (carriesFiles(event)) {
+                    hovered.current += 1;
+                    setDropping(true);
+                }
+            }}
+            onDragOverCapture={(event) => {
+                if (carriesFiles(event)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    event.dataTransfer.dropEffect = 'copy';
+                }
+            }}
+            onDragLeave={() => {
+                hovered.current = Math.max(0, hovered.current - 1);
+                if (hovered.current === 0) {
+                    setDropping(false);
+                }
+            }}
+            onDropCapture={(event) => {
+                if (!carriesFiles(event)) {
+                    return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                hovered.current = 0;
+                setDropping(false);
+                void attach(Array.from(event.dataTransfer.files), false);
+            }}
+            onPasteCapture={(event) => {
+                const pasted = Array.from(event.clipboardData.files);
+                if (!attachable || pasted.length === 0 || event.clipboardData.types.includes('text/plain')) {
+                    return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                void attach(pasted, false);
+            }}
             onKeyDownCapture={(event) => {
                 if (event.key !== 'Escape' || slashStore.get().open || pickerStore.get().open) {
                     return;
@@ -349,77 +437,111 @@ export function NoteReader({
                     />
                 )}
             </div>
-            <div data-note-scroll="" className="min-h-0 flex-1 scroll-pt-20 overflow-y-auto">
-                <div className="mx-auto w-full max-w-[826px] px-11 pt-7 pb-24 @max-[680px]:px-6 @max-[580px]:px-5 @max-[580px]:pt-5">
-                    {joinPrompt}
-                    {origin && <Byline origin={origin} />}
-                    <div className="mt-2 mb-2 text-[31px] leading-[1.18] font-bold tracking-[-0.025em] wrap-anywhere @max-[580px]:text-[25px]">
-                        {writable ? (
-                            <textarea
-                                ref={titleField}
-                                rows={1}
-                                maxLength={200}
-                                aria-label={copy.noteTitle}
-                                placeholder={copy.untitled}
-                                value={title}
-                                className="block [field-sizing:content] min-h-[1lh] w-full resize-none overflow-hidden rounded-small tracking-[-0.025em] caret-blue outline-none placeholder:text-sub in-data-keyed:focus:outline-3 in-data-keyed:focus:outline-offset-8 in-data-keyed:focus:outline-focus"
-                                onChange={(event) => {
-                                    const next = event.target.value.replace(/\p{Cc}+/gu, ' ');
-                                    setTitle(next);
-                                    edit(opening, { title: next });
-                                }}
-                                onCompositionStart={() => setComposing(true)}
-                                onCompositionEnd={() => setComposing(false)}
-                                onKeyDown={(event) => {
-                                    if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                                        event.preventDefault();
-                                        editor?.view.focus();
-                                        editor?.commands.focus('start');
-                                    }
+            <div className="relative flex min-h-0 flex-1 flex-col">
+                <span role="status" className="sr-only">
+                    {said}
+                </span>
+                <span role="status" className="sr-only">
+                    {arrival}
+                </span>
+                <div data-note-scroll="" className="min-h-0 flex-1 scroll-pt-20 overflow-y-auto">
+                    <div className="mx-auto w-full max-w-[826px] px-11 pt-7 pb-24 @max-[680px]:px-6 @max-[580px]:px-5 @max-[580px]:pt-5">
+                        {joinPrompt}
+                        {origin && <Byline origin={origin} />}
+                        <div className="mt-2 mb-2 text-[31px] leading-[1.18] font-bold tracking-[-0.025em] wrap-anywhere @max-[580px]:text-[25px]">
+                            {writable ? (
+                                <textarea
+                                    ref={titleField}
+                                    rows={1}
+                                    maxLength={200}
+                                    aria-label={copy.noteTitle}
+                                    placeholder={copy.untitled}
+                                    value={title}
+                                    className="block [field-sizing:content] min-h-[1lh] w-full resize-none overflow-hidden rounded-small tracking-[-0.025em] caret-blue outline-none placeholder:text-sub in-data-keyed:focus:outline-3 in-data-keyed:focus:outline-offset-8 in-data-keyed:focus:outline-focus"
+                                    onChange={(event) => {
+                                        const next = event.target.value.replace(/\p{Cc}+/gu, ' ');
+                                        setTitle(next);
+                                        edit(opening, { title: next });
+                                    }}
+                                    onCompositionStart={() => setComposing(true)}
+                                    onCompositionEnd={() => setComposing(false)}
+                                    onKeyDown={(event) => {
+                                        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                                            event.preventDefault();
+                                            editor?.view.focus();
+                                            editor?.commands.focus('start');
+                                        }
+                                    }}
+                                />
+                            ) : (
+                                <h2>{note?.title || copy.untitled}</h2>
+                            )}
+                        </div>
+                        {basis && (
+                            <div className="relative pr-14">
+                                <EditLine by={basis.by} at={basis.at} edited={basis.text_version > 1} fresh={fresh} />
+                                <FilesMention count={files.length} target={filesId} />
+                            </div>
+                        )}
+                        <Tags
+                            tags={tags}
+                            choices={tagChoices}
+                            onChange={
+                                writable
+                                    ? (next) => {
+                                          setTags(next);
+                                          edit(opening, { tags: next });
+                                      }
+                                    : undefined
+                            }
+                        >
+                            {attachable && <AddFileButton onPick={pick} />}
+                        </Tags>
+                        {refused && number === null && (
+                            <p role="alert" className="mt-1 px-2 text-[14px] font-medium text-red">
+                                {fill(copy.fileRefused, { name: refused })}
+                            </p>
+                        )}
+                        {note && note.states.length > 0 && (
+                            <NoteCard
+                                note={note}
+                                history={async () => {
+                                    if (await readyForHistory(opening)) onHistory(note.number, true);
                                 }}
                             />
-                        ) : (
-                            <h2>{note?.title || copy.untitled}</h2>
                         )}
-                    </div>
-                    {basis && <EditLine by={basis.by} at={basis.at} edited={basis.text_version > 1} fresh={fresh} />}
-                    <Tags
-                        tags={tags}
-                        choices={tagChoices}
-                        onChange={
-                            writable
-                                ? (next) => {
-                                      setTags(next);
-                                      edit(opening, { tags: next });
-                                  }
-                                : undefined
-                        }
-                    />
-                    {note && note.states.length > 0 && (
-                        <NoteCard
-                            note={note}
-                            history={async () => {
-                                if (await readyForHistory(opening)) onHistory(note.number, true);
-                            }}
+                        <span role="status" className="sr-only">
+                            {fresh && heard ? fill(copy.editedBy, { name: heard.by.name }) : ''}
+                        </span>
+                        <EditorContent
+                            editor={editor}
+                            className={cn('mt-5', noteText, !writable && 'border-t border-rule pt-5')}
                         />
-                    )}
-                    <span role="status" className="sr-only">
-                        {fresh && heard ? fill(copy.editedBy, { name: heard.by.name }) : ''}
-                    </span>
-                    <EditorContent
-                        editor={editor}
-                        className={cn('mt-5', noteText, !writable && 'border-t border-rule pt-5')}
-                    />
-                    {writable && editor && (
-                        <>
-                            <SlashMenu editor={editor} />
-                            <CitationPickerMenu editor={editor} />
-                            <PlusButton editor={editor} />
-                            <TableBar editor={editor} />
-                            <FormatButton editor={editor} />
-                        </>
-                    )}
+                        {writable && editor && (
+                            <>
+                                <SlashMenu editor={editor} />
+                                <CitationPickerMenu editor={editor} />
+                                <PlusButton editor={editor} />
+                                <TableBar editor={editor} />
+                                <FormatButton editor={editor} />
+                            </>
+                        )}
+                        {number !== null && (
+                            <FilesSection
+                                number={number}
+                                id={filesId}
+                                files={files}
+                                uploads={uploads}
+                                writable={attachable}
+                                focus={focus}
+                                onPick={pick}
+                                onProblem={onProblem}
+                            />
+                        )}
+                        {attachable && <FilePicker ref={picker} onFiles={(list) => void attach(list, true)} />}
+                    </div>
                 </div>
+                {dropping && <DropVeil />}
             </div>
         </article>
     );

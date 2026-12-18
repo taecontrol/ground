@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { pressable } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { useLocale } from '@/i18n/locale';
+import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import type { NoteRow } from '@/types';
 import { AgentBadge, clientName, fullTime, shortTime, GuideMark } from './Attribution';
@@ -99,6 +99,15 @@ function Row({ row, active, failing }: { row: NoteRow; active: boolean; failing:
                 >
                     {title}
                 </span>
+                {row.files > 0 && (
+                    <span className="flex flex-none items-center gap-0.5 text-[13px] font-medium text-sub tabular-nums">
+                        <Icon name="clip" className="size-3.5" />
+                        <span aria-hidden="true">{row.files}</span>
+                        <span className="sr-only">
+                            {row.files === 1 ? copy.oneFile : fill(copy.manyFiles, { n: String(row.files) })}
+                        </span>
+                    </span>
+                )}
                 {row.guide && <GuideMark />}
             </span>
             <span className="flex min-w-0 items-center gap-1.5 text-[13px] text-sub @max-[958px]:hidden">

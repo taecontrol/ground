@@ -1,3 +1,4 @@
+pub mod attachments;
 pub mod citations;
 pub mod confirmations;
 pub mod invites;

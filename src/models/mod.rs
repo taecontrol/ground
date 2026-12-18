@@ -1,3 +1,4 @@
+mod attachment;
 mod citation;
 mod client;
 mod community;
@@ -13,6 +14,7 @@ mod space;
 mod space_event;
 mod webauthn_ceremony;
 
+pub use attachment::Attachment;
 pub use citation::cited_in;
 pub use client::Client;
 pub use community::Community;

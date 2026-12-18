@@ -242,6 +242,17 @@ export interface NoteRow {
     at: string;
     fresh: boolean;
     guide: boolean;
+    files: number;
+}
+
+export interface NoteFile {
+    id: string;
+    name: string;
+    size: number;
+    by: NoteWriter;
+    at: string;
+    opens: boolean;
+    picture: boolean;
 }
 
 export interface CardState {
@@ -275,6 +286,7 @@ export interface ShownNote {
     trashed: { by: NoteMover; at: string } | null;
     citations: NoteCitation[];
     cited_by: CitableNote[];
+    files: NoteFile[];
 }
 
 export interface NoteCitation {

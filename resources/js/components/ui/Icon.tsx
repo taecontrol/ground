@@ -153,6 +153,43 @@ const paths = {
             <path d="M9 4v16" />
         </>
     ),
+    clip: (
+        <path d="M20 11.5 12.2 19.3a5 5 0 0 1-7.1-7.1l8.1-8.1a3.3 3.3 0 0 1 4.7 4.7l-8 8a1.7 1.7 0 0 1-2.4-2.4l7.3-7.3" />
+    ),
+    download: <path d="M12 3v12m-5-5 5 5 5-5M4 20h16" />,
+    open: <path d="M14 4h6v6m0-6-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" />,
+    page: (
+        <>
+            <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
+            <path d="M14 3v5h5M9 13h6m-6 4h4" />
+        </>
+    ),
+    sheet: (
+        <>
+            <rect x="4" y="4" width="16" height="16" rx="2" />
+            <path d="M4 10h16M4 15h16M10 4v16" />
+        </>
+    ),
+    video: (
+        <>
+            <rect x="3" y="5" width="18" height="14" rx="2" />
+            <path d="m10 9.5 4.5 2.5-4.5 2.5v-5Z" />
+        </>
+    ),
+    archive: (
+        <>
+            <rect x="4" y="3" width="16" height="18" rx="2" />
+            <path d="M12 3v2m0 2v2m0 2v2m-1.5 0h3v3.5a1.5 1.5 0 0 1-3 0V13Z" />
+        </>
+    ),
+    picture: (
+        <>
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <circle cx="9" cy="9.5" r="1.8" />
+            <path d="m3 17 5-4.5 4 3.5 3-2.5 6 5" />
+        </>
+    ),
+    retry: <path d="M20 12a8 8 0 1 1-8-8c2.2 0 4.3.9 5.9 2.4L20 8.5M20 3.5v5h-5" />,
 };
 
 export type IconName = keyof typeof paths;

@@ -16,6 +16,7 @@ mod spaces;
 pub use notes::{NoteOperation, NotePermit, execute_on_note};
 pub use spaces::{Reach, Reached, SpaceOperation, SpacePermit, SpaceRule, execute_in};
 
+#[derive(Clone)]
 pub enum Evidence {
     PersonSession {
         person: i64,
