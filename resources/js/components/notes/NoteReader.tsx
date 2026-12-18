@@ -38,7 +38,7 @@ import { slashStore } from './slash';
 import { Tags } from './Tags';
 import { noteText } from './noteText';
 import { InTrashMark, TrashedBand, type Purging } from './Trash';
-import { add } from './uploads';
+import { add, fits } from './uploads';
 
 export { NoteHistory } from './NoteHistory';
 
@@ -136,10 +136,18 @@ export function NoteReader({
     const hovered = useRef(0);
     const carriesFiles = (event: DragEvent) => attachable && event.dataTransfer.types.includes('Files');
 
-    async function attach(list: File[]) {
+    const [refused, setRefused] = useState<string | null>(null);
+
+    async function attach(list: File[], focus: boolean) {
+        const tooLarge = list.find((file) => !fits(file));
+        const nothingToSend = tooLarge !== undefined && !list.some(fits);
+        setRefused(number === null && nothingToSend ? tooLarge.name : null);
+        if (list.length === 0 || (number === null && nothingToSend)) {
+            return;
+        }
         const target = number ?? (await numbered(opening));
         if (target !== null) {
-            add(target, list);
+            add(target, list, focus);
         }
     }
 
@@ -290,7 +298,7 @@ export function NoteReader({
                 event.stopPropagation();
                 hovered.current = 0;
                 setDropping(false);
-                void attach(Array.from(event.dataTransfer.files));
+                void attach(Array.from(event.dataTransfer.files), false);
             }}
             onPasteCapture={(event) => {
                 const pasted = Array.from(event.clipboardData.files);
@@ -299,7 +307,7 @@ export function NoteReader({
                 }
                 event.preventDefault();
                 event.stopPropagation();
-                void attach(pasted);
+                void attach(pasted, false);
             }}
             onKeyDownCapture={(event) => {
                 if (event.key !== 'Escape' || slashStore.get().open || pickerStore.get().open) {
@@ -482,6 +490,11 @@ export function NoteReader({
                         >
                             {attachable && <AddFileButton onPick={pick} />}
                         </Tags>
+                        {refused && (
+                            <p role="alert" className="mt-1 px-2 text-[14px] font-medium text-red">
+                                {fill(copy.fileRefused, { name: refused })}
+                            </p>
+                        )}
                         <span role="status" className="sr-only">
                             {fresh && heard ? fill(copy.editedBy, { name: heard.by.name }) : ''}
                         </span>
@@ -510,7 +523,7 @@ export function NoteReader({
                                 onProblem={onProblem}
                             />
                         )}
-                        {attachable && <FilePicker ref={picker} onFiles={(list) => void attach(list)} />}
+                        {attachable && <FilePicker ref={picker} onFiles={(list) => void attach(list, true)} />}
                     </div>
                 </div>
                 {dropping && <DropVeil />}

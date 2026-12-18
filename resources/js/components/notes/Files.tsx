@@ -42,7 +42,7 @@ function sizeOf(bytes: number, locale: Locale) {
     });
 
     return megabytes < 1
-        ? `${number.format(Math.max(1, Math.round(bytes / 1024)))} KB`
+        ? `${number.format(bytes === 0 ? 0 : Math.max(1, Math.round(bytes / 1024)))} KB`
         : `${number.format(megabytes)} MB`;
 }
 
@@ -158,7 +158,7 @@ export function FilesMention({ count, target }: { count: number; target: string 
         <a
             href={`#${target}`}
             title={copy.goToFiles}
-            className="absolute top-0 right-0 flex h-[1lh] items-center gap-1 rounded-small text-[14px] leading-snug font-semibold text-blue tabular-nums after:absolute after:-inset-3 hover:underline"
+            className="absolute top-0 right-0 flex h-[1lh] items-center gap-1 rounded-small text-[14px] leading-snug font-semibold text-blue tabular-nums after:absolute after:-inset-x-3 after:-inset-y-3.5 hover:underline"
             onClick={(event) => {
                 event.preventDefault();
                 const section = document.getElementById(target);
@@ -312,10 +312,12 @@ function Ring({ share }: { share: number }) {
 
 function UploadSlip({
     upload,
+    writable,
     onRetry,
     onDismiss,
 }: {
     upload: Upload;
+    writable: boolean;
     onRetry: (event: MouseEvent<HTMLElement>) => void;
     onDismiss: (event: MouseEvent<HTMLElement>) => void;
 }) {
@@ -359,7 +361,7 @@ function UploadSlip({
             </span>
             {stopped && (
                 <span className="flex flex-none items-center">
-                    {upload.state === 'failed' && (
+                    {upload.state === 'failed' && writable && (
                         <Button
                             variant="ghost"
                             size="sm"
@@ -493,6 +495,7 @@ export function FilesSection({ number, id, files, uploads, writable, focus, onPi
                         >
                             <UploadSlip
                                 upload={upload}
+                                writable={writable}
                                 onRetry={(event) => {
                                     event.currentTarget.closest('li')?.focus({ preventScroll: true });
                                     retry(number, upload.id);

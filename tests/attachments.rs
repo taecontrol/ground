@@ -396,6 +396,11 @@ async fn a_file_keeps_only_the_last_part_of_the_name_it_was_sent_with(app: Appli
     odd.assert_ok();
     assert_eq!(odd.json()["name"], "passwd.pdf");
 
+    let disguised = attach(&app, &acme.marta, acme.terms, pdf("invoice\u{202E}fdp.exe")).await;
+
+    disguised.assert_ok();
+    assert_eq!(disguised.json()["name"], "invoicefdp.exe");
+
     Ok(())
 }
 

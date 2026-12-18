@@ -1,8 +1,11 @@
-import { useSyncExternalStore } from 'react';
+import { router, usePage } from '@inertiajs/react';
+import { useLayoutEffect, useSyncExternalStore } from 'react';
 import { change, refresh, sendFile, type Problem } from '@/lib/api';
-import type { NoteFile } from '@/types';
+import type { NoteFile, SharedProps } from '@/types';
 
-export const LARGEST_FILE_BYTES = 25 * 1024 * 1024;
+const LARGEST_FILE_BYTES = 25 * 1024 * 1024;
+
+export const fits = (file: File) => file.size <= LARGEST_FILE_BYTES;
 
 export interface Upload {
     id: string;
@@ -29,6 +32,15 @@ const EMPTY: Shelf = { uploads: [], landed: {}, removing: [], focus: null, said:
 const shelves = new Map<number, Shelf>();
 const listeners = new Set<() => void>();
 let sequence = 0;
+let owner: number | null = null;
+
+const sending = () => [...shelves.values()].some((shelf) => shelf.uploads.some((upload) => upload.state === 'sending'));
+
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+    if (sending()) {
+        event.preventDefault();
+    }
+}
 
 const shelf = (number: number) => shelves.get(number) ?? EMPTY;
 
@@ -46,22 +58,31 @@ function putUpload(number: number, id: string, change: Partial<Upload>) {
 }
 
 export function useShelf(number: number | null): Shelf {
+    const person = usePage<SharedProps>().props.person?.id ?? null;
+
+    useLayoutEffect(() => {
+        if (owner !== person) {
+            shelves.clear();
+            owner = person;
+        }
+    }, [person]);
+
     return useSyncExternalStore(
         (listener) => {
             listeners.add(listener);
             return () => listeners.delete(listener);
         },
-        () => (number === null ? EMPTY : shelf(number)),
+        () => (number === null || owner !== person ? EMPTY : shelf(number)),
     );
 }
 
-export function add(number: number, files: File[]) {
+export function add(number: number, files: File[], focus: boolean) {
     const uploads = files.map((file): Upload => {
         sequence += 1;
         return {
             id: `upload-${sequence}`,
             file,
-            state: file.size > LARGEST_FILE_BYTES ? 'too_large' : 'waiting',
+            state: fits(file) ? 'waiting' : 'too_large',
             sent: 0,
         };
     });
@@ -71,7 +92,7 @@ export function add(number: number, files: File[]) {
     const refused = uploads.find((upload) => upload.state === 'too_large');
     put(number, {
         uploads: [...shelf(number).uploads, ...uploads],
-        focus: uploads[0].id,
+        focus: focus ? uploads[0].id : shelf(number).focus,
         said: refused ? { what: 'fileRefused', name: refused.file.name } : shelf(number).said,
     });
     sendNext(number);
@@ -92,7 +113,7 @@ export function dismiss(number: number, id: string) {
 
 export async function remove(number: number, file: NoteFile): Promise<Problem | null> {
     put(number, { removing: [...shelf(number).removing, file.id] });
-    const reply = await change('delete', `/notes/${number}/attachments/${file.id}`);
+    const reply = await change('delete', `/notes/${number}/attachments/${file.id}`, undefined, ['note', 'notes']);
     const now = shelf(number);
     put(number, {
         removing: now.removing.filter((id) => id !== file.id),
@@ -111,6 +132,7 @@ function sendNext(number: number) {
 }
 
 async function deliver(number: number, { id, file }: Upload) {
+    window.addEventListener('beforeunload', warnBeforeUnload);
     putUpload(number, id, { state: 'sending' });
     const reply = await sendFile<NoteFile>(`/notes/${number}/attachments`, file, (sent) =>
         putUpload(number, id, { sent }),
@@ -119,6 +141,7 @@ async function deliver(number: number, { id, file }: Upload) {
         const kept = reply.body;
         put(number, { landed: { ...shelf(number).landed, [kept.id]: id } });
         putUpload(number, id, { sent: 1 });
+        router.clearHistory();
         await refresh(['note', 'notes']);
         put(number, {
             uploads: shelf(number).uploads.filter((upload) => upload.id !== id),

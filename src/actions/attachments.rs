@@ -218,11 +218,16 @@ fn shown(attachment: Attachment, members: &HashMap<i64, crate::models::Member>) 
     }
 }
 
+const CHANGES_READING_DIRECTION: [char; 12] = [
+    '\u{061C}', '\u{200E}', '\u{200F}', '\u{202A}', '\u{202B}', '\u{202C}', '\u{202D}', '\u{202E}', '\u{2066}',
+    '\u{2067}', '\u{2068}', '\u{2069}',
+];
+
 fn kept_name(sent: &str) -> String {
     let last = sent.rsplit(['/', '\\']).next().unwrap_or_default();
     let name: String = last
         .chars()
-        .filter(|character| !character.is_control())
+        .filter(|character| !character.is_control() && !CHANGES_READING_DIRECTION.contains(character))
         .collect::<String>()
         .trim()
         .chars()

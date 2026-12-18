@@ -80,10 +80,11 @@ export async function change<T>(
     method: Method,
     url: string,
     data?: unknown,
+    only?: string[],
 ): Promise<Reply<T> & { problem: Problem | null }> {
     const reply = await send<T>(method, url, data);
     router.clearHistory();
-    const fresh = await reread();
+    const fresh = only ? (await refresh(only)) !== null : await reread();
 
     return { ...reply, problem: problemOf(reply, fresh) };
 }
