@@ -360,53 +360,6 @@ impl SpaceOperation for ShowSpace {
     }
 }
 
-pub struct ReorderColumns {
-    pub space: Uuid,
-    pub seen: Vec<i32>,
-    pub order: Vec<i32>,
-}
-
-impl SpaceOperation for ReorderColumns {
-    type Output = ();
-    const RULE: SpaceRule = SpaceRule::Write;
-    const CHANGES_SPACE: bool = true;
-
-    fn space(&self) -> Uuid {
-        self.space
-    }
-
-    async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<()> {
-        let stamp = permit.stamp();
-        let mut space = permit.into_space();
-        let current: Vec<_> = space.states.0.iter().map(|state| state.id).collect();
-        if self.order == current {
-            return Ok(());
-        }
-        if self.seen != current {
-            return Err(laravel::abort(409));
-        }
-        if self.order.len() != current.len() {
-            return Err(laravel::abort(422));
-        }
-        let mut available: HashMap<_, _> = space.states.0.iter().map(|state| (state.id, state)).collect();
-        let states = self
-            .order
-            .iter()
-            .map(|id| available.remove(id).cloned().ok_or_else(|| laravel::abort(422)))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let change = Change::Columns {
-            from: current,
-            to: self.order,
-        };
-        update!(space {
-            states: db::Json(states)
-        })
-        .await?;
-        record(space.id, SpaceEventKind::ColumnsReordered, stamp, None, Some(change)).await
-    }
-}
-
 pub struct ChangeSpace {
     pub space: Uuid,
     pub name: String,
