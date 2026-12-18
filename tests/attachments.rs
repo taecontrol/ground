@@ -154,25 +154,26 @@ async fn a_reader_opens_pictures_and_pdfs_in_the_browser_and_downloads_everythin
     .mime("image/svg+xml");
     let drawing = attached(&app, &acme.marta, acme.terms, drawing).await;
 
-    for (file, kind, name) in [
-        (&picture, "image/png", "dock.png"),
-        (&contract, "application/pdf", "contract.pdf"),
+    for (file, kind, disposition, name, prefix) in [
+        (&picture, "image/png", "inline", "dock.png", b"\x89PNG".as_slice()),
+        (&contract, "application/pdf", "inline", "contract.pdf", b"%PDF-"),
+        (
+            &scripted,
+            "application/octet-stream",
+            "attachment",
+            "notes.html",
+            b"<script>",
+        ),
+        (&drawing, "application/octet-stream", "attachment", "plan.svg", b"<svg "),
     ] {
         let opened = open(&app, &acme.li, acme.terms, file).await;
         opened.assert_ok();
         opened.assert_header("content-type", kind);
-        opened.assert_header("content-disposition", &format!("inline; filename=\"{name}\""));
+        opened.assert_header("content-disposition", &format!("{disposition}; filename=\"{name}\""));
         opened.assert_header("x-content-type-options", "nosniff");
         opened.assert_header("content-security-policy", "sandbox; default-src 'none'");
         opened.assert_header("cache-control", "private, no-store");
-    }
-    for (file, name) in [(&scripted, "notes.html"), (&drawing, "plan.svg")] {
-        let downloaded = open(&app, &acme.li, acme.terms, file).await;
-        downloaded.assert_ok();
-        downloaded.assert_header("content-type", "application/octet-stream");
-        downloaded.assert_header("content-disposition", &format!("attachment; filename=\"{name}\""));
-        downloaded.assert_header("x-content-type-options", "nosniff");
-        downloaded.assert_header("content-security-policy", "sandbox; default-src 'none'");
+        assert!(opened.bytes().starts_with(prefix), "{name}");
     }
     let shown = page(&app, &acme.li, &format!("/notes/{}", acme.terms)).await;
     assert_eq!(shown["note"]["files"][2]["opens"], false);
