@@ -75,7 +75,7 @@ pub async fn request() -> laravel::Result<NewRequest> {
 }
 
 pub async fn status(secret: Option<&str>) -> laravel::Result<Option<Status>> {
-    let Some(grant) = live_grant(secret).await? else {
+    let Some(grant) = EnrolmentGrant::live(GrantKind::Recovery, secret).await? else {
         return Ok(None);
     };
     let reference = grant.reference.unwrap_or_default();
@@ -95,7 +95,7 @@ pub async fn status(secret: Option<&str>) -> laravel::Result<Option<Status>> {
 }
 
 pub async fn approved_grant(secret: Option<&str>) -> laravel::Result<Option<(EnrolmentGrant, Person)>> {
-    let Some(grant) = live_grant(secret).await? else {
+    let Some(grant) = EnrolmentGrant::live(GrantKind::Recovery, secret).await? else {
         return Ok(None);
     };
     let Some(person_id) = grant.person_id else {
@@ -257,23 +257,4 @@ pub async fn cancel_for(person_id: i64) -> laravel::Result<()> {
         .await?;
 
     Ok(())
-}
-
-async fn live_grant(secret: Option<&str>) -> laravel::Result<Option<EnrolmentGrant>> {
-    let Some(secret) = secret else {
-        return Ok(None);
-    };
-    if !Community::exists().await? {
-        return Ok(None);
-    }
-
-    EnrolmentGrant::query()
-        .filter(
-            EnrolmentGrant::kind.eq(GrantKind::Recovery)
-                & EnrolmentGrant::secret_digest.eq(secrets::digest(secret))
-                & EnrolmentGrant::used_at.is_null()
-                & EnrolmentGrant::expires_at.gt(laravel::now()),
-        )
-        .first()
-        .await
 }
