@@ -192,7 +192,9 @@ export default function Space() {
         setProblem(null);
         setMoved(number);
         if (window.location.pathname === `/notes/${number}`) {
-            showSpace(base, null);
+            showSpace(base, null, undefined, (props) => ({
+                notes: (props.notes as NoteRow[]).filter((row) => row.number !== number),
+            }));
         }
     }
 
