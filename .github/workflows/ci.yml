@@ -91,25 +91,21 @@ jobs:
 
             - name: Code carries no comments
               run: |
-                  if git grep -nE '^\s*(//|/\*|<!--)' -- '*.rs' '*.ts' '*.tsx' '*.css' '*.html' ':!.agents' \
-                      || git grep -nE '^\s*#([^!]|$)' -- '*.sh' '*.yml' '*.yaml' 'Dockerfile' ':!pnpm-lock.yaml'; then
-                      echo "Code carries no comments. Put a decision in an ADR and every other reason in a name, a type, or a test."
-                      exit 1
-                  fi
+                  policy="Code carries no comments. Put a decision in an ADR and every other reason in a name, a type, or a test."
+                  bash .github/reject.sh "$policy" '^\s*(//|/\*|<!--)' -- '*.rs' '*.ts' '*.tsx' '*.css' '*.html' ':!.agents'
+                  bash .github/reject.sh "$policy" '^\s*#([^!]|$)' -- '*.sh' '*.yml' '*.yaml' 'Dockerfile' ':!pnpm-lock.yaml'
 
             - name: Stylesheets hold no classes
               run: |
-                  if git grep -nE "^([^'\"]|'[^']*'|\"[^\"]*\")*\.[a-zA-Z_-]" -- 'resources/css/*.css' | grep -v '::view-transition-'; then
-                      echo "Style an element with Tailwind utilities in its component. A stylesheet holds tokens, element defaults, and keyframes."
-                      exit 1
-                  fi
+                  bash .github/reject.sh \
+                      "Style an element with Tailwind utilities in its component. A stylesheet holds tokens, element defaults, and keyframes." \
+                      '("[^"]*"|\x27[^\x27]*\x27|::view-transition-[\w-]+\(\.[\w-]+\))(*SKIP)(*F)|\.[a-zA-Z_-]' -- 'resources/css/*.css'
 
             - name: Font weights come from the theme
               run: |
-                  if git grep -nE "font-\[[0-9]+\]|font-weight: *[0-9]" -- 'resources/js' 'resources/css' | grep -vE "font-weight: [0-9]+ [0-9]+;"; then
-                      echo "Use font-normal, font-medium, font-semibold, font-bold, or font-extrabold. The theme in resources/css/app.css sets their weights."
-                      exit 1
-                  fi
+                  bash .github/reject.sh \
+                      "Use font-normal, font-medium, font-semibold, font-bold, or font-extrabold. The theme in resources/css/app.css sets their weights." \
+                      'font-weight:\s*\d+\s+\d+;(*SKIP)(*F)|font-\[\d+\]|font-weight:\s*\d|font:\s*\d+\s+' -- resources/js resources/css
 
     container:
         name: Container
