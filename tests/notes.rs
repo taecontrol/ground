@@ -738,7 +738,7 @@ async fn card_history_is_independent_of_text_sessions_and_restoring_text(app: Ap
     card(&app, &a.li, n, 3, json!({"kind":"remove"})).await.assert_ok();
     let after = app.get(url).with_cookies_from(&a.li).await.json();
     assert_eq!(after["cards"].as_array().unwrap().len(), 4);
-    assert_eq!(after["cards"][3]["value"], json!(null));
+    assert_eq!(after["cards"][3].get("value"), Some(&serde_json::Value::Null));
     assert_eq!(after["current"]["text_version"], 4);
     Ok(())
 }
@@ -1064,7 +1064,7 @@ async fn a_reference_is_reserved_in_the_trash_and_released_only_by_purge_or_remo
         .with_cookies_from(&a.marta)
         .await;
     assert_eq!(history.json()["cards"][0]["value"]["external_reference"], reference);
-    assert!(history.json()["cards"][1]["value"].is_null());
+    history.assert_ok().assert_json_path("cards.1.value", json!(null));
     app.delete(format!("/notes/{two}"))
         .with_cookies_from(&a.marta)
         .await
@@ -1086,8 +1086,9 @@ async fn references_merge_independently_and_empty_values_are_not_reserved(app: A
         let mut create_card = assign(a.li_person.member_id);
         create_card["external_reference"] = json!("   ");
         let answer = card(&app, &a.marta, number, 0, create_card).await;
-        answer.assert_ok();
-        assert!(answer.json()["current"]["value"]["external_reference"].is_null());
+        answer
+            .assert_ok()
+            .assert_json_path("current.value.external_reference", json!(null));
     }
     let set = |value: &str| json!({"kind":"reference","external_reference":value});
     card(&app, &a.li, n, 1, set("42")).await.assert_forbidden();
