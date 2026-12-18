@@ -87,6 +87,7 @@ test('agent actions keep focus on the control or return it to the list after del
                 control.dispatchEvent(new Event('change', { bubbles: true }));
             } else control.click();
         });
+        expect(control.getAttribute('aria-busy')).toBe('true');
         expect.soft(document.activeElement).toBe(control);
         reply.resolve({ ok: true, status: 204, body: null, problem: null });
         await expect.poll(() => control.getAttribute('aria-busy')).not.toBe('true');
