@@ -1,0 +1,231 @@
+use std::collections::HashMap;
+
+use laravel::db::{self, col};
+use laravel::http::UploadedFile;
+use laravel::model::{create, update};
+use laravel::storage;
+use laravel::str::{self, Uuid};
+use laravel::time::Timestamp;
+use serde::Serialize;
+
+use crate::access::{self, Evidence, NoteOperation, NotePermit, Refusal, SpaceRule};
+use crate::actions::notes::{Writer, members, writer};
+use crate::jobs::ForgetAttachments;
+use crate::models::{Attachment, Note};
+
+const LONGEST_NAME: usize = 255;
+
+#[derive(Serialize)]
+pub struct File {
+    pub id: Uuid,
+    pub name: String,
+    pub size: i64,
+    pub by: Writer,
+    pub at: Timestamp,
+    pub opens: bool,
+}
+
+pub async fn attach(evidence: Evidence, number: i64, upload: &UploadedFile) -> laravel::Result<File> {
+    access::execute_on_note(evidence.clone(), MayAttach { number }).await?;
+
+    let id = str::uuid7();
+    let disk = storage::disk(Attachment::DISK)?;
+    upload.store_as("", Attachment::path(id)).disk(Attachment::DISK).await?;
+
+    let attach = AttachFile {
+        number,
+        id,
+        name: kept_name(upload.client_name()),
+        size: upload.size(),
+        content_type: upload.content_type().map(str::to_owned),
+    };
+    let attached = access::execute_on_note(evidence, attach).await;
+    if attached.is_err() {
+        disk.delete(&Attachment::path(id)).await?;
+    }
+
+    attached
+}
+
+struct MayAttach {
+    number: i64,
+}
+
+impl NoteOperation for MayAttach {
+    type Output = ();
+
+    const RULE: SpaceRule = SpaceRule::Write;
+
+    fn number(&self) -> i64 {
+        self.number
+    }
+
+    async fn perform(self, _permit: NotePermit<Self>) -> laravel::Result<()> {
+        Ok(())
+    }
+}
+
+struct AttachFile {
+    number: i64,
+    id: Uuid,
+    name: String,
+    size: u64,
+    content_type: Option<String>,
+}
+
+impl NoteOperation for AttachFile {
+    type Output = File;
+
+    const RULE: SpaceRule = SpaceRule::Write;
+
+    fn number(&self) -> i64 {
+        self.number
+    }
+
+    async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<File> {
+        let stamp = permit.stamp();
+        let attachment = create!(Attachment {
+            id: self.id,
+            note_id: permit.note().id,
+            name: self.name,
+            size: i64::try_from(self.size).map_err(|_| laravel::abort(413))?,
+            content_type: self.content_type,
+            added_by: stamp.author(),
+            added_client: stamp.client(),
+        })
+        .await?;
+        let members = members([attachment.added_by]).await?;
+
+        Ok(shown(attachment, &members))
+    }
+}
+
+pub struct RemoveFile {
+    pub number: i64,
+    pub attachment: Uuid,
+}
+
+impl NoteOperation for RemoveFile {
+    type Output = ();
+
+    const RULE: SpaceRule = SpaceRule::Write;
+
+    fn number(&self) -> i64 {
+        self.number
+    }
+
+    async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<()> {
+        let stamp = permit.stamp();
+        let mut attachment = Attachment::query()
+            .filter(Attachment::id.eq(self.attachment) & Attachment::note_id.eq(permit.note().id))
+            .lock_for_update()
+            .first()
+            .await?
+            .ok_or(Refusal::NotFound)?;
+        if attachment.removed_at.is_some() {
+            return Ok(());
+        }
+
+        update!(attachment {
+            removed_at: stamp.at(),
+            removed_by: stamp.author(),
+            removed_client: stamp.client(),
+        })
+        .await?;
+
+        Ok(())
+    }
+}
+
+pub struct OpenFile {
+    pub number: i64,
+    pub attachment: Uuid,
+}
+
+impl NoteOperation for OpenFile {
+    type Output = Attachment;
+
+    const RULE: SpaceRule = SpaceRule::Read;
+    const REACHES_TRASH: bool = true;
+
+    fn number(&self) -> i64 {
+        self.number
+    }
+
+    async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<Attachment> {
+        Ok(Attachment::query()
+            .filter(
+                Attachment::id.eq(self.attachment)
+                    & Attachment::note_id.eq(permit.note().id)
+                    & Attachment::removed_at.is_null(),
+            )
+            .first()
+            .await?
+            .ok_or(Refusal::NotFound)?)
+    }
+}
+
+pub async fn of(note: &Note) -> laravel::Result<Vec<File>> {
+    let attachments = Attachment::query()
+        .filter(Attachment::note_id.eq(note.id) & Attachment::removed_at.is_null())
+        .order_by(Attachment::created_at.asc())
+        .order_by(Attachment::id.asc())
+        .get()
+        .await?;
+    let members = members(attachments.iter().map(|attachment| attachment.added_by)).await?;
+
+    Ok(attachments
+        .into_iter()
+        .map(|attachment| shown(attachment, &members))
+        .collect())
+}
+
+pub async fn counts(space: Uuid) -> laravel::Result<HashMap<Uuid, i64>> {
+    let notes = db::table("notes").select(["id"]).filter(col("space_id").eq(space));
+
+    Ok(db::table("attachments")
+        .filter(col("note_id").is_in(notes) & col("removed_at").is_null())
+        .select((col("note_id"), col("*").count()))
+        .group_by(["note_id"])
+        .get::<(Uuid, i64)>()
+        .await?
+        .into_iter()
+        .collect())
+}
+
+pub async fn forget(notes: db::Builder) -> laravel::Result<()> {
+    let ids: Vec<Uuid> = db::table("attachments")
+        .filter(col("note_id").is_in(notes))
+        .pluck("id")
+        .await?;
+    if !ids.is_empty() {
+        ForgetAttachments { ids }.dispatch().await?;
+    }
+
+    Ok(())
+}
+
+fn shown(attachment: Attachment, members: &HashMap<i64, crate::models::Member>) -> File {
+    File {
+        opens: attachment.opens_in_the_browser(),
+        by: writer(members, attachment.added_by, attachment.added_client),
+        id: attachment.id,
+        name: attachment.name,
+        size: attachment.size,
+        at: attachment.created_at,
+    }
+}
+
+fn kept_name(sent: &str) -> String {
+    let last = sent.rsplit(['/', '\\']).next().unwrap_or_default();
+    let name: String = last
+        .chars()
+        .filter(|character| !character.is_control())
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(LONGEST_NAME)
+        .collect();
+
+    if name.is_empty() { "file".to_owned() } else { name }
+}

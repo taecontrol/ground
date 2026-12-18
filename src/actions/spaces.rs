@@ -7,7 +7,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::access::{Operation, Permit, Reached, Refusal, Rule, SpaceOperation, SpacePermit, SpaceRule, Stamp};
-use crate::actions::trash;
+use crate::actions::{attachments, trash};
 use crate::models::{
     Change, Member, Note, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, SpacePurge, Visibility,
 };
@@ -699,6 +699,7 @@ impl SpaceOperation for PurgeSpace {
 
     async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<()> {
         let stamp = permit.stamp();
+        attachments::forget(db::table("notes").select(["id"]).filter(col("space_id").eq(self.space))).await?;
         permit.into_space().delete().await?;
         create!(SpacePurge {
             space_id: self.space,
