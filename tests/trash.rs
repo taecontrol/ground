@@ -248,7 +248,7 @@ async fn a_trashed_note_is_bare_in_citations_and_absent_from_cited_in_and_the_pi
 
     let shown = page(&app, &acme.marta, &format!("/notes/{refunds}")).await;
     assert_eq!(shown["note"]["citations"], json!([{ "number": terms, "title": null }]));
-    assert!(!citable().await.contains(&terms));
+    assert_eq!(citable().await, [refunds]);
 
     restore(&app, &acme.marta, &acme.billing, terms)
         .await
@@ -262,7 +262,7 @@ async fn a_trashed_note_is_bare_in_citations_and_absent_from_cited_in_and_the_pi
     let cited = page(&app, &acme.marta, &format!("/notes/{terms}")).await;
     assert_eq!(cited["note"]["cited_by"][0]["number"], refunds);
     assert_eq!(cited["note"]["cited_by"].as_array().map(Vec::len), Some(1));
-    assert!(citable().await.contains(&terms));
+    assert_eq!(citable().await, [refunds, terms]);
 
     Ok(())
 }
