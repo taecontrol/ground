@@ -288,13 +288,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
                             </time>
                             {problem?.target === 'pending' && message}
                         </div>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="max-md:w-full"
-                            pendingAnnouncement={copy.cancelLink}
-                            onClick={cancelLink}
-                        >
+                        <Button variant="link" size="sm" pendingAnnouncement={copy.cancelLink} onClick={cancelLink}>
                             {copy.cancelLink}
                         </Button>
                     </li>

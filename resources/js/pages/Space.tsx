@@ -11,6 +11,7 @@ import {
     useState,
 } from 'react';
 import { CardFilters, CardList, type Filters } from '@/components/spaces/CardList';
+import type { CardDraft } from '@/components/spaces/NewCard';
 import { Board } from '@/components/spaces/Board';
 import { Tabs } from '@/components/ui/Tabs';
 import { ReferenceErrors, Refusals } from '@/components/notes/CardReference';
@@ -140,6 +141,7 @@ export default function Space() {
     }
 
     const poll = usePoll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' });
+    const [draft, setDraft] = useState<CardDraft | null>(null);
     const [history, setHistory] = useState<{ number: number; cards: boolean } | SavedNote | null>(null);
     useEffect(() => {
         setHistory(null);
@@ -309,7 +311,13 @@ export default function Space() {
     }
 
     const newNoteButton = (size: 'sm' | 'md') => (
-        <Button variant="primary" size={size} data-new="" className="shrink-0" onClick={newNote}>
+        <Button
+            variant={size === 'sm' ? 'link' : 'primary'}
+            size={size}
+            data-new=""
+            className="shrink-0"
+            onClick={newNote}
+        >
             <Icon name="add" />
             {copy.newNote}
         </Button>
@@ -427,6 +435,8 @@ export default function Space() {
                             <>
                                 {notice}
                                 <Board
+                                    draft={draft}
+                                    setDraft={setDraft}
                                     expanded={current.expanded}
                                     setExpanded={(expanded) => setView({ ...current, expanded })}
                                     key={space.id + String(member)}

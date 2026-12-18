@@ -143,13 +143,13 @@ export function Profile({ member: m, members, listing, community, viewer, select
                 <div className="mt-4 flex flex-wrap gap-1.5 border-t border-rule pt-4">
                     {own && (
                         <>
-                            <Button size="sm" variant="outline" onClick={() => open({ kind: 'rename', member: m })}>
+                            <Button size="sm" variant="link" onClick={() => open({ kind: 'rename', member: m })}>
                                 <Icon name="pencil" className="size-4" />
                                 {copy.renameAgent}
                             </Button>
                             <Button
                                 size="sm"
-                                variant="outline"
+                                variant="link"
                                 pendingAnnouncement={m.paused ? copy.resumeAgent : copy.pauseAgent}
                                 onClick={() => mutate(m.paused ? 'delete' : 'put', path + '/pause')}
                             >
@@ -160,7 +160,7 @@ export function Profile({ member: m, members, listing, community, viewer, select
                     {admin && (
                         <Button
                             size="sm"
-                            variant="outline"
+                            variant="link"
                             pendingAnnouncement={m.blocked ? copy.unblockAgent : copy.blockAgent}
                             onClick={() => mutate(m.blocked ? 'delete' : 'put', path + '/block')}
                         >
@@ -181,7 +181,7 @@ export function Profile({ member: m, members, listing, community, viewer, select
                 <div className="mt-5 flex flex-wrap gap-2 border-t border-rule pt-4">
                     <Button
                         size="sm"
-                        variant="outline"
+                        variant="link"
                         onClick={() => mutate(m.is_admin ? 'delete' : 'post', '/people/' + m.id + '/admin')}
                     >
                         {m.is_you ? copy.resign : m.is_admin ? copy.demote : copy.promote}
@@ -296,7 +296,7 @@ export function MemberDialog({ action, listing, community, open, mutate, busy, p
                     variant="primary"
                     focusableWhenDisabled
                     disabled={busy}
-                    className="mt-5 w-full"
+                    className="mt-5 ml-auto flex"
                     onClick={submit}
                 >
                     {rename ? copy.save : copy.createMember}
@@ -337,7 +337,7 @@ export function MemberDialog({ action, listing, community, open, mutate, busy, p
             <Dialog title={fill(copy.inviteTo, { community })} align="start" onClose={close}>
                 <p className="mt-4">{copy.inviteInfo}</p>
                 <CreateLink
-                    className="mt-5 w-full"
+                    className="mt-5 ml-auto flex"
                     onCreated={async (link) => {
                         open(link ? { kind: 'link', link } : null);
                         report(!(await reread()) ? 'unconfirmed' : link ? null : 'linkLost');

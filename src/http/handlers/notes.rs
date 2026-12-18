@@ -13,6 +13,7 @@ use crate::models::Person;
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewNote {
+    pub card: Option<serde_json::Value>,
     pub opening: Uuid,
     pub request: Uuid,
     #[validate(max_length(200), not_regex(r"\p{Cc}"))]
@@ -45,6 +46,11 @@ pub async fn store(
     Valid(input): Valid<NewNote>,
 ) -> laravel::Result<Json<Saved>> {
     let create = CreateNote {
+        card: input
+            .card
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| laravel::abort(422))?,
         space,
         opening: input.opening,
         request: input.request,

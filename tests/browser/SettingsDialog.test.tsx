@@ -21,6 +21,7 @@ test('a completed Space save keeps edits typed while it was in flight', async ()
         can_keep: false,
         is_admin: false,
         people: [{ id: 1, name: 'Ana', is_you: true }],
+        assignees: [{ id: 1, name: 'Ana', kind: 'person' }],
         agents: [],
         history: null,
         candidates: null,

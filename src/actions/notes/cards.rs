@@ -7,7 +7,7 @@ use laravel::time::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
 
 use super::{Writer, archive, digest, members, receipt, writer};
-use crate::access::{NoteOperation, NotePermit, SpaceRule};
+use crate::access::{NoteOperation, NotePermit, Reached, SpaceRule};
 use crate::models::{Client, Member, MemberKind, Note, Receipt};
 
 #[derive(Serialize)]
@@ -27,7 +27,7 @@ impl From<Member> for Assignee {
     }
 }
 
-pub async fn assignees<O>(permit: &NotePermit<O>) -> laravel::Result<Vec<Assignee>> {
+pub async fn assignees(permit: &Reached) -> laravel::Result<Vec<Assignee>> {
     let mut people = permit
         .readers()
         .await?
@@ -36,6 +36,33 @@ pub async fn assignees<O>(permit: &NotePermit<O>) -> laravel::Result<Vec<Assigne
         .collect::<Vec<_>>();
     people.sort_by_key(|person| person.name.to_lowercase());
     Ok(people)
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub struct InitialCard {
+    pub state: i32,
+    pub assignee: i64,
+    pub due: Option<Date>,
+}
+
+pub(super) async fn validate(
+    reached: &Reached,
+    state: Option<i32>,
+    due: Option<Date>,
+    assignment: Option<i64>,
+) -> laravel::Result<()> {
+    if state.is_some_and(|id| !reached.space.states.0.iter().any(|s| s.id == id))
+        || due.is_some_and(|day| day.year() < 1)
+    {
+        return Err(laravel::abort(422));
+    }
+    if let Some(id) = assignment
+        && !reached.can_read(id, true).await?
+    {
+        return Err(laravel::abort(422));
+    }
+    Ok(())
 }
 
 #[derive(Serialize)]
@@ -355,12 +382,10 @@ impl NoteOperation for UpdateCard {
         if note.state.is_none() != matches!(self.change, Change::Create { .. }) {
             return Err(laravel::abort(422));
         }
-        if let Change::Create { assignee, .. } | Change::Assignee { assignee } = self.change
-            && !permit.can_assign(assignee).await?
-        {
-            return Err(laravel::abort(422));
-        }
-        let mut note = permit.into_note();
+        let assignment = match self.change {
+            Change::Create { assignee, .. } | Change::Assignee { assignee } => Some(assignee),
+            _ => None,
+        };
         let current = Fields {
             state: note.state,
             assignee: note.assignee,
@@ -368,20 +393,18 @@ impl NoteOperation for UpdateCard {
             external_reference: note.external_reference.as_deref(),
         };
         let next = self.change.apply(current)?;
-        if next.state.is_some_and(|id| !states.iter().any(|s| s.id == id)) || next.due.is_some_and(|day| day.year() < 1)
-        {
-            return Err(laravel::abort(422));
-        }
+        validate(permit.reached(), next.state, next.due, assignment).await?;
         let wrote = next != current;
+        let Fields {
+            state,
+            assignee,
+            due,
+            external_reference,
+        } = next;
+        let external_reference = external_reference.map(str::to_owned);
+        let mut note = permit.into_note();
         if wrote {
             archive(&note).await?;
-            let Fields {
-                state,
-                assignee,
-                due,
-                external_reference,
-            } = next;
-            let external_reference = external_reference.map(str::to_owned);
             update!(note {
                 card_version: note.card_version + 1,
                 state,

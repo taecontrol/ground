@@ -13,6 +13,12 @@ const paths = {
     ),
     list: <path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5" />,
 
+    calendar: (
+        <>
+            <rect x="4" y="5.5" width="16" height="14.5" rx="3" />
+            <path d="M8 3.5v4m8-4v4m-12 3h16" />
+        </>
+    ),
     clock: (
         <>
             <circle cx="12" cy="12" r="9" />

@@ -170,7 +170,7 @@ export function Dialog({
 }
 
 export function DialogActions({ className, children }: { className?: string; children: ReactNode }) {
-    return <div className={cn('mt-[23px] flex flex-col gap-[5px]', className)}>{children}</div>;
+    return <div className={cn('mt-[23px] flex flex-col items-end gap-[5px]', className)}>{children}</div>;
 }
 
 export function DialogSubject({ className, children }: { className?: string; children: ReactNode }) {

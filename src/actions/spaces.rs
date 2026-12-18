@@ -275,6 +275,7 @@ pub struct HistoryLine {
 
 #[derive(Serialize)]
 pub struct Shown {
+    pub assignees: Vec<notes::cards::Assignee>,
     pub states: Vec<crate::models::State>,
     #[serde(flatten)]
     pub space: Listed,
@@ -351,6 +352,11 @@ impl SpaceOperation for ShowSpace {
         };
 
         let shown = Shown {
+            assignees: if on_list {
+                notes::cards::assignees(permit.reached()).await?
+            } else {
+                vec![]
+            },
             states: permit.space().states.0.clone(),
             space: Listed::of(permit.space()),
             is_admin: permit.actor().is_admin,

@@ -129,7 +129,7 @@ export function CreateDialog({ community }: { community: string }) {
             )}
             <Button
                 variant="primary"
-                className="mt-6 w-full"
+                className="mt-6 ml-auto flex"
                 pendingAnnouncement={step === 1 ? undefined : copy.createSpace}
                 onClick={step === 1 ? next : create}
             >

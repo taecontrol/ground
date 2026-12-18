@@ -188,14 +188,14 @@ impl NoteOperation for ShowNote {
         let can_write = permit.may(SpaceRule::Write) && permit.note().trashed_at.is_none();
         let states = permit.space().states.0.clone();
         let assignees = if can_write {
-            cards::assignees(&permit).await?
+            cards::assignees(permit.reached()).await?
         } else {
             vec![]
         };
         let note = permit.note();
         let assignee_has_access = match note.assignee {
             Some(id) if can_write => assignees.iter().any(|person| person.id == id),
-            Some(id) => permit.can_assign(id).await?,
+            Some(id) => permit.reached().can_read(id, false).await?,
             None => true,
         };
         let citations = citations::resolve(permit.readable_spaces(), &note.body).await?;
@@ -348,6 +348,7 @@ impl NoteOperation for ShowVersion {
 }
 
 pub struct CreateNote {
+    pub card: Option<cards::InitialCard>,
     pub space: Uuid,
     pub opening: Uuid,
     pub request: Uuid,
@@ -374,7 +375,7 @@ impl SpaceOperation for CreateNote {
             .ok_or_else(|| laravel::abort(500))?;
         let stamp = Stamp::by(permit.actor(), laravel::now().timestamp());
         let key_digest = digest(&("create", stamp.author(), self.request));
-        let input_digest = digest(&(self.space, &self.title, &self.body, &self.tags));
+        let input_digest = digest(&(self.space, &self.title, &self.body, &self.tags, &self.card));
 
         if let Some(receipt) = receipt(&key_digest, &input_digest).await? {
             let note = match receipt.note_id {
@@ -396,6 +397,16 @@ impl SpaceOperation for CreateNote {
             return Err(Refusal::NotOnList.into());
         }
 
+        let card = self.card.as_ref();
+        let state = card.map(|c| c.state);
+        let assignee = card.map(|c| c.assignee);
+        let due = card.and_then(|c| c.due);
+        if card.is_some() {
+            if self.title.trim().is_empty() {
+                return Err(laravel::abort(422));
+            }
+            cards::validate(permit.reached(), state, due, assignee).await?;
+        }
         let number = last + 1;
         db::table("note_counter")
             .filter(col("id").eq(1))
@@ -414,7 +425,14 @@ impl SpaceOperation for CreateNote {
             text_by: stamp.author(),
             text_client: stamp.client(),
             text_at: stamp.at(),
-            text_opening: self.opening,
+            text_opening: if card.is_some() { None } else { Some(self.opening) },
+            card_version: i32::from(card.is_some()),
+            state,
+            assignee,
+            due,
+            card_by: card.map(|_| stamp.author()),
+            card_client: card.map(|_| stamp.client()),
+            card_at: card.map(|_| stamp.at()),
         })
         .await?;
         citations::record(&note).await?;

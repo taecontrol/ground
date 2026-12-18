@@ -3,7 +3,7 @@ import { act } from 'react';
 import { flushSync } from 'react-dom';
 import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { en } from '@/i18n/en';
-import type { Assignee, CardState, NoteRow } from '@/types';
+import type { Assignee, CardState, NoteRow, ShownSpace } from '@/types';
 import { render } from './render';
 import Space from '@/pages/Space';
 
@@ -48,6 +48,7 @@ async function openSpace(tab: 'board' | 'list', notes: NoteRow[] = [note, plain]
         visibility: 'open',
         on_list: true,
         people: [person],
+        assignees: [person, { id: 3, name: 'Atlas', kind: 'agent' }],
         agents: [],
         states: columns,
     };
@@ -200,4 +201,67 @@ test('the board shows moves before the server answers and restores the previous 
         expect(request.mock.lastCall?.[0].method).toBe('get');
         expect(container.querySelector('[role=alert]')?.textContent).toBe(en.unconfirmed);
     }
+});
+
+test('a board draft moves between columns and retries an unanswered create with the same identity', async () => {
+    const container = await openSpace('board');
+    const click = (selector: string) => flushSync(() => container.querySelector<HTMLButtonElement>(selector)!.click());
+    const title = () => container.querySelector<HTMLInputElement>('input[aria-label="Card title"]')!;
+    const request = vi.spyOn(http.getClient(), 'request');
+    try {
+        click('[aria-label="New card in To do"]');
+        expect(document.activeElement).toBe(title());
+        click('form button[type="submit"]');
+        expect(title().getAttribute('aria-invalid')).toBe('true');
+        flushSync(() => title().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+        await expect.poll(() => document.activeElement?.getAttribute('aria-label')).toBe('New card in To do');
+        expect(request).not.toHaveBeenCalled();
+        click('[aria-label="New card in To do"]');
+        flushSync(() => {
+            title().setRangeText('Restock\tlabels');
+            title().dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        click('[aria-label="New card in Doing"]');
+        expect(title().value).toBe('Restock labels');
+        const pending = Promise.withResolvers<never>();
+        request.mockReturnValueOnce(pending.promise).mockRejectedValue(new Error('Offline'));
+        click('form button[type="submit"]');
+        expect(container.querySelector('[data-column="2"] article')?.textContent).toContain('Restock labels');
+        pending.reject(new Error('Offline'));
+        await expect.poll(() => title()?.value).toBe('Restock labels');
+        expect(container.querySelector('[role=alert]')).toBeTruthy();
+        const creates = () => request.mock.calls.filter(([config]) => config.method === 'post');
+        const original = creates()[0][0].data;
+        expect(original).toMatchObject({ title: 'Restock labels', card: { state: 2, assignee: 1, due: null } });
+        const attempts = creates().length;
+        click('form button[type="submit"]');
+        await expect.poll(() => creates().length).toBeGreaterThan(attempts);
+        await expect.poll(() => title()?.value).toBe('Restock labels');
+        for (const [config] of creates()) expect(config.data).toEqual(original);
+    } finally {
+        request.mockRestore();
+    }
+});
+
+test('a board draft flags the assignee inline if they lose access before submission', async () => {
+    const container = await openSpace('board');
+    flushSync(() => container.querySelector<HTMLButtonElement>('[aria-label="New card in To do"]')!.click());
+    const field = container.querySelector<HTMLSelectElement>('form select')!;
+    flushSync(() => {
+        field.value = '3';
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    router.push({
+        url: location.pathname,
+        preserveState: true,
+        props: (props) => ({ ...props, space: { ...(props.space as ShownSpace), assignees: [props.person] } }),
+    });
+    await expect.poll(() => field.value).toBe('');
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+    expect(container.querySelector('form [role=alert]')?.textContent).toBe('Choose someone to continue.');
+    flushSync(() => {
+        field.value = '1';
+        field.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(container.querySelector('form [role=alert]')).toBeNull();
 });
