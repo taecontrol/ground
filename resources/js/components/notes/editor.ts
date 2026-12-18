@@ -183,29 +183,20 @@ const ChangedBlocks = Extension.create({
     },
 });
 
-interface Tokens {
-    keys: string[];
-    at: number[];
-}
-
-function tokens(fragment: Fragment, into: Tokens = { keys: [], at: [0] }): Tokens {
-    const push = (key: string, size: number) => {
-        into.keys.push(key);
-        into.at.push(into.at[into.at.length - 1] + size);
-    };
+function tokens(fragment: Fragment, into: string[] = []): string[] {
     fragment.forEach((node) => {
         if (node.isText) {
             const marks = JSON.stringify(node.marks);
             const text = node.text ?? '';
             for (let at = 0; at < text.length; at++) {
-                push(text[at] + marks, 1);
+                into.push(text[at] + marks);
             }
         } else if (node.isLeaf) {
-            push(JSON.stringify(node), 1);
+            into.push(JSON.stringify(node));
         } else {
-            push(`<${node.type.name}${JSON.stringify(node.attrs)}${JSON.stringify(node.marks)}`, 1);
+            into.push(`<${node.type.name}${JSON.stringify(node.attrs)}${JSON.stringify(node.marks)}`);
             tokens(node.content, into);
-            push(`>${node.type.name}`, 1);
+            into.push(`>${node.type.name}`);
         }
     });
     return into;
@@ -338,12 +329,7 @@ export function replaceText(editor: Editor, markdown: string) {
         return;
     }
     const next = state.schema.nodeFromJSON(parsed);
-    const old = tokens(state.doc.content);
-    const now = tokens(next.content);
-    const found = hunks(old.keys, now.keys).map(({ a, b }) => ({
-        a: [old.at[a[0]], old.at[a[1]]],
-        b: [now.at[b[0]], now.at[b[1]]],
-    }));
+    const found = hunks(tokens(state.doc.content), tokens(next.content));
     let tr = state.tr;
     for (const { a, b } of found) {
         tr.replace(b[0], b[0] + a[1] - a[0], next.slice(b[0], b[1]));
