@@ -1,10 +1,11 @@
+mod support;
+
 use app::actions::setup::{self, Approval};
 use app::models::{Community, EnrolmentGrant, Person};
 use app::services::SetupAccount;
 use laravel::model::create;
 use laravel::str::Uuid;
 use laravel::testing::prelude::*;
-use webauthn_rs::prelude::Passkey as Credential;
 
 #[laravel::test]
 async fn the_first_visit_shows_the_opening(app: Application) {
@@ -18,6 +19,9 @@ async fn the_first_visit_shows_the_opening(app: Application) {
 
 #[laravel::test]
 async fn a_setup_request_waits_with_a_reference_and_reuses_it(app: Application) -> laravel::Result<()> {
+    let status = || app.get("/setup/request").header("accept", "application/json");
+    status().await.assert_not_found();
+
     let first = app.post("/setup/requests").json(json!({})).await;
     first
         .assert_ok()
@@ -35,8 +39,8 @@ async fn a_setup_request_waits_with_a_reference_and_reuses_it(app: Application) 
         .assert_ok()
         .assert_json_path("reference", reference.as_str())
         .assert_json_path("expires_at", expiry.as_str());
-    app.get("/setup/request")
-        .header("accept", "application/json")
+    status().await.assert_not_found();
+    status()
         .with_cookies_from(&first)
         .await
         .assert_ok()
@@ -109,14 +113,6 @@ async fn repeat_approval_does_not_renew_or_replace_the_request(app: Application)
 }
 
 #[laravel::test]
-async fn a_browser_without_the_request_learns_nothing(app: Application) {
-    app.get("/setup/request")
-        .header("accept", "application/json")
-        .await
-        .assert_not_found();
-}
-
-#[laravel::test]
 async fn the_reference_alone_grants_nothing_until_the_operator_approves(app: Application) {
     let request = app.post("/setup/requests").json(json!({})).await;
     let reference = request.json()["reference"].as_str().unwrap().to_owned();
@@ -128,10 +124,12 @@ async fn the_reference_alone_grants_nothing_until_the_operator_approves(app: App
         .await
         .assert_not_found();
 
+    let cookie = request.cookie(setup::COOKIE).expect("the setup request set its cookie");
     app.command(&format!("setup:approve {}", reference.to_lowercase()))
         .await
         .assert_successful()
-        .assert_output_missing(&request.cookie(setup::COOKIE).unwrap_or_default())
+        .assert_output_missing(&cookie)
+        .assert_error_output_missing(&cookie)
         .assert_error_output_contains("Approved");
 
     app.post("/setup/passkey-options")
@@ -144,7 +142,10 @@ async fn the_reference_alone_grants_nothing_until_the_operator_approves(app: App
         .await
         .assert_ok()
         .assert_json_path("publicKey.rp.name", "Ground")
-        .assert_json_path("publicKey.user.name", "ana@acme.example");
+        .assert_json_path("publicKey.user.name", "ana@acme.example")
+        .assert_json(json!({ "publicKey": { "authenticatorSelection": {
+            "residentKey": "required", "requireResidentKey": true, "userVerification": "required"
+        } } }));
     app.get("/setup/request")
         .header("accept", "application/json")
         .with_cookies_from(&request)
@@ -181,7 +182,7 @@ async fn invalid_account_details_are_refused(app: Application) -> laravel::Resul
 
 #[laravel::test]
 async fn only_one_browser_creates_the_first_admin(_app: Application) -> laravel::Result<()> {
-    let credential: Credential = serde_json::from_str(include_str!("fixtures/passkey.json"))?;
+    let credential = support::credential();
     let first = approved_request().await?;
     let second = approved_request().await?;
 
@@ -203,7 +204,7 @@ async fn only_one_browser_creates_the_first_admin(_app: Application) -> laravel:
 
 #[laravel::test]
 async fn a_wrong_secret_cannot_finish_the_setup(_app: Application) -> laravel::Result<()> {
-    let credential: Credential = serde_json::from_str(include_str!("fixtures/passkey.json"))?;
+    let credential = support::credential();
     let (_, grant_id) = approved_request().await?;
 
     let person = setup::complete(Some("guessed"), &account(grant_id, "Acme"), &credential).await?;
@@ -216,9 +217,19 @@ async fn a_wrong_secret_cannot_finish_the_setup(_app: Application) -> laravel::R
 
 #[laravel::test]
 async fn the_setup_pages_are_gone_once_the_community_exists(app: Application) -> laravel::Result<()> {
+    let request = setup::request().await?;
     create!(Community { name: "Acme" }).await?;
 
     app.get("/setup").await.assert_not_found();
+    app.get("/setup/request")
+        .cookie(setup::COOKIE, &request.secret)
+        .await
+        .assert_not_found();
+    app.put(format!("/setup/requests/{}", request.reference))
+        .cookie(setup::COOKIE, &request.secret)
+        .json(json!({}))
+        .await
+        .assert_not_found();
     app.post("/setup/requests").json(json!({})).await.assert_not_found();
     app.post("/setup/passkey-options")
         .json(json!({}))
