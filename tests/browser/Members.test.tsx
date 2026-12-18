@@ -102,3 +102,53 @@ test('a rename appears immediately and a rejected change keeps the draft for ret
         container.remove();
     }
 });
+
+test('saving a grant or pausing an agent keeps keyboard focus on the control', async () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    const request = vi.mocked(api.change);
+    try {
+        const listing: Listing = {
+            alone: true,
+            only_admin: true,
+            is_admin: true,
+            links: [],
+            former: [],
+            spaces: [{ id: 's', name: 'Sales', on_list: true, purpose: null, visibility: 'open' }],
+            people: [{ id: 1, name: 'Li Wei', email: 'li@acme.example', is_admin: true, is_you: true }],
+            agents: [{ id: 2, name: 'Atlas', owner_id: 1, paused: false, blocked: false, grants: [] }],
+        };
+        flushSync(() =>
+            root.render(
+                <LocaleProvider initial="en">
+                    <Directory listing={listing} viewer={1} community="Acme" />
+                </LocaleProvider>,
+            ),
+        );
+        const button = (text: string) =>
+            [...container.querySelectorAll('button')].find((b) => b.textContent?.includes(text))!;
+        flushSync(() => button('Atlas').click());
+        await new Promise(requestAnimationFrame);
+        const select = container.querySelector('select')!;
+        for (const control of [select, button('Pause')]) {
+            const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.change>>>();
+            request.mockReturnValueOnce(reply.promise);
+            control.focus();
+            flushSync(() => {
+                if (control instanceof HTMLSelectElement) {
+                    control.value = 'read';
+                    control.dispatchEvent(new Event('change', { bubbles: true }));
+                } else control.click();
+            });
+            expect.soft(document.activeElement === control).toBe(true);
+            reply.resolve({ ok: true, status: 204, body: null, problem: null });
+            await expect.poll(() => control.getAttribute('aria-busy')).not.toBe('true');
+            expect.soft(document.activeElement === control).toBe(true);
+        }
+        expect(request).toHaveBeenCalledTimes(2);
+    } finally {
+        request.mockReset();
+        root.unmount();
+        container.remove();
+    }
+});

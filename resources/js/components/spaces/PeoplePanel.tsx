@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { AgentBadge } from '@/components/notes/Attribution';
 import { Avatar, MemberAvatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
@@ -37,6 +37,7 @@ export function PeoplePanel({
     onLeave,
 }: Props) {
     const { copy } = useLocale();
+    const add = useRef<HTMLButtonElement>(null);
     const [undone, setUndone] = useState<SpacePerson[]>([]);
     const awaited = adding && space.candidates === null;
     const listed = adding ? (space.candidates ?? []) : space.people;
@@ -57,7 +58,7 @@ export function PeoplePanel({
     return (
         <>
             {canChange && !adding && (
-                <Button variant="link" className="mb-2 -ml-2.5 px-2.5" onClick={onAdding}>
+                <Button ref={add} variant="link" className="mb-2 -ml-2.5 px-2.5" onClick={onAdding}>
                     <Icon name="addPerson" />
                     {copy.addPeople}
                 </Button>
@@ -136,6 +137,9 @@ export function PeoplePanel({
                                     pendingAnnouncement={copy.remove}
                                     onClick={async () => {
                                         await onRevoke(a.id);
+                                        requestAnimationFrame(() => {
+                                            if (document.activeElement === document.body) add.current?.focus();
+                                        });
                                     }}
                                 >
                                     {copy.remove}

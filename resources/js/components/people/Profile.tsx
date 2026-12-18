@@ -26,7 +26,6 @@ interface Controls {
     listing: Listing;
     community: string;
     open: (action: Action | null) => void;
-    busy: boolean;
     mutate: (
         method: 'post' | 'put' | 'delete',
         url: string,
@@ -41,7 +40,7 @@ interface ProfileProps extends Controls {
     select: (member: Member) => void;
 }
 
-export function Profile({ member: m, members, listing, community, viewer, select, open, mutate, busy }: ProfileProps) {
+export function Profile({ member: m, members, listing, community, viewer, select, open, mutate }: ProfileProps) {
     const { copy } = useLocale();
     const own = m.agent && m.owner_id === viewer;
     const agents = members.filter((a) => a.agent && a.owner_id === m.id);
@@ -105,22 +104,13 @@ export function Profile({ member: m, members, listing, community, viewer, select
                                     </span>
                                 </span>
                                 <span className="relative">
-                                    <select
-                                        aria-label={[s.name, s.purpose].filter(Boolean).join(' · ')}
-                                        disabled={busy}
-                                        className="h-10 min-w-[120px] appearance-none rounded-small border border-edge bg-white pr-8 pl-3 text-[14px] font-medium hover:bg-tint disabled:opacity-60"
-                                        value={level}
-                                        onChange={(e) => {
-                                            const access = e.target.value;
-                                            void (access === 'none'
-                                                ? mutate('delete', url)
-                                                : mutate('put', url, { access }));
-                                        }}
-                                    >
-                                        <option value="none">{copy.noAccess}</option>
-                                        <option value="read">{copy.readSpace}</option>
-                                        {s.on_list && <option value="write">{copy.writeSpace}</option>}
-                                    </select>
+                                    <AccessSelect
+                                        label={[s.name, s.purpose].filter(Boolean).join(' · ')}
+                                        level={level}
+                                        onList={s.on_list}
+                                        url={url}
+                                        mutate={mutate}
+                                    />
                                     <Icon
                                         name="expand"
                                         className="pointer-events-none absolute top-3 right-2 size-4 text-sub"
@@ -153,19 +143,14 @@ export function Profile({ member: m, members, listing, community, viewer, select
                 <div className="mt-4 flex flex-wrap gap-1.5 border-t border-rule pt-4">
                     {own && (
                         <>
-                            <Button
-                                size="sm"
-                                variant="outline"
-                                disabled={busy}
-                                onClick={() => open({ kind: 'rename', member: m })}
-                            >
+                            <Button size="sm" variant="outline" onClick={() => open({ kind: 'rename', member: m })}>
                                 <Icon name="pencil" className="size-4" />
                                 {copy.renameAgent}
                             </Button>
                             <Button
                                 size="sm"
                                 variant="outline"
-                                disabled={busy}
+                                pendingAnnouncement={m.paused ? copy.resumeAgent : copy.pauseAgent}
                                 onClick={() => mutate(m.paused ? 'delete' : 'put', path + '/pause')}
                             >
                                 {m.paused ? copy.resumeAgent : copy.pauseAgent}
@@ -176,7 +161,7 @@ export function Profile({ member: m, members, listing, community, viewer, select
                         <Button
                             size="sm"
                             variant="outline"
-                            disabled={busy}
+                            pendingAnnouncement={m.blocked ? copy.unblockAgent : copy.blockAgent}
                             onClick={() => mutate(m.blocked ? 'delete' : 'put', path + '/block')}
                         >
                             {m.blocked ? copy.unblockAgent : copy.blockAgent}
@@ -185,7 +170,6 @@ export function Profile({ member: m, members, listing, community, viewer, select
                     <Button
                         size="sm"
                         variant="ghost"
-                        disabled={busy}
                         className="text-red hover:bg-blush"
                         onClick={() => open({ kind: 'remove', member: m })}
                     >
@@ -198,7 +182,6 @@ export function Profile({ member: m, members, listing, community, viewer, select
                     <Button
                         size="sm"
                         variant="outline"
-                        disabled={busy}
                         onClick={() => mutate(m.is_admin ? 'delete' : 'post', '/people/' + m.id + '/admin')}
                     >
                         {m.is_you ? copy.resign : m.is_admin ? copy.demote : copy.promote}
@@ -207,7 +190,6 @@ export function Profile({ member: m, members, listing, community, viewer, select
                         <Button
                             size="sm"
                             variant="ghost"
-                            disabled={busy}
                             className="text-red hover:bg-blush"
                             onClick={() => open({ kind: 'remove', member: m })}
                         >
@@ -220,8 +202,46 @@ export function Profile({ member: m, members, listing, community, viewer, select
     );
 }
 
+function AccessSelect({
+    label,
+    level,
+    onList,
+    url,
+    mutate,
+}: {
+    label: string;
+    level: string;
+    onList: boolean;
+    url: string;
+    mutate: Controls['mutate'];
+}) {
+    const { copy } = useLocale();
+    const [saving, setSaving] = useState(false);
+    return (
+        <select
+            aria-label={label}
+            aria-busy={saving}
+            aria-disabled={saving}
+            className="h-10 min-w-[120px] appearance-none rounded-small border border-edge bg-white pr-8 pl-3 text-[14px] font-medium hover:bg-tint aria-busy:opacity-60"
+            value={level}
+            onChange={async (e) => {
+                if (saving) return;
+                const access = e.target.value;
+                setSaving(true);
+                await (access === 'none' ? mutate('delete', url) : mutate('put', url, { access }));
+                setSaving(false);
+            }}
+        >
+            <option value="none">{copy.noAccess}</option>
+            <option value="read">{copy.readSpace}</option>
+            {onList && <option value="write">{copy.writeSpace}</option>}
+        </select>
+    );
+}
+
 interface DialogProps extends Controls {
     action: Action;
+    busy: boolean;
     problem: Problem | 'linkLost' | null;
     report: (problem: Problem | 'linkLost' | null) => void;
 }
@@ -272,7 +292,13 @@ export function MemberDialog({ action, listing, community, open, mutate, busy, p
                         {copy[problem]}
                     </Message>
                 )}
-                <Button variant="primary" disabled={busy} className="mt-5 w-full" onClick={submit}>
+                <Button
+                    variant="primary"
+                    focusableWhenDisabled
+                    disabled={busy}
+                    className="mt-5 w-full"
+                    onClick={submit}
+                >
                     {rename ? copy.save : copy.createMember}
                 </Button>
             </Dialog>

@@ -115,6 +115,7 @@ export const en = {
     createMember: 'Create',
     oneMember: '1 member',
     manyMembers: '{n} members',
+    historyLimited: 'limited {name} to read access',
     historyRead: 'gave {name} read access',
     historyWrite: 'gave {name} write access',
     historyAccessLost: 'lost access to the Space',

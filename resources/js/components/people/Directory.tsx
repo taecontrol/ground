@@ -45,12 +45,12 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
         url: string,
         data?: { name: string } | { access: string },
     ) {
-        if (busy) return;
+        if (naming && busy) return;
         const rename =
             action?.kind === 'rename' && data && 'name' in data
                 ? { id: action.member.id, name: data.name.trim() }
                 : undefined;
-        setPending({ rename });
+        if (naming) setPending({ rename });
         if (rename) {
             setQuery('');
             setSelected(rename.id);
@@ -58,7 +58,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
         }
         report(null);
         const reply = await change<{ id: number }>(method, url, data);
-        setPending(null);
+        if (naming) setPending(null);
         report(reply.problem);
         if (reply.problem === 'actionFailed' && naming && reply.status !== 404) {
             if (rename && action.kind === 'rename') open({ ...action, draft: rename.name });
@@ -69,6 +69,14 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
             setQuery('');
             setSelected(reply.body.id);
         }
+        requestAnimationFrame(() => {
+            if (document.activeElement !== document.body) return;
+            if (action?.kind === 'remove' && !reply.problem) {
+                (search.current ?? row(0))?.focus();
+            } else {
+                (inspector.current ?? search.current ?? row(0))?.focus();
+            }
+        });
     }
     const shell = useRef<HTMLDivElement>(null);
     const search = useRef<HTMLInputElement>(null);
@@ -161,7 +169,6 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                         'text-[15px] whitespace-nowrap',
                                         !wide && 'min-h-11 flex-auto gap-1.5 px-2',
                                     )}
-                                    disabled={busy}
                                     onClick={() => open({ kind: 'invite' })}
                                 >
                                     <Icon name="addPerson" />
@@ -172,7 +179,6 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                     className="size-10"
                                     hint
                                     label={copy.memberTools}
-                                    disabled={busy}
                                     onClick={() => open({ kind: 'tools' })}
                                 />
                             </>
@@ -396,7 +402,6 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                     viewer={viewer}
                                     select={select}
                                     mutate={mutate}
-                                    busy={busy}
                                     open={(next) => {
                                         report(null);
                                         open(next);

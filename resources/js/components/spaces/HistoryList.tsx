@@ -5,13 +5,7 @@ import { day } from '@/lib/dates';
 import type { CardState, HistoryLine, Locale } from '@/types';
 import type { Copy } from '@/i18n/en';
 
-function told(
-    line: HistoryLine,
-    copy: Copy,
-    community: string,
-    locale: Locale,
-    stateName: (id: number) => string,
-): string {
+function told(line: HistoryLine, copy: Copy, community: string, locale: Locale, stateName: (id: number) => string) {
     if (line.kind === 'columns_reordered') return fill(copy.reordered, { order: line.to.map(stateName).join(' → ') });
     if (line.kind === 'state_added' || line.kind === 'state_edited') {
         const label = (state: CardState) =>
@@ -25,11 +19,24 @@ function told(
     switch (line.kind) {
         case 'agent_departed':
             return copy.historyAccessLost;
-        case 'agent_access':
-            return fill(
-                line.to === 'read' ? copy.historyRead : line.to === 'write' ? copy.historyWrite : copy.historyRemoved,
-                values,
+        case 'agent_access': {
+            const text =
+                line.to === 'read'
+                    ? line.from === 'write'
+                        ? copy.historyLimited
+                        : copy.historyRead
+                    : line.to === 'write'
+                      ? copy.historyWrite
+                      : copy.historyRemoved;
+            const [before, after] = text.split('{name}');
+            return (
+                <>
+                    {before}
+                    {line.subject} <AgentBadge writer={{ kind: 'agent' }} />
+                    {after}
+                </>
             );
+        }
         case 'created':
             return copy.historyCreated;
         case 'renamed':
@@ -94,18 +101,17 @@ export function HistoryList({
                         <Avatar name={who} className="size-9 text-[13px]" />
                         <div className="min-w-0 flex-1 text-[15px] leading-[1.45] wrap-anywhere">
                             <strong className="font-semibold">{who}</strong>{' '}
+                            {line.kind === 'agent_departed' && (
+                                <>
+                                    <AgentBadge writer={{ kind: 'agent' }} />{' '}
+                                </>
+                            )}
                             {told(
                                 line,
                                 copy,
                                 community,
                                 locale,
                                 (id) => states.find((s) => s.id === id)?.[locale] ?? String(id),
-                            )}
-                            {(line.kind === 'agent_departed' || line.kind === 'agent_access') && (
-                                <>
-                                    {' '}
-                                    <AgentBadge writer={{ kind: 'agent' }} />
-                                </>
                             )}
                             <div className="mt-1 text-[13px] text-sub">{day(line.at, locale)}</div>
                         </div>

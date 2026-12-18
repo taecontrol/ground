@@ -116,6 +116,7 @@ export const es: Copy = {
     createMember: 'Crear',
     oneMember: '1 miembro',
     manyMembers: '{n} miembros',
+    historyLimited: 'limitó el acceso de {name} a lectura',
     historyRead: 'dio acceso de lectura a {name}',
     historyWrite: 'dio acceso de escritura a {name}',
     historyAccessLost: 'perdió el acceso al Espacio',
