@@ -107,78 +107,67 @@ struct ListedNote {
     external_reference: Option<String>,
 }
 
-pub struct ListNotes {
-    pub space: Uuid,
-}
-
-impl SpaceOperation for ListNotes {
-    type Output = Vec<Row>;
-
-    const RULE: SpaceRule = SpaceRule::Read;
-
-    fn space(&self) -> Uuid {
-        self.space
-    }
-
-    async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<Vec<Row>> {
-        let stamp = permit.stamp();
-        let guide = permit.space().guide_note;
-        let mut notes = db::table("notes")
-            .select([
-                "id",
-                "number",
-                "title",
-                "tags",
-                "text_by",
-                "text_client",
-                "text_at",
-                "card_version",
-                "state",
-                "assignee",
-                "due",
-                "external_reference",
-            ])
-            .filter(col("space_id").eq(permit.space().id) & col("trashed_at").is_null())
-            .order_by(col("text_at").desc())
-            .order_by(col("number").desc())
-            .get::<ListedNote>()
-            .await?;
-        notes.sort_by_key(|note| Some(note.number) != guide);
-        let readers = permit
-            .readers_among(member_ids(notes.iter().filter_map(|n| n.assignee)))
-            .await?;
-        let members = members(
-            notes
-                .iter()
-                .flat_map(|note| [note.text_by].into_iter().chain(note.assignee)),
-        )
+pub(super) async fn list(permit: &SpacePermit<super::spaces::ShowSpace>) -> laravel::Result<Vec<Row>> {
+    let stamp = permit.stamp();
+    let guide = permit.space().guide_note;
+    let mut notes = db::table("notes")
+        .select([
+            "id",
+            "number",
+            "title",
+            "tags",
+            "text_by",
+            "text_client",
+            "text_at",
+            "card_version",
+            "state",
+            "assignee",
+            "due",
+            "external_reference",
+        ])
+        .filter(col("space_id").eq(permit.space().id) & col("trashed_at").is_null())
+        .order_by(col("text_at").desc())
+        .order_by(col("number").desc())
+        .get::<ListedNote>()
         .await?;
-        let files = attachments::counts(permit.space().id).await?;
-
-        Ok(notes
-            .into_iter()
-            .map(|note| Row {
-                files: files.get(&note.id).copied().unwrap_or(0),
-                assignee_has_access: note.assignee.is_none_or(|id| readers.contains(&id)),
-                card: cards::Card::new(
-                    note.card_version,
-                    note.state,
-                    note.assignee,
-                    note.due,
-                    note.external_reference,
-                    &members,
-                ),
-                by: writer(&members, note.text_by, note.text_client),
-                fresh: note.text_by != stamp.author()
-                    && (0..FRESH_MICROSECONDS).contains(&(stamp.at().as_microsecond() - note.text_at.as_microsecond())),
-                number: note.number,
-                title: note.title,
-                tags: note.tags.0,
-                guide: Some(note.number) == guide,
-                at: note.text_at,
-            })
-            .collect())
+    if notes.is_empty() {
+        return Ok(Vec::new());
     }
+    notes.sort_by_key(|note| Some(note.number) != guide);
+    let readers = permit
+        .readers_among(member_ids(notes.iter().filter_map(|n| n.assignee)))
+        .await?;
+    let members = members(
+        notes
+            .iter()
+            .flat_map(|note| [note.text_by].into_iter().chain(note.assignee)),
+    )
+    .await?;
+    let files = attachments::counts(permit.space().id).await?;
+
+    Ok(notes
+        .into_iter()
+        .map(|note| Row {
+            files: files.get(&note.id).copied().unwrap_or(0),
+            assignee_has_access: note.assignee.is_none_or(|id| readers.contains(&id)),
+            card: cards::Card::new(
+                note.card_version,
+                note.state,
+                note.assignee,
+                note.due,
+                note.external_reference,
+                &members,
+            ),
+            by: writer(&members, note.text_by, note.text_client),
+            fresh: note.text_by != stamp.author()
+                && (0..FRESH_MICROSECONDS).contains(&(stamp.at().as_microsecond() - note.text_at.as_microsecond())),
+            number: note.number,
+            title: note.title,
+            tags: note.tags.0,
+            guide: Some(note.number) == guide,
+            at: note.text_at,
+        })
+        .collect())
 }
 
 pub struct ShowNote {

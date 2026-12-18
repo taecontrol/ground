@@ -6,7 +6,7 @@ use laravel::str::Uuid;
 use serde::Serialize;
 
 use crate::access::{self, Evidence};
-use crate::actions::notes::{self, ListNotes};
+use crate::actions::notes;
 use crate::actions::spaces::{Browse, ChangeSpace, CreateSpace, DeleteSpace, Panel, ShowSpace};
 use crate::models::{Person, Visibility};
 
@@ -121,8 +121,7 @@ pub async fn render(
     panel: Option<Panel>,
     note: Option<notes::Shown>,
 ) -> laravel::Result<Page> {
-    let listed = access::execute_in(Evidence::of(person, session), ListNotes { space }).await?;
-    let shown = access::execute_in(Evidence::of(person, session), ShowSpace { space, panel }).await?;
+    let (shown, listed) = access::execute_in(Evidence::of(person, session), ShowSpace { space, panel }).await?;
 
     Ok(inertia::render(
         "Space",

@@ -11,7 +11,7 @@ use serde::Serialize;
 use crate::access::{Operation, Permit, Reached, Refusal, Rule, SpaceOperation, SpacePermit, SpaceRule, Stamp};
 use crate::actions::{
     agents::{self, Loss},
-    attachments, trash,
+    attachments, notes, trash,
 };
 use crate::models::{
     Change, Member, Note, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, SpacePurge, Visibility,
@@ -283,7 +283,7 @@ pub struct ShowSpace {
 }
 
 impl SpaceOperation for ShowSpace {
-    type Output = Shown;
+    type Output = (Shown, Vec<notes::Row>);
 
     const RULE: SpaceRule = SpaceRule::Read;
 
@@ -291,7 +291,8 @@ impl SpaceOperation for ShowSpace {
         self.space
     }
 
-    async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<Shown> {
+    async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<Self::Output> {
+        let notes = notes::list(&permit).await?;
         let viewer = permit.actor().member_id;
         let on_list = permit.may(SpaceRule::Write);
         let listed = |people: Vec<Person>| {
@@ -333,18 +334,19 @@ impl SpaceOperation for ShowSpace {
             None
         };
 
-        let trash_count = if on_list {
-            Some(trash::count(permit.space().id).await?)
-        } else {
-            None
-        };
         let trash = if on_list && self.panel == Some(Panel::Trash) {
             Some(trash::list(permit.space().id).await?)
         } else {
             None
         };
 
-        Ok(Shown {
+        let trash_count = match &trash {
+            Some(entries) => Some(entries.len() as u64),
+            None if on_list => Some(trash::count(permit.space().id).await?),
+            None => None,
+        };
+
+        let shown = Shown {
             states: permit.space().states.0.clone(),
             space: Listed::of(permit.space()),
             is_admin: permit.actor().is_admin,
@@ -356,7 +358,9 @@ impl SpaceOperation for ShowSpace {
             history,
             trash_count,
             trash,
-        })
+        };
+
+        Ok((shown, notes))
     }
 }
 
