@@ -873,3 +873,50 @@ async fn invalid_card_changes_and_trash_never_replace_a_live_version(app: Applic
         .equals("note.card.value.assignee.name", "Li Wei");
     Ok(())
 }
+
+#[laravel::test]
+async fn the_board_lists_live_cards_and_reordering_columns_preserves_each_card(
+    app: Application,
+) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let base = format!("/spaces/{}", a.billing);
+    let (n, _) = create(&app, &a.marta, &a.billing, "Returns", "Check the labels").await;
+    card(&app, &a.marta, n, 0, assign(a.li_person.member_id))
+        .await
+        .assert_ok();
+    let order = json!({"seen":[1,2,3], "order":[3,1,2]});
+    for _ in 0..2 {
+        app.put(format!("{base}/columns"))
+            .with_cookies_from(&a.marta)
+            .json(order.clone())
+            .await
+            .assert_no_content();
+    }
+
+    app.get(format!("{base}/history"))
+        .with_cookies_from(&a.li)
+        .await
+        .assert_inertia()
+        .equals("space.states.0.id", 3)
+        .equals("space.states.0.finished", true)
+        .equals("space.states.1.id", 1)
+        .equals("space.states.1.finished", false)
+        .has_count("space.history", 2)
+        .equals("space.history.0.kind", "columns_reordered")
+        .equals("space.history.0.actor", "Marta Ruiz")
+        .equals("space.history.0.from", json!([1, 2, 3]))
+        .equals("space.history.0.to", json!([3, 1, 2]))
+        .equals("notes.0.card.version", 1)
+        .equals("notes.0.card.value.state", 1)
+        .equals("notes.0.card.value.assignee.name", "Li Wei");
+    app.delete(format!("/notes/{n}"))
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_successful();
+    app.get(&base)
+        .with_cookies_from(&a.li)
+        .await
+        .assert_inertia()
+        .has_count("notes", 0);
+    Ok(())
+}
