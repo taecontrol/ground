@@ -397,15 +397,16 @@ async fn purging_a_space_removes_the_files_of_its_notes_from_the_disk(app: Appli
 async fn a_file_keeps_only_the_last_part_of_the_name_it_was_sent_with(app: Application) -> laravel::Result<()> {
     let acme = acme(&app).await?;
 
-    let odd = attach(&app, &acme.marta, acme.terms, pdf("..\\..\\boot/../passwd.pdf")).await;
-
-    odd.assert_ok();
-    assert_eq!(odd.json()["name"], "passwd.pdf");
-
-    let disguised = attach(&app, &acme.marta, acme.terms, pdf("invoice\u{202E}fdp.exe")).await;
-
-    disguised.assert_ok();
-    assert_eq!(disguised.json()["name"], "invoicefdp.exe");
+    for (sent, kept) in [
+        ("..\\..\\boot/../passwd.pdf", "passwd.pdf"),
+        ("folder\\receipt.pdf", "receipt.pdf"),
+        ("invoice\u{202E}fdp.exe", "invoicefdp.exe"),
+    ] {
+        attach(&app, &acme.marta, acme.terms, pdf(sent))
+            .await
+            .assert_ok()
+            .assert_json_path("name", kept);
+    }
 
     Ok(())
 }
