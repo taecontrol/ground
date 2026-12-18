@@ -53,6 +53,32 @@ impl<O> NotePermit<O> {
         readable_by(&self.actor)
     }
 
+    pub async fn readers(&self) -> laravel::Result<Vec<Person>> {
+        let active = Person::query()
+            .with(Person::member)
+            .filter(Person::removed_at.is_null());
+        let candidates = if self.space().is_open() {
+            active
+        } else {
+            active.filter(Person::member_id.is_in(self.reached.people.clone()))
+        };
+        Ok(candidates
+            .get()
+            .await?
+            .into_iter()
+            .filter(|person| admits(SpaceRule::Read, person, &self.reached).is_ok())
+            .collect())
+    }
+
+    pub async fn can_assign(&self, member: i64) -> laravel::Result<bool> {
+        let person = Person::query()
+            .filter(Person::member_id.eq(member) & Person::removed_at.is_null())
+            .shared_lock()
+            .first()
+            .await?;
+        Ok(person.is_some_and(|person| admits(SpaceRule::Read, &person, &self.reached).is_ok()))
+    }
+
     pub fn into_note(self) -> Note {
         self.note
     }

@@ -1,5 +1,6 @@
 pub mod account;
 pub mod admins;
+pub mod cards;
 pub mod citable_notes;
 pub mod communities;
 pub mod confirmation_options;
