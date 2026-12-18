@@ -89,9 +89,19 @@ export function Dialog({
             aria-label={search ? title : undefined}
             aria-labelledby={search ? undefined : DIALOG_TITLE}
             aria-describedby={described ? DIALOG_EFFECT : undefined}
+            onKeyDown={(event) => {
+                if (search && onBack && event.key === 'Escape' && !event.nativeEvent.isComposing) {
+                    event.preventDefault();
+                    onBack();
+                }
+            }}
             onCancel={(event) => {
                 event.preventDefault();
-                onClose();
+                if (search && onBack) onBack();
+                else onClose();
+            }}
+            onClose={(event) => {
+                if (search && dialog.current && !event.currentTarget.open) dialog.current.showModal();
             }}
             onClick={(event) => {
                 if (event.target === dialog.current && !staysOpen) {

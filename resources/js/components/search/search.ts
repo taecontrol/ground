@@ -37,16 +37,32 @@ export interface Results {
     assignees: Record<string, string>;
 }
 
-export function useSearch<T extends Results | Preview>(request: Query | number) {
-    const [last, setLast] = useState<{ request: Query | number; data: T | null }>();
-    const [attempt, setAttempt] = useState(0);
-    function retry() {
-        setLast(undefined);
-        setAttempt((previous) => previous + 1);
+type Reply = { query: Query; results: Results | null } | { number: number; note: Preview | null; missing: boolean };
+
+async function fetchSearch(request: Query | number, signal: AbortSignal): Promise<Reply> {
+    if (typeof request === 'number') {
+        const reply = await send<Preview>('get', '/note-search/' + request, undefined, {}, signal);
+        return { number: request, note: reply.ok ? reply.body : null, missing: reply.status === 404 };
     }
+    const reply = await send<Results>(
+        'post',
+        '/note-search',
+        { ...request, assignee: request.assignee ? Number(request.assignee) : undefined },
+        {},
+        signal,
+    );
+    return { query: request, results: reply.ok ? reply.body : null };
+}
+
+export function useSearch(query: Query) {
+    const [reading, readNote] = useState<number>();
+    const request = reading ?? query;
+    const [last, setLast] = useState<Reply>();
+    const [attempt, setAttempt] = useState(0);
     useEffect(() => {
-        document.addEventListener('visibilitychange', retry);
-        return () => document.removeEventListener('visibilitychange', retry);
+        const refresh = () => setAttempt((previous) => previous + 1);
+        document.addEventListener('visibilitychange', refresh);
+        return () => document.removeEventListener('visibilitychange', refresh);
     }, []);
     useEffect(() => {
         if (document.hidden) return;
@@ -54,20 +70,10 @@ export function useSearch<T extends Results | Preview>(request: Query | number) 
         let refresh: number;
         async function read() {
             const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
-            const reply =
-                typeof request === 'number'
-                    ? await send<T>('get', '/note-search/' + request, undefined, {}, signal)
-                    : await send<T>(
-                          'post',
-                          '/note-search',
-                          { ...request, assignee: request.assignee ? Number(request.assignee) : undefined },
-                          {},
-                          signal,
-                      );
+            const reply = await fetchSearch(request, signal);
             if (controller.signal.aborted) return;
-            const data = reply.ok ? reply.body : null;
-            setLast({ request, data });
-            if (data) refresh = window.setTimeout(read, 5000);
+            setLast(reply);
+            if ('note' in reply ? reply.note : reply.results) refresh = window.setTimeout(read, 5000);
         }
         void read();
         return () => {
@@ -75,10 +81,22 @@ export function useSearch<T extends Results | Preview>(request: Query | number) 
             window.clearTimeout(refresh);
         };
     }, [request, attempt]);
+    const list = last && 'results' in last ? last : undefined;
+    const preview = last && 'note' in last ? last : undefined;
     return {
-        data: last?.request === request ? last.data : undefined,
-        choices: last?.data,
-        retry,
+        reading,
+        open: (number: number) => {
+            setLast(undefined);
+            readNote(number);
+        },
+        back: () => readNote(undefined),
+        data: list?.query === request ? list.results : undefined,
+        choices: list?.results,
+        preview,
+        retry: () => {
+            setLast(undefined);
+            setAttempt((previous) => previous + 1);
+        },
     };
 }
 

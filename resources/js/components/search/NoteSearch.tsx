@@ -75,14 +75,30 @@ function SearchDialog({ close }: { close: () => void }) {
     const [query, setQuery] = useState<Query>({ q: '' });
     const [expanded, setExpanded] = useState(false);
     const [selected, select] = useState<Selection>();
-    const [reading, read] = useState<number>();
-    const back = () => read(undefined);
+    const { data, choices, preview, retry, reading, open, back } = useSearch(query);
+    const number = reading ?? preview?.number;
     return (
-        <Dialog align="start" width="search" title={copy.searchNotes} onClose={reading === undefined ? close : back}>
-            {reading !== undefined ? (
-                <Reader number={reading} close={close} back={back} />
+        <Dialog
+            align="start"
+            width="search"
+            title={copy.searchNotes}
+            onBack={reading === undefined ? undefined : back}
+            onClose={close}
+        >
+            {number !== undefined ? (
+                <Reader
+                    number={number}
+                    data={preview?.note}
+                    retry={preview?.missing || reading === undefined ? undefined : retry}
+                    close={close}
+                    back={back}
+                    returning={reading === undefined}
+                />
             ) : (
                 <SearchList
+                    data={data}
+                    choices={choices}
+                    retry={retry}
                     query={query}
                     change={(next) => {
                         select(undefined);
@@ -94,7 +110,7 @@ function SearchDialog({ close }: { close: () => void }) {
                     select={select}
                     open={(number) => {
                         select({ number });
-                        read(number);
+                        open(number);
                     }}
                     close={close}
                 />
@@ -108,6 +124,9 @@ const header =
 const status = 'px-[22px] pt-7 pb-8 text-center';
 
 interface ListProps {
+    data?: Results | null;
+    choices?: Results | null;
+    retry: () => void;
     query: Query;
     change: (query: Query) => void;
     expanded: boolean;
@@ -118,11 +137,22 @@ interface ListProps {
     close: () => void;
 }
 
-function SearchList({ query, change, expanded, toggle, selected, select, open, close }: ListProps) {
+function SearchList({
+    data,
+    choices,
+    retry,
+    query,
+    change,
+    expanded,
+    toggle,
+    selected,
+    select,
+    open,
+    close,
+}: ListProps) {
     const { copy } = useLocale();
     const input = useRef<HTMLInputElement>(null);
     const list = useRef<HTMLDivElement>(null);
-    const { data, choices, retry } = useSearch<Results>(query);
     const hits = data?.hits ?? [];
     const start = Math.max(
         0,
@@ -326,15 +356,23 @@ const ResultText = memo(function ResultText({ hit, terms, space }: { hit: Hit; t
     );
 });
 
-function Reader({ number, back, close }: { number: number; back: () => void; close: () => void }) {
+interface ReaderProps {
+    number: number;
+    back: () => void;
+    close: () => void;
+    data?: Preview | null;
+    retry?: () => void;
+    returning: boolean;
+}
+
+function Reader({ number, back, close, data, retry, returning }: ReaderProps) {
     const { copy } = useLocale();
-    const { data, retry } = useSearch<Preview>(number);
     const headerRef = useRef<HTMLDivElement>(null);
     useLayoutEffect(() => headerRef.current?.querySelector('button')?.focus(), []);
     return (
         <>
             <div className={cn(header, 'pl-3')} ref={headerRef}>
-                <Button variant="link" className="px-2" onClick={back}>
+                <Button variant="link" className="px-2" onClick={back} aria-busy={returning}>
                     <Icon name="back" />
                     {copy.backToSearch}
                 </Button>
@@ -368,14 +406,14 @@ function Reader({ number, back, close }: { number: number; back: () => void; clo
     );
 }
 
-function Failure({ message, retry }: { message: string; retry: () => void }) {
+function Failure({ message, retry }: { message: string; retry?: () => void }) {
     const { copy } = useLocale();
     return (
         <div className="m-4 flex flex-wrap items-center gap-2">
             <Message problem className="min-w-48 flex-1">
                 {message}
             </Message>
-            <Button onClick={retry}>{copy.fileTryAgain}</Button>
+            {retry && <Button onClick={retry}>{copy.fileTryAgain}</Button>}
         </div>
     );
 }

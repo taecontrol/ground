@@ -24,11 +24,15 @@ test('quick navigation waits for the current query and returns to the selected r
         status: 200,
         body: { hits, spaces: { sales: { name: 'Sales', states: [] } }, tags: [], assignees: {} },
     });
+    const refresh = Promise.withResolvers<{ ok: boolean; status: number; body: (typeof notes)[number] }>();
+    const returning = Promise.withResolvers<ReturnType<typeof results>>();
     const ready = Promise.withResolvers<ReturnType<typeof results>>();
     vi.mocked(send)
         .mockResolvedValueOnce(results([]))
         .mockReturnValueOnce(ready.promise)
         .mockResolvedValueOnce({ ok: true, status: 200, body: notes[1] })
+        .mockReturnValueOnce(refresh.promise)
+        .mockReturnValueOnce(returning.promise)
         .mockResolvedValue(results(notes));
     const key = (key: string, ctrlKey = false) =>
         flushSync(() => {
@@ -73,7 +77,21 @@ test('quick navigation waits for the current query and returns to the selected r
             timeout: 3000,
         });
         expect(container.querySelector('article h2')?.textContent).toBe('Invoice 87');
-        escape();
+        const dialog = container.querySelector('dialog')!;
+        const article = dialog.querySelector('article')!;
+        flushSync(() => {
+            document.dispatchEvent(new Event('visibilitychange'));
+        });
+        expect(dialog.querySelector('article')).toBe(article);
+        refresh.resolve({ ok: true, status: 200, body: { ...notes[1], title: 'Updated invoice' } });
+        await vi.waitFor(() => expect(article.querySelector('h2')?.textContent).toBe('Updated invoice'));
+        flushSync(() => {
+            dialog.dispatchEvent(new Event('cancel', { cancelable: false }));
+            dialog.close();
+        });
+        await vi.waitFor(() => expect(dialog.open).toBe(true));
+        expect(dialog.querySelector('article')).toBe(article);
+        returning.resolve(results(notes));
         await vi.waitFor(() => expect(container.querySelector('[aria-selected=true]')?.id).toBe('result-87'));
         expect(document.activeElement).toBe(container.querySelector('[role=combobox]'));
         expect((document.activeElement as HTMLInputElement).value).toBe('inv');
