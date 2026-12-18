@@ -79,20 +79,6 @@ async fn shown(app: &Application, session: &TestResponse, number: i64) -> Value 
         .clone()
 }
 
-fn citations(note: &Value) -> Vec<(i64, Option<String>)> {
-    note["citations"]
-        .as_array()
-        .expect("a shown note lists its citations")
-        .iter()
-        .map(|citation| {
-            (
-                citation["number"].as_i64().expect("a citation has a number"),
-                citation["title"].as_str().map(str::to_owned),
-            )
-        })
-        .collect()
-}
-
 fn citers(note: &Value) -> Vec<(i64, String)> {
     note["cited_by"]
         .as_array()
@@ -140,29 +126,26 @@ async fn a_citation_shows_its_title_only_to_readers_of_the_cited_note(app: Appli
         &acme.marta,
         &acme.billing,
         "Rollout",
-        &format!("Follows #{refunds}, see #{margins} and #{missing}. Not `#{refunds}` in code."),
+        &format!("Follows #{refunds}, see #{margins} and #{missing}. Not `#9999` in code."),
     )
     .await;
 
     assert_eq!(
-        citations(&shown(&app, &acme.marta, rollout).await),
-        vec![
-            (refunds, Some("Refund policy".to_owned())),
-            (margins, Some("Partner margins".to_owned())),
-            (missing, None),
-        ]
+        shown(&app, &acme.marta, rollout).await["citations"],
+        json!([
+            { "number": refunds, "title": "Refund policy" },
+            { "number": margins, "title": "Partner margins" },
+            { "number": missing, "title": null }
+        ])
     );
-    let for_li = shown(&app, &acme.li, rollout).await;
     assert_eq!(
-        citations(&for_li),
-        vec![
-            (refunds, Some("Refund policy".to_owned())),
-            (margins, None),
-            (missing, None)
-        ]
+        shown(&app, &acme.li, rollout).await["citations"],
+        json!([
+            { "number": refunds, "title": "Refund policy" },
+            { "number": margins, "title": null },
+            { "number": missing, "title": null }
+        ])
     );
-    assert_eq!(for_li["citations"][1], json!({ "number": margins, "title": null }));
-    assert_eq!(for_li["citations"][2], json!({ "number": missing, "title": null }));
 
     Ok(())
 }
@@ -259,7 +242,7 @@ async fn losing_a_space_hides_its_titles_and_citers_from_the_next_read(app: Appl
             .with_cookies_from(&acme.li)
             .await;
         response.assert_ok();
-        citations(&response.json())
+        response.json()["citations"].clone()
     };
     app.post(format!("/spaces/{}/people", acme.partners))
         .with_cookies_from(&acme.marta)
@@ -268,14 +251,17 @@ async fn losing_a_space_hides_its_titles_and_citers_from_the_next_read(app: Appl
         .assert_successful();
 
     assert_eq!(
-        citations(&shown(&app, &acme.li, rollout).await),
-        vec![(margins, Some("Partner margins".to_owned()))]
+        shown(&app, &acme.li, rollout).await["citations"],
+        json!([{ "number": margins, "title": "Partner margins" }])
     );
     assert_eq!(
         citers(&shown(&app, &acme.li, refunds).await),
         vec![(margins, "Partners".to_owned())]
     );
-    assert_eq!(previous().await, vec![(margins, Some("Partner margins".to_owned()))]);
+    assert_eq!(
+        previous().await,
+        json!([{ "number": margins, "title": "Partner margins" }])
+    );
     assert_eq!(citable(&app, &acme.li, "partner").await, vec![margins]);
 
     app.delete(format!("/spaces/{}/people/{}", acme.partners, acme.li_person.member_id))
@@ -283,8 +269,11 @@ async fn losing_a_space_hides_its_titles_and_citers_from_the_next_read(app: Appl
         .await
         .assert_successful();
 
-    assert_eq!(citations(&shown(&app, &acme.li, rollout).await), vec![(margins, None)]);
-    assert_eq!(previous().await, vec![(margins, None)]);
+    assert_eq!(
+        shown(&app, &acme.li, rollout).await["citations"],
+        json!([{ "number": margins, "title": null }])
+    );
+    assert_eq!(previous().await, json!([{ "number": margins, "title": null }]));
     assert!(citers(&shown(&app, &acme.li, refunds).await).is_empty());
     assert!(citable(&app, &acme.li, "partner").await.is_empty());
 
