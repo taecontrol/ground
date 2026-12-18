@@ -17,16 +17,22 @@ pub struct Assignee {
     kind: MemberKind,
 }
 
+impl From<Member> for Assignee {
+    fn from(member: Member) -> Self {
+        Self {
+            id: member.id,
+            name: member.name,
+            kind: member.kind,
+        }
+    }
+}
+
 pub async fn assignees<O>(permit: &NotePermit<O>) -> laravel::Result<Vec<Assignee>> {
     let mut people = permit
         .readers()
         .await?
         .into_iter()
-        .map(|person| Assignee {
-            id: person.id,
-            name: person.name,
-            kind: person.kind,
-        })
+        .map(Assignee::from)
         .collect::<Vec<_>>();
     people.sort_by_key(|person| person.name.to_lowercase());
     Ok(people)

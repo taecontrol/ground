@@ -257,6 +257,13 @@ async fn cards_require_live_access_and_keep_the_agent_after_the_owner_leaves(app
         .equals("notes.0.assignee_has_access", false)
         .has_count("note.assignees", 1)
         .has_count("space.agents", 0);
+    let found = app
+        .post("/note-search")
+        .with_cookies_from(&admin)
+        .json(json!({"assignee":id}))
+        .await;
+    found.assert_ok();
+    assert_eq!(found.json()["assignees"][id.to_string()]["kind"], "agent");
     app.get("/people")
         .with_cookies_from(&admin)
         .await

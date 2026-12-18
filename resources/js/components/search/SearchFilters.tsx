@@ -20,7 +20,7 @@ export function SearchFilters({ query, choices, expanded, toggle, change, clear 
     const { copy, locale } = useLocale();
     const spaces = Object.entries(choices?.spaces ?? {}).toSorted((a, b) => a[1].name.localeCompare(b[1].name, locale));
     const states = choices?.spaces[query.space ?? '']?.states ?? [];
-    const people = Object.entries(choices?.assignees ?? {}).toSorted((a, b) => a[1].localeCompare(b[1], locale));
+    const assignees = Object.values(choices?.assignees ?? {}).toSorted((a, b) => a.name.localeCompare(b.name, locale));
     const options = {
         space: spaces.map(([id, s]) => [
             id,
@@ -34,7 +34,10 @@ export function SearchFilters({ query, choices, expanded, toggle, change, clear 
             ['finished', copy.searchFinished],
             ...states.map((s) => [String(s.id), s[locale]]),
         ],
-        assignee: people,
+        assignee: assignees.map((member) => [
+            String(member.id),
+            member.kind === 'agent' ? copy.agentBadge + ' · ' + member.name : member.name,
+        ]),
     };
     const labels = { space: copy.searchSpace, tag: copy.cardTag, state: copy.cardState, assignee: copy.cardAssignee };
     const keys = ['space', 'tag', 'state', 'assignee'] as const;

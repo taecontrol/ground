@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { send } from '@/lib/api';
-import type { CardState, NoteCitation } from '@/types';
+import type { Assignee, CardState, NoteCitation } from '@/types';
 
 export interface Filters {
     space?: string;
@@ -34,7 +34,7 @@ export interface Results {
     hits: Hit[];
     spaces: Record<string, { name: string; purpose: string | null; states: CardState[] }>;
     tags: string[];
-    assignees: Record<string, string>;
+    assignees: Record<string, Assignee>;
 }
 
 type Reply = { query: Query; results: Results | null } | { number: number; note: Preview | null; missing: boolean };
