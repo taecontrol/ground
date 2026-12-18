@@ -2,6 +2,7 @@ import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { BrandLink } from '@/components/brand/Brand';
 import { AccountMenu } from '@/components/AccountMenu';
+import { NoteSearch } from '@/components/search/NoteSearch';
 import { SpacesNav, navRow } from '@/components/spaces/SpacesNav';
 import { Dialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
@@ -71,6 +72,7 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                         {community}
                     </span>
                 </div>
+                {person && <NoteSearch key={person.id} />}
                 <Link
                     href="/people"
                     prefetch
