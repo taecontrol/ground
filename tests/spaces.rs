@@ -182,67 +182,46 @@ async fn a_members_only_space_answers_like_an_unknown_address_to_everyone_off_it
     let acme = acme(&app).await?;
     let hiring = space(&app, &acme.member, "Hiring", "members_only").await;
 
-    for outsider in [&acme.other, &acme.admin] {
-        for page in [
-            "",
-            "/people",
-            "/people/new",
-            "/history",
-            "/settings",
-            "/settings/open",
-            "/settings/members-only",
-            "/settings/delete",
-            "/leave",
-        ] {
-            let hidden = app
-                .get(format!("/spaces/{hiring}{page}"))
-                .with_cookies_from(outsider)
-                .await;
-            let unknown = app
-                .get(format!("/spaces/{UNKNOWN}{page}"))
-                .with_cookies_from(outsider)
-                .await;
-            hidden.assert_not_found();
-            assert_eq!(hidden.text().replace(&hiring, UNKNOWN), unknown.text());
-        }
-
-        let hidden = app
-            .get(format!("/spaces/deleted/{hiring}"))
-            .with_cookies_from(outsider)
-            .await;
+    let requests = |id: &str| {
+        let person = acme.marta.member_id;
+        [
+            app.get(format!("/spaces/{id}")),
+            app.get(format!("/spaces/{id}/people")),
+            app.get(format!("/spaces/{id}/people/new")),
+            app.get(format!("/spaces/{id}/history")),
+            app.get(format!("/spaces/{id}/settings")),
+            app.get(format!("/spaces/{id}/settings/open")),
+            app.get(format!("/spaces/{id}/settings/members-only")),
+            app.get(format!("/spaces/{id}/settings/delete")),
+            app.get(format!("/spaces/{id}/leave")),
+            app.get(format!("/spaces/deleted/{id}")),
+            app.put(format!("/spaces/{id}")).json(json!({ "name": "Seen" })),
+            app.put(format!("/spaces/{id}/visibility"))
+                .json(json!({ "visibility": "open" })),
+            app.put(format!("/spaces/{id}/visibility"))
+                .json(json!({ "visibility": "members_only" })),
+            app.post(format!("/spaces/{id}/membership")),
+            app.delete(format!("/spaces/{id}/membership")),
+            app.post(format!("/spaces/{id}/people"))
+                .json(json!({ "person": person })),
+            app.delete(format!("/spaces/{id}/people/{person}")),
+            app.delete(format!("/spaces/{id}")),
+            app.put(format!("/spaces/deleted/{id}")),
+            app.delete(format!("/spaces/deleted/{id}")),
+        ]
+    };
+    let assert_hidden = |hidden: TestResponse, unknown: TestResponse| {
         hidden.assert_not_found();
-        assert_eq!(
-            hidden.text().replace(&hiring, UNKNOWN),
-            app.get(format!("/spaces/deleted/{UNKNOWN}"))
-                .with_cookies_from(outsider)
-                .await
-                .text()
-        );
+        unknown.assert_not_found();
+        assert_eq!(hidden.text().replace(&hiring, UNKNOWN), unknown.text());
+    };
 
-        let writes = |id: &str| {
-            let id = id.to_owned();
-            let person = acme.marta.member_id;
-            vec![
-                app.put(format!("/spaces/{id}")).json(json!({ "name": "Seen" })),
-                app.put(format!("/spaces/{id}/visibility"))
-                    .json(json!({ "visibility": "open" })),
-                app.put(format!("/spaces/{id}/visibility"))
-                    .json(json!({ "visibility": "members_only" })),
-                app.post(format!("/spaces/{id}/membership")),
-                app.delete(format!("/spaces/{id}/membership")),
-                app.post(format!("/spaces/{id}/people"))
-                    .json(json!({ "person": person })),
-                app.delete(format!("/spaces/{id}/people/{person}")),
-                app.delete(format!("/spaces/{id}")),
-                app.put(format!("/spaces/deleted/{id}")),
-                app.delete(format!("/spaces/deleted/{id}")),
-            ]
-        };
-        for (hidden, unknown) in writes(&hiring).into_iter().zip(writes(UNKNOWN)) {
-            let hidden = hidden.with_cookies_from(outsider).await;
-            let unknown = unknown.with_cookies_from(outsider).await;
-            hidden.assert_not_found();
-            assert_eq!(hidden.text().replace(&hiring, UNKNOWN), unknown.text());
+    for outsider in [&acme.other, &acme.admin] {
+        for (hidden, unknown) in requests(&hiring).into_iter().zip(requests(UNKNOWN)) {
+            assert_hidden(
+                hidden.with_cookies_from(outsider).await,
+                unknown.with_cookies_from(outsider).await,
+            );
         }
 
         let browsing = app.get("/spaces").with_cookies_from(outsider).await;
@@ -257,11 +236,9 @@ async fn a_members_only_space_answers_like_an_unknown_address_to_everyone_off_it
     let claim = |id: &str| app.put(format!("/spaces/unattended/{id}"));
     claim(&hiring).with_cookies_from(&acme.other).await.assert_forbidden();
     claim(UNKNOWN).with_cookies_from(&acme.other).await.assert_forbidden();
-    let hidden = claim(&hiring).with_cookies_from(&acme.admin).await;
-    hidden.assert_not_found();
-    assert_eq!(
-        hidden.text().replace(&hiring, UNKNOWN),
-        claim(UNKNOWN).with_cookies_from(&acme.admin).await.text()
+    assert_hidden(
+        claim(&hiring).with_cookies_from(&acme.admin).await,
+        claim(UNKNOWN).with_cookies_from(&acme.admin).await,
     );
 
     app.get(format!("/spaces/{hiring}"))
