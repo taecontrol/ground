@@ -99,6 +99,11 @@ async fn an_admin_gives_and_takes_the_admin_role_and_each_change_is_recorded(app
     app.post(&role).with_cookies_from(&session).await.assert_no_content();
     app.post(&role).with_cookies_from(&session).await.assert_no_content();
     assert_eq!(admins().await?, 2);
+    app.get("/account")
+        .with_cookies_from(&session)
+        .await
+        .assert_inertia()
+        .equals("standing.only_admin", false);
     app.assert_database_has(
         "security_events",
         json!({ "person_id": marta.member_id, "kind": "admin_granted", "actor": "person", "actor_id": ana.member_id, "client": "web" }),
@@ -252,6 +257,12 @@ async fn removing_a_person_ends_their_access_and_keeps_their_record(app: Applica
     app.assert_database_has("members", json!({ "id": bruno.member_id, "name": "Bruno Paz" }))
         .await;
 
+    app.get("/account")
+        .with_cookies_from(&admin)
+        .await
+        .assert_inertia()
+        .equals("standing.alone", true)
+        .equals("standing.only_admin", true);
     app.get("/people")
         .with_cookies_from(&admin)
         .await

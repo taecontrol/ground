@@ -24,14 +24,17 @@ impl Operation for OwnStanding {
     const RULE: Rule = Rule::Anyone;
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Standing> {
-        let people = Person::query().filter(Person::removed_at.is_null()).get().await?;
-        let admins = people.iter().filter(|person| person.is_admin).count();
+        let (people, admins): (i64, i64) = db::table("people")
+            .filter(Person::removed_at.is_null())
+            .select((col("*").count(), db::raw!("count(*) filter (where is_admin)")))
+            .sole()
+            .await?;
         let is_admin = permit.actor().is_admin;
 
         Ok(Standing {
             is_admin,
             only_admin: is_admin && admins == 1,
-            alone: people.len() == 1,
+            alone: people == 1,
         })
     }
 }

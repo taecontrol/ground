@@ -15,6 +15,6 @@ impl Community {
     }
 
     pub async fn exists() -> laravel::Result<bool> {
-        Ok(Community::current().await?.is_some())
+        Community::query().exists().await
     }
 }

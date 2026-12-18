@@ -106,12 +106,10 @@ pub async fn pending(token: Option<&str>) -> laravel::Result<Option<Invite>> {
 }
 
 pub async fn email_is_taken(email: &str) -> laravel::Result<bool> {
-    let person = Person::query()
+    Person::query()
         .filter(db::raw!("lower(email) = lower({email})") & Person::removed_at.is_null())
-        .first()
-        .await?;
-
-    Ok(person.is_some())
+        .exists()
+        .await
 }
 
 pub async fn redeem(token: &str, account: &JoinAccount, credential: &Credential) -> laravel::Result<Redemption> {
