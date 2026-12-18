@@ -566,7 +566,10 @@ async fn a_recovered_session_stays_alive_in_the_same_second_that_old_sessions_en
     let req = recovery::request().await?;
     recovery::approve("ana@acme.example", &req.reference).await?;
     let response = finish(&app, &req).await;
-    response.assert_no_content().assert_cookie_expired(recovery::COOKIE);
+    response
+        .assert_no_content()
+        .assert_cookie_present(app::actions::sessions::SIGNED_IN_COOKIE)
+        .assert_cookie_expired(recovery::COOKIE);
     app.get("/account")
         .with_cookies_from(&response)
         .await

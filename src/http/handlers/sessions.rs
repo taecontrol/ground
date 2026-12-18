@@ -60,7 +60,11 @@ pub async fn store(
     session.forget("url.intended");
     rate_limit::clear(&key).await?;
 
-    Ok(Response::new(StatusCode::NO_CONTENT).with_cookie(Cookie::new(SIGNED_IN_COOKIE, "1").forever()))
+    Ok(signed_in())
+}
+
+pub(super) fn signed_in() -> Response {
+    Response::new(StatusCode::NO_CONTENT).with_cookie(Cookie::new(SIGNED_IN_COOKIE, "1").forever())
 }
 
 pub async fn destroy(
