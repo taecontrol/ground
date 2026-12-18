@@ -1,5 +1,4 @@
 use laravel::auth::Auth;
-use laravel::cookie::Cookie;
 use laravel::inertia::{self, props};
 use laravel::prelude::*;
 use laravel::session::Session;
@@ -7,7 +6,7 @@ use webauthn_rs::prelude::RegisterPublicKeyCredential;
 
 use crate::actions::passkeys::PasskeyRefused;
 use crate::actions::recovery::{self, COOKIE, Completion};
-use crate::actions::sessions::{self, SIGNED_IN_COOKIE};
+use crate::actions::sessions;
 use crate::http::handlers::{communities, sessions as sign_in};
 use crate::models::{Community, Person};
 use crate::services::Passkeys;
@@ -58,7 +57,5 @@ pub async fn store(
         }
     }
 
-    Ok(Response::new(StatusCode::NO_CONTENT)
-        .with_cookie(Cookie::new(SIGNED_IN_COOKIE, "1").forever())
-        .without_cookie(COOKIE))
+    Ok(sign_in::signed_in().without_cookie(COOKIE))
 }

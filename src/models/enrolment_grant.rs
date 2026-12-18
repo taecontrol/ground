@@ -5,6 +5,9 @@ use laravel::time::Timestamp;
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 
+use crate::models::Community;
+use crate::support::secrets;
+
 const REFERENCE_ALPHABET: &[u8] = b"23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
@@ -32,6 +35,30 @@ pub struct EnrolmentGrant {
 }
 
 impl EnrolmentGrant {
+    pub async fn live(kind: GrantKind, secret: Option<&str>) -> laravel::Result<Option<Self>> {
+        let Some(secret) = secret else {
+            return Ok(None);
+        };
+        let set_up = Community::exists().await?;
+        let available = match kind {
+            GrantKind::Setup => !set_up,
+            GrantKind::Recovery => set_up,
+        };
+        if !available {
+            return Ok(None);
+        }
+
+        Self::query()
+            .filter(
+                Self::kind.eq(kind)
+                    & Self::secret_digest.eq(secrets::digest(secret))
+                    & Self::used_at.is_null()
+                    & Self::expires_at.gt(laravel::now()),
+            )
+            .first()
+            .await
+    }
+
     pub fn new_reference() -> String {
         let mut rng = rand::rng();
         let mut pick = || REFERENCE_ALPHABET[rng.random_range(0..REFERENCE_ALPHABET.len())] as char;

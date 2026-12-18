@@ -4,7 +4,7 @@ use laravel::session::Session;
 use laravel::str::Uuid;
 
 use crate::access::{self, Evidence};
-use crate::actions::spaces::ReorderColumns;
+use crate::actions::spaces::states::ReorderColumns;
 use crate::models::Person;
 
 #[laravel::input]

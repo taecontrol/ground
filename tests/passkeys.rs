@@ -7,7 +7,6 @@ use app::actions::sessions::{self, Through};
 use app::models::{Passkey, SecurityEventKind, WebauthnCeremony};
 use app::services::Addition;
 use laravel::db::{self, col};
-use laravel::model::update;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 
@@ -41,6 +40,13 @@ async fn a_person_sees_only_their_own_passkeys(app: Application) -> laravel::Res
         .missing("passkeys.1.credential")
         .missing("passkeys.1.credential_id")
         .equals("link", json!(null));
+    seen.assert_inertia()
+        .reload_only(&["passkeys", "link", "history"])
+        .await
+        .has_count("passkeys", 2)
+        .equals("link", json!(null))
+        .has("history")
+        .missing("standing");
     seen.assert_dont_see("Marta's phone");
 
     Ok(())
@@ -82,11 +88,13 @@ async fn a_passkey_name_has_one_to_sixty_characters(app: Application) -> laravel
             .with_cookies_from(&session)
     };
 
-    rename("   ".into())
-        .await
-        .assert_status(422)
-        .assert_json_structure(json!({ "errors": ["name"] }));
-    rename("ñ".repeat(61)).await.assert_status(422);
+    for invalid in ["   ".into(), "ñ".repeat(61)] {
+        rename(invalid)
+            .await
+            .assert_status(422)
+            .assert_json_structure(json!({ "errors": ["name"] }));
+    }
+    rename("ñ".into()).await.assert_no_content();
     rename("ñ".repeat(60)).await.assert_no_content();
     app.assert_database_has("passkeys", json!({ "id": laptop.id, "name": "ñ".repeat(60) }))
         .await;
@@ -129,10 +137,11 @@ async fn nobody_renames_or_removes_the_passkey_of_someone_else(app: Application)
 #[laravel::test]
 async fn removing_a_passkey_ends_every_other_session_and_keeps_this_one(app: Application) -> laravel::Result<()> {
     let ana = support::community().await?;
-    support::passkey(&ana, None, "first").await?;
+    let first = support::passkey(&ana, None, "first").await?;
     let laptop = support::passkey(&ana, Some("Laptop"), "laptop").await?;
     let other = support::sign_in(&app, &ana).await;
     let here = support::sign_in(&app, &ana).await;
+    let token = support::pairing_link(&app, &here, &support::confirmed(&ana, &first).await?).await;
 
     app.delete(format!("/account/passkeys/{}", laptop.id))
         .with_cookies_from(&here)
@@ -151,6 +160,14 @@ async fn removing_a_passkey_ends_every_other_session_and_keeps_this_one(app: App
         .with_cookies_from(&other)
         .await
         .assert_redirect_to("/sign-in");
+    app.get("/pair/status").header(HEADER, &token).await.assert_not_found();
+    app.assert_database_count("pairing_links", 0).await;
+    assert_eq!(
+        support::events(&ana, SecurityEventKind::PairingLinkCancelled)
+            .await?
+            .len(),
+        1
+    );
     let removed = support::events(&ana, SecurityEventKind::PasskeyRemoved).await?;
     assert_eq!(removed.len(), 1);
     assert_eq!(
@@ -187,6 +204,7 @@ async fn the_history_keeps_each_use_of_a_passkey_after_it_is_removed(app: Applic
     );
     let first_use = last_use().await?.expect("the sign-in used the passkey");
 
+    app.travel(1.seconds());
     access::execute(support::evidence(&ana, None).await?, Confirm { result: used.result }).await?;
     let confirmed = support::events(&ana, SecurityEventKind::IdentityConfirmed).await?;
     assert_eq!(confirmed.len(), 1);
@@ -197,7 +215,7 @@ async fn the_history_keeps_each_use_of_a_passkey_after_it_is_removed(app: Applic
     );
 
     let last_used = last_use().await?.expect("the confirmation used the passkey");
-    assert_ne!(last_used, first_use);
+    assert!(last_used > first_use);
     app.delete(format!("/account/passkeys/{}", laptop.id))
         .with_cookies_from(&session)
         .await
@@ -231,7 +249,8 @@ async fn a_passkey_name_holds_no_control_characters(app: Application) -> laravel
             .with_cookies_from(&session)
             .with_session(confirmed.clone())
             .await
-            .assert_status(422);
+            .assert_status(422)
+            .assert_json_structure(json!({ "errors": ["name"] }));
     }
     app.assert_database_has("passkeys", json!({ "id": laptop.id, "name": "Laptop" }))
         .await;
@@ -312,31 +331,6 @@ async fn a_person_always_keeps_one_passkey(app: Application) -> laravel::Result<
 }
 
 #[laravel::test]
-async fn removing_a_passkey_cancels_the_pending_pairing_link(app: Application) -> laravel::Result<()> {
-    let ana = support::community().await?;
-    let first = support::passkey(&ana, None, "first").await?;
-    let laptop = support::passkey(&ana, Some("Laptop"), "laptop").await?;
-    let session = support::sign_in(&app, &ana).await;
-    let token = support::pairing_link(&app, &session, &support::confirmed(&ana, &first).await?).await;
-
-    app.delete(format!("/account/passkeys/{}", laptop.id))
-        .with_cookies_from(&session)
-        .await
-        .assert_no_content();
-
-    app.get("/pair/status").header(HEADER, &token).await.assert_not_found();
-    app.assert_database_count("pairing_links", 0).await;
-    assert_eq!(
-        support::events(&ana, SecurityEventKind::PairingLinkCancelled)
-            .await?
-            .len(),
-        1
-    );
-
-    Ok(())
-}
-
-#[laravel::test]
 async fn adding_a_passkey_needs_a_fresh_confirmation(app: Application) -> laravel::Result<()> {
     let ana = support::community().await?;
     let first = support::passkey(&ana, None, "first").await?;
@@ -359,11 +353,11 @@ async fn adding_a_passkey_needs_a_fresh_confirmation(app: Application) -> larave
     options.assert_ok();
     assert_eq!(
         options.json()["publicKey"]["user"]["id"],
-        json!(base64_url(ana.webauthn_user_handle.as_bytes()))
+        json!(support::base64_url(ana.webauthn_user_handle.as_bytes()))
     );
     assert_eq!(
         options.json()["publicKey"]["excludeCredentials"][0]["id"],
-        json!(base64_url(support::credential().cred_id()))
+        json!(support::base64_url(b"first"))
     );
 
     app.travel(5.minutes());
@@ -441,18 +435,14 @@ async fn a_passkey_that_already_exists_is_refused_and_spends_nothing(app: Applic
     let ana = support::community().await?;
     let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
     let first = support::passkey(&ana, None, "first").await?;
-    let mut hers = support::passkey(&marta, Some("Phone"), "phone").await?;
-    update!(hers {
-        credential_id: support::credential().cred_id().to_vec(),
-    })
-    .await?;
+    let hers = support::passkey(&marta, Some("Phone"), "phone").await?;
     support::sign_in(&app, &ana).await;
     let confirmed = support::confirmed(&ana, &first).await?;
 
     let refused = access::execute(
         support::evidence(&ana, Some(&confirmed)).await?,
         AddPasskey {
-            credential: support::credential(),
+            credential: hers.credential.0,
             addition: addition(ana.member_id),
         },
     )
@@ -481,11 +471,12 @@ async fn a_confirmation_needs_a_passkey_that_answers_the_challenge(app: Applicat
     options.assert_ok();
     assert_eq!(
         options.json()["publicKey"]["allowCredentials"][0]["id"],
-        json!(base64_url(support::credential().cred_id()))
+        json!(support::base64_url(b"first"))
     );
     assert_eq!(options.json()["publicKey"]["userVerification"], "required");
 
-    app.post("/account/confirmation")
+    let refused = app
+        .post("/account/confirmation")
         .json(json!({
             "id": "Zmlyc3Q",
             "rawId": "Zmlyc3Q",
@@ -499,11 +490,13 @@ async fn a_confirmation_needs_a_passkey_that_answers_the_challenge(app: Applicat
             "extensions": {}
         }))
         .with_cookies_from(&options)
-        .await
-        .assert_status(422);
+        .await;
+    refused
+        .assert_status(422)
+        .assert_json(json!({ "errors": { "passkey": ["The passkey did not confirm."] } }));
     app.post("/account/passkeys/options")
         .json(json!({ "name": "Work laptop" }))
-        .with_cookies_from(&options)
+        .with_cookies_from(&refused)
         .await
         .assert_forbidden();
     app.post("/account/confirmation/options")
@@ -514,7 +507,7 @@ async fn a_confirmation_needs_a_passkey_that_answers_the_challenge(app: Applicat
 }
 
 #[laravel::test]
-async fn a_session_starts_only_from_a_passkey_the_person_still_has(app: Application) -> laravel::Result<()> {
+async fn a_session_starts_only_from_a_passkey_the_person_still_has(_app: Application) -> laravel::Result<()> {
     let ana = support::community().await?;
     let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
     let laptop = support::passkey(&ana, Some("Laptop"), "laptop").await?;
@@ -522,8 +515,13 @@ async fn a_session_starts_only_from_a_passkey_the_person_still_has(app: Applicat
 
     assert!(sessions::admit(&marta, Through::Passkey(&used)).await?.is_none());
     assert!(sessions::admit(&ana, Through::Passkey(&used)).await?.is_some());
-    app.assert_database_missing("passkeys", json!({ "id": laptop.id, "last_used_at": null }))
-        .await;
+    assert!(
+        Passkey::query()
+            .filter(Passkey::id.eq(laptop.id))
+            .first()
+            .await?
+            .is_some_and(|key| key.last_used_at.is_some())
+    );
 
     Passkey::query().filter(Passkey::id.eq(laptop.id)).delete().await?;
     assert!(sessions::admit(&ana, Through::Passkey(&used)).await?.is_none());
@@ -531,10 +529,4 @@ async fn a_session_starts_only_from_a_passkey_the_person_still_has(app: Applicat
     assert_eq!(support::events(&ana, SecurityEventKind::SignedIn).await?.len(), 1);
 
     Ok(())
-}
-
-fn base64_url(bytes: &[u8]) -> String {
-    use base64::Engine;
-
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }

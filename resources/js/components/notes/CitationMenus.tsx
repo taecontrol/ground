@@ -9,33 +9,14 @@ import { pickerStore } from './citations';
 import type { Editor } from './editor';
 import { floating, option } from './EditorMenus';
 
-interface Group {
-    space: string;
-    name: string;
-    notes: { note: CitableNote; place: number }[];
-}
-
-function grouped(notes: CitableNote[]): Group[] {
-    const groups: Group[] = [];
-    notes.forEach((note, place) => {
-        const group = groups.find((found) => found.space === note.space);
-        if (group) {
-            group.notes.push({ note, place });
-        } else {
-            groups.push({ space: note.space, name: note.space_name, notes: [{ note, place }] });
-        }
-    });
-    return groups;
-}
-
 export function CitationPickerMenu({ editor }: { editor: Editor }) {
     const picker = useSyncExternalStore(pickerStore.subscribe, pickerStore.get);
     const id = useId();
     const { copy } = useLocale();
     const box = useRef<HTMLDivElement>(null);
     const [placed, setPlaced] = useState(false);
-    const groups = grouped(picker.items);
-    const active = picker.items[picker.active];
+    const { items, groups } = picker.choices;
+    const active = items[picker.active];
 
     const place = useCallback(() => {
         const at = pickerStore.get().rect;
@@ -91,7 +72,7 @@ export function CitationPickerMenu({ editor }: { editor: Editor }) {
         return null;
     }
 
-    const status = picker.items.length > 0 ? '' : picker.loading ? copy.searchingNotes : copy.noNoteMatches;
+    const status = items.length > 0 ? '' : picker.loading ? copy.searchingNotes : copy.noNoteMatches;
 
     return createPortal(
         <div
@@ -111,22 +92,22 @@ export function CitationPickerMenu({ editor }: { editor: Editor }) {
                 className={cn('max-h-[min(380px,52dvh)] overflow-y-auto', picker.loading && 'pointer-events-none')}
             >
                 {groups.map((group) => (
-                    <ul key={group.space} role="group" aria-labelledby={`${id}-${group.space}`} className="pb-1">
+                    <ul key={group[0].space} role="group" aria-labelledby={`${id}-${group[0].space}`} className="pb-1">
                         <li
                             role="presentation"
-                            id={`${id}-${group.space}`}
+                            id={`${id}-${group[0].space}`}
                             className="truncate px-2.5 pt-2 pb-1 text-[13px] font-semibold text-sub"
                         >
-                            {group.name}
+                            {group[0].space_name}
                         </li>
-                        {group.notes.map(({ note, place: at }) => (
+                        {group.map((note) => (
                             <li
                                 key={note.number}
                                 id={`${id}-${note.number}`}
                                 role="option"
-                                aria-selected={at === picker.active}
+                                aria-selected={note === active}
                                 className={cn(option, 'flex min-h-10 items-center gap-3 px-2.5 py-1.5 max-md:min-h-11')}
-                                onPointerMove={() => pickerStore.point(at)}
+                                onPointerMove={() => pickerStore.point(items.indexOf(note))}
                                 onClick={() => picker.choose(note)}
                             >
                                 <span className="min-w-0 flex-1 truncate text-[15px] font-medium">

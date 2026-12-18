@@ -71,7 +71,7 @@ async fn a_reader_searches_open_spaces_but_a_hidden_space_changes_neither_result
         assert_eq!(numbers(&search(&app, &reader, &json!({"q":phrase})).await), [public]);
     }
     for phrase in [
-        format!("#{public} #42"),
+        format!("#{public} #{}", public + 1),
         "#999999999999999999999999".into(),
         "mes año".into(),
     ] {
@@ -94,8 +94,18 @@ async fn a_reader_searches_open_spaces_but_a_hidden_space_changes_neither_result
         .await
         .assert_successful();
     let preview = format!("/note-search/{hidden}");
-    assert_eq!(numbers(&search(&app, &reader, query).await).len(), 2);
-    app.get(&preview).with_cookies_from(&reader).await.assert_ok();
+    let both = search(&app, &reader, query).await;
+    assert_eq!(numbers(&both), [hidden, public]);
+    assert_eq!(both["spaces"][&private]["name"], "Partners");
+    assert_eq!(both["tags"], json!(["cobros", "cobros-privados"]));
+    for filter in [json!({"space":open}), json!({"q":format!("#{public}")})] {
+        assert_eq!(numbers(&search(&app, &reader, &filter).await), [public]);
+    }
+    app.get(&preview)
+        .with_cookies_from(&reader)
+        .await
+        .assert_ok()
+        .assert_json_path("number", hidden);
     app.delete(format!("/spaces/{private}/people/{}", leo.member_id))
         .with_cookies_from(&author)
         .await
@@ -123,7 +133,14 @@ async fn filters_intersect_and_only_current_untrashed_notes_contribute(app: Appl
     app.put(format!("/notes/{card}/card")).with_cookies_from(&author)
         .json(json!({"request":Uuid::new_v4(),"seen_card":0,"change":{"kind":"create","state":3,"assignee":ana.member_id,"due":"2026-12-14","external_reference":"OPS-87"}})).await.assert_ok();
     let filters = json!({"space":ops,"tag":"mail","state":"3","assignee":ana.member_id,"from":"2026-12-14","to":"2026-12-14","reference":"OPS-87"});
-    assert_eq!(numbers(&search(&app, &author, &filters).await), [card]);
+    let matched = search(&app, &author, &filters).await;
+    assert_eq!(numbers(&matched), [card]);
+    assert_eq!(matched["assignees"][ana.member_id.to_string()]["name"], "Ana Morales");
+    for (key, value) in [("state", "1"), ("tag", "paper")] {
+        let mut mixed = filters.clone();
+        mixed[key] = json!(value);
+        assert!(numbers(&search(&app, &author, &mixed).await).is_empty(), "{mixed}");
+    }
     let found = search(&app, &author, &json!({"q":"inv","state":"finished"})).await;
     assert_eq!(numbers(&found), [card]);
     assert_eq!(found["hits"][0]["finished"], true);
@@ -141,6 +158,9 @@ async fn filters_intersect_and_only_current_untrashed_notes_contribute(app: Appl
         .json(json!({"opening":Uuid::new_v4(),"request":Uuid::new_v4(),"seen_text":1,"title":"New","body":"Updated","tags":["paid"]})).await.assert_ok();
     assert!(numbers(&search(&app, &author, &json!({"q":"email"})).await).is_empty());
     let query = &json!({"q":"updated"});
+    let updated = search(&app, &author, query).await;
+    assert_eq!(numbers(&updated), [card]);
+    assert_eq!(updated["tags"], json!(["paid", "paper"]));
     app.delete(format!("/notes/{card}"))
         .with_cookies_from(&author)
         .await

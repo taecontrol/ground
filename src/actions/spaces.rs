@@ -1,6 +1,6 @@
 pub mod states;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db::{self, col};
 use laravel::model::{create, update};
@@ -8,12 +8,10 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::access::{Operation, Permit, Reached, Refusal, Rule, SpaceOperation, SpacePermit, SpaceRule, Stamp};
+use crate::access::{Operation, Permit, Reach, Reached, Refusal, Rule, SpaceOperation, SpacePermit, SpaceRule, Stamp};
 use crate::actions::{
     agents::{self, Loss},
-    attachments,
-    notes::cards,
-    trash,
+    attachments, notes, trash,
 };
 use crate::models::{
     Change, Member, Note, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, SpacePurge, Visibility,
@@ -79,11 +77,7 @@ impl Operation for OwnSpaces {
     const RULE: Rule = Rule::Anyone;
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Vec<Listed>> {
-        let reach = permit.reach().await?;
-        let mut own: Vec<Listed> = reach
-            .under(SpaceRule::Write)
-            .map(|reached| Listed::of(&reached.space))
-            .collect();
+        let mut own: Vec<Listed> = permit.joined_spaces().await?.iter().map(Listed::of).collect();
         own.sort_by_key(Listed::order);
 
         Ok(own)
@@ -112,6 +106,18 @@ pub struct Browsing {
     pub unseen: Option<Unseen>,
 }
 
+pub struct CountSpaces;
+
+impl Operation for CountSpaces {
+    type Output = u64;
+
+    const RULE: Rule = Rule::Anyone;
+
+    async fn perform(self, permit: Permit<Self>) -> laravel::Result<u64> {
+        permit.readable_spaces().count().await
+    }
+}
+
 pub struct Browse;
 
 impl Operation for Browse {
@@ -120,27 +126,29 @@ impl Operation for Browse {
     const RULE: Rule = Rule::Anyone;
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Browsing> {
-        let viewer = permit.actor().member_id;
-        let reach = permit.reach().await?;
-        let mut spaces: Vec<Found> = reach
-            .under(SpaceRule::Read)
-            .map(|reached| Found {
-                space: Listed::of(&reached.space),
-                people: reached.people.len(),
-                on_list: reached.people.contains(&viewer),
-            })
-            .collect();
-        spaces.sort_by_key(|found| found.space.order());
+        Ok(browse(permit.actor(), &permit.reach().await?))
+    }
+}
 
-        Ok(Browsing {
-            is_admin: permit.actor().is_admin,
-            spaces,
-            has_deleted: reach.under(SpaceRule::Recover).next().is_some(),
-            unseen: reach.members_only().map(|members_only| Unseen {
-                members_only,
-                unattended: reach.under(SpaceRule::Claim).count(),
-            }),
+fn browse(actor: &Person, reach: &Reach) -> Browsing {
+    let mut spaces: Vec<Found> = reach
+        .under(SpaceRule::Read)
+        .map(|reached| Found {
+            space: Listed::of(&reached.space),
+            people: reached.people.len(),
+            on_list: reached.people.contains(&actor.member_id),
         })
+        .collect();
+    spaces.sort_by_key(|found| found.space.order());
+
+    Browsing {
+        is_admin: actor.is_admin,
+        spaces,
+        has_deleted: reach.under(SpaceRule::Recover).next().is_some(),
+        unseen: reach.members_only().map(|members_only| Unseen {
+            members_only,
+            unattended: reach.under(SpaceRule::Claim).count(),
+        }),
     }
 }
 
@@ -152,20 +160,14 @@ pub struct Trashed {
     pub deleted_by: Option<String>,
 }
 
-#[derive(Serialize)]
-pub struct Trash {
-    pub is_admin: bool,
-    pub spaces: Vec<Trashed>,
-}
-
 pub struct DeletedSpaces;
 
 impl Operation for DeletedSpaces {
-    type Output = Trash;
+    type Output = (Browsing, Vec<Trashed>);
 
     const RULE: Rule = Rule::Anyone;
 
-    async fn perform(self, permit: Permit<Self>) -> laravel::Result<Trash> {
+    async fn perform(self, permit: Permit<Self>) -> laravel::Result<Self::Output> {
         let reach = permit.reach().await?;
         let deleted: Vec<&Reached> = reach.under(SpaceRule::Recover).collect();
         let names = names(deleted.iter().filter_map(|reached| reached.space.deleted_by).collect()).await?;
@@ -180,10 +182,7 @@ impl Operation for DeletedSpaces {
             .collect();
         trashed.sort_by_key(|space| std::cmp::Reverse(space.deleted_at));
 
-        Ok(Trash {
-            is_admin: permit.actor().is_admin,
-            spaces: trashed,
-        })
+        Ok((browse(permit.actor(), &reach), trashed))
     }
 }
 
@@ -203,25 +202,36 @@ pub struct Unclaimed {
 pub struct UnattendedSpaces;
 
 impl Operation for UnattendedSpaces {
-    type Output = Unclaimed;
+    type Output = (Browsing, Unclaimed);
 
     const RULE: Rule = Rule::Admins;
 
-    async fn perform(self, permit: Permit<Self>) -> laravel::Result<Unclaimed> {
+    async fn perform(self, permit: Permit<Self>) -> laravel::Result<Self::Output> {
         let reach = permit.reach().await?;
-        let mut spaces = Vec::new();
-        for reached in reach.under(SpaceRule::Claim) {
-            spaces.push(Unattended {
+        let unattended: Vec<_> = reach.under(SpaceRule::Claim).collect();
+        let ids: Vec<_> = unattended.iter().map(|reached| reached.space.id).collect();
+        let latest: HashMap<_, _> = departures()
+            .filter(col("entry.space_id").is_in(ids))
+            .select(("entry.space_id", col("person.removed_at").max()))
+            .group_by(["entry.space_id"])
+            .get::<(Uuid, Timestamp)>()
+            .await?
+            .into_iter()
+            .collect();
+        let mut spaces: Vec<_> = unattended
+            .into_iter()
+            .map(|reached| Unattended {
                 space: Listed::of(&reached.space),
-                since: last_departure(reached.space.id).await?,
-            });
-        }
+                since: latest.get(&reached.space.id).copied(),
+            })
+            .collect();
         spaces.sort_by_key(|space| space.space.order());
 
-        Ok(Unclaimed {
+        let unclaimed = Unclaimed {
             members_only: reach.members_only().unwrap_or_default(),
             spaces,
-        })
+        };
+        Ok((browse(permit.actor(), &reach), unclaimed))
     }
 }
 
@@ -265,7 +275,7 @@ pub struct HistoryLine {
 
 #[derive(Serialize)]
 pub struct Shown {
-    pub assignees: Vec<cards::Assignee>,
+    pub assignees: Vec<notes::cards::Assignee>,
     pub states: Vec<crate::models::State>,
     #[serde(flatten)]
     pub space: Listed,
@@ -286,7 +296,7 @@ pub struct ShowSpace {
 }
 
 impl SpaceOperation for ShowSpace {
-    type Output = Shown;
+    type Output = (Shown, Vec<notes::Row>);
 
     const RULE: SpaceRule = SpaceRule::Read;
 
@@ -294,62 +304,56 @@ impl SpaceOperation for ShowSpace {
         self.space
     }
 
-    async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<Shown> {
+    async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<Self::Output> {
+        let notes = notes::list(&permit).await?;
         let viewer = permit.actor().member_id;
         let on_list = permit.may(SpaceRule::Write);
-        let listed = |people: Vec<Person>| {
-            let mut people: Vec<OnList> = people
-                .into_iter()
-                .map(|person| OnList {
-                    id: person.member_id,
-                    name: person.name().to_owned(),
-                    is_you: person.member_id == viewer,
-                })
-                .collect();
-            people.sort_by_key(|person| person.name.to_lowercase());
-            people
-        };
-
-        let active = Person::query()
-            .with(Person::member)
-            .filter(Person::removed_at.is_null());
-        let people = listed(
+        let adding = on_list && self.panel == Some(Panel::Adding);
+        let active = db::table("people as person")
+            .join("members as member", col("member.id").eq(col("person.member_id")))
+            .filter(col("person.removed_at").is_null());
+        let active = if adding {
             active
-                .clone()
-                .filter(Person::member_id.is_in(permit.people().to_vec()))
-                .get()
-                .await?,
-        );
-        let candidates = if on_list && self.panel == Some(Panel::Adding) {
-            Some(listed(
-                active
-                    .filter(Person::member_id.is_not_in(permit.people().to_vec()))
-                    .get()
-                    .await?,
-            ))
         } else {
-            None
+            active.filter(col("person.member_id").is_in(permit.people().to_vec()))
         };
+        let mut people: Vec<_> = active
+            .select(["member.id", "member.name"])
+            .get::<(i64, String)>()
+            .await?
+            .into_iter()
+            .map(|(id, name)| OnList {
+                id,
+                name,
+                is_you: id == viewer,
+            })
+            .collect();
+        people.sort_by_key(|person| person.name.to_lowercase());
+        let candidates = adding.then(|| {
+            let listed: HashSet<_> = permit.people().iter().copied().collect();
+            people.extract_if(.., |person| !listed.contains(&person.id)).collect()
+        });
         let history = if self.panel == Some(Panel::History) {
             Some(history(permit.space().id).await?)
         } else {
             None
         };
 
-        let trash_count = if on_list {
-            Some(trash::count(permit.space().id).await?)
-        } else {
-            None
-        };
         let trash = if on_list && self.panel == Some(Panel::Trash) {
             Some(trash::list(permit.space().id).await?)
         } else {
             None
         };
 
-        Ok(Shown {
+        let trash_count = match &trash {
+            Some(entries) => Some(entries.len() as u64),
+            None if on_list => Some(trash::count(permit.space().id).await?),
+            None => None,
+        };
+
+        let shown = Shown {
             assignees: if on_list {
-                cards::assignees(permit.reached()).await?
+                notes::cards::assignees(permit.reached()).await?
             } else {
                 vec![]
             },
@@ -364,54 +368,9 @@ impl SpaceOperation for ShowSpace {
             history,
             trash_count,
             trash,
-        })
-    }
-}
-
-pub struct ReorderColumns {
-    pub space: Uuid,
-    pub seen: Vec<i32>,
-    pub order: Vec<i32>,
-}
-
-impl SpaceOperation for ReorderColumns {
-    type Output = ();
-    const RULE: SpaceRule = SpaceRule::Write;
-    const CHANGES_SPACE: bool = true;
-
-    fn space(&self) -> Uuid {
-        self.space
-    }
-
-    async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<()> {
-        let stamp = permit.stamp();
-        let mut space = permit.into_space();
-        let current: Vec<_> = space.states.0.iter().map(|state| state.id).collect();
-        if self.order == current {
-            return Ok(());
-        }
-        if self.seen != current {
-            return Err(laravel::abort(409));
-        }
-        if self.order.len() != current.len() {
-            return Err(laravel::abort(422));
-        }
-        let mut available: HashMap<_, _> = space.states.0.iter().map(|state| (state.id, state)).collect();
-        let states = self
-            .order
-            .iter()
-            .map(|id| available.remove(id).cloned().ok_or_else(|| laravel::abort(422)))
-            .collect::<Result<Vec<_>, _>>()?;
-
-        let change = Change::Columns {
-            from: current,
-            to: self.order,
         };
-        update!(space {
-            states: db::Json(states)
-        })
-        .await?;
-        record(space.id, SpaceEventKind::ColumnsReordered, stamp, None, Some(change)).await
+
+        Ok((shown, notes))
     }
 }
 
@@ -865,17 +824,10 @@ async fn names(members: Vec<i64>) -> laravel::Result<HashMap<i64, String>> {
         .collect())
 }
 
-async fn departures(space: Uuid) -> laravel::Result<Vec<(i64, Timestamp)>> {
+fn departures() -> db::Builder {
     db::table("space_members as entry")
         .join("people as person", col("person.member_id").eq(col("entry.member_id")))
-        .filter(col("entry.space_id").eq(space) & col("person.removed_at").is_not_null())
-        .select(["entry.member_id", "person.removed_at"])
-        .get()
-        .await
-}
-
-async fn last_departure(space: Uuid) -> laravel::Result<Option<Timestamp>> {
-    Ok(departures(space).await?.into_iter().map(|(_, at)| at).max())
+        .filter(col("person.removed_at").is_not_null())
 }
 
 async fn history(space: Uuid) -> laravel::Result<Vec<HistoryLine>> {
@@ -884,7 +836,11 @@ async fn history(space: Uuid) -> laravel::Result<Vec<HistoryLine>> {
         .order_by(SpaceEvent::id.desc())
         .get()
         .await?;
-    let departed = departures(space).await?;
+    let departed: Vec<(i64, Timestamp)> = departures()
+        .filter(col("entry.space_id").eq(space))
+        .select(["entry.member_id", "person.removed_at"])
+        .get()
+        .await?;
     let retired: Vec<(i64, Timestamp)> = db::table("agent_grants as g")
         .join("agents as a", col("a.member_id").eq(col("g.agent_id")))
         .filter(col("g.space_id").eq(space) & col("a.removed_at").is_not_null())

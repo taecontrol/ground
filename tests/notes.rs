@@ -1,48 +1,12 @@
+mod note_support;
 mod support;
 
-use app::models::{Note, NoteVersion, Person};
+use app::models::{Note, NoteVersion};
 use laravel::db::{self, col};
-use laravel::model::update;
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-
-struct Acme {
-    marta: TestResponse,
-    li: TestResponse,
-    li_person: Person,
-    billing: String,
-}
-
-async fn acme(app: &Application) -> laravel::Result<Acme> {
-    support::community().await?;
-    let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
-    let li = support::person("Li Wei", "li@acme.example", false).await?;
-    let marta_session = support::sign_in(app, &marta).await;
-    let li_session = support::sign_in(app, &li).await;
-
-    let created = app
-        .post("/spaces")
-        .with_cookies_from(&marta_session)
-        .json(json!({ "name": "Billing", "visibility": "open" }))
-        .await;
-    created.assert_ok();
-    let billing = created.json()["id"].as_str().expect("the Space has an id").to_owned();
-
-    Ok(Acme {
-        marta: marta_session,
-        li: li_session,
-        li_person: li,
-        billing,
-    })
-}
-
-async fn join(app: &Application, session: &TestResponse, space: &str) {
-    app.post(format!("/spaces/{space}/membership"))
-        .with_cookies_from(session)
-        .await
-        .assert_successful();
-}
+use note_support::{acme, join, space};
 
 async fn create(app: &Application, session: &TestResponse, space: &str, title: &str, body: &str) -> (i64, Uuid) {
     let opening = Uuid::new_v4();
@@ -132,8 +96,9 @@ async fn a_person_on_the_list_creates_numbered_notes_and_the_space_lists_them(ap
 
 #[laravel::test]
 async fn the_list_marks_a_note_someone_else_changed_in_the_last_five_minutes(app: Application) -> laravel::Result<()> {
+    app.freeze_second();
     let acme = acme(&app).await?;
-    let (number, _) = create(&app, &acme.marta, &acme.billing, "Terms", "Monthly").await;
+    create(&app, &acme.marta, &acme.billing, "Terms", "Monthly").await;
     let fresh_for = async |session: &TestResponse, fresh: bool| {
         app.get(format!("/spaces/{}", acme.billing))
             .with_cookies_from(session)
@@ -145,11 +110,9 @@ async fn the_list_marks_a_note_someone_else_changed_in_the_last_five_minutes(app
     fresh_for(&acme.li, true).await;
     fresh_for(&acme.marta, false).await;
 
-    let mut changed = note(number).await?;
-    update!(changed {
-        text_at: (laravel::now() - 6.minutes()).timestamp()
-    })
-    .await?;
+    app.travel(299.seconds());
+    fresh_for(&acme.li, true).await;
+    app.travel(1.seconds());
     fresh_for(&acme.li, false).await;
 
     Ok(())
@@ -225,34 +188,36 @@ async fn a_refused_create_spends_no_number(app: Application) -> laravel::Result<
 }
 
 #[laravel::test]
-async fn a_resent_create_returns_the_same_note_and_other_content_under_its_id_conflicts(
-    app: Application,
-) -> laravel::Result<()> {
+async fn a_create_can_be_retried_even_after_leaving_the_space(app: Application) -> laravel::Result<()> {
     let acme = acme(&app).await?;
     let sent = json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "Monthly.", "tags": [] });
-
-    let first = app
-        .post(format!("/spaces/{}/notes", acme.billing))
-        .with_cookies_from(&acme.marta)
-        .json(sent.clone())
-        .await;
+    let submit = |input| {
+        app.post(format!("/spaces/{}/notes", acme.billing))
+            .with_cookies_from(&acme.marta)
+            .json(input)
+    };
+    let first = submit(sent.clone()).await;
     first.assert_ok();
-    let again = app
-        .post(format!("/spaces/{}/notes", acme.billing))
-        .with_cookies_from(&acme.marta)
-        .json(sent.clone())
-        .await;
-    again.assert_ok();
-    assert_eq!(again.json()["number"], first.json()["number"]);
-
+    let number = first.json()["number"].as_i64().expect("the note has a number");
+    submit(sent.clone())
+        .await
+        .assert_ok()
+        .assert_json_path("number", number);
     let mut changed = sent.clone();
     changed["body"] = json!("Weekly.");
-    app.post(format!("/spaces/{}/notes", acme.billing))
-        .with_cookies_from(&acme.marta)
-        .json(changed)
-        .await
-        .assert_status(409);
+    submit(changed).await.assert_status(409);
+    app.assert_database_count("notes", 1).await;
+    assert_eq!(counter().await?, 1);
 
+    join(&app, &acme.li, &acme.billing).await;
+    app.delete(format!("/spaces/{}/membership", acme.billing))
+        .with_cookies_from(&acme.marta)
+        .await
+        .assert_successful();
+    submit(sent).await.assert_ok().assert_json_path("number", number);
+    submit(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "New", "body": "", "tags": [] }))
+        .await
+        .assert_forbidden();
     app.assert_database_count("notes", 1).await;
     assert_eq!(counter().await?, 1);
 
@@ -426,7 +391,48 @@ async fn a_web_save_after_another_writer_wins_starts_a_new_version_and_names_tha
         .into_iter()
         .map(|version| (version.text_group, version.text_by, version.body))
         .collect();
-    assert_eq!(kept[1], (2, acme.li_person.member_id, "Weekly".to_owned()));
+    assert_eq!(kept[1], (2, acme.li_id, "Weekly".to_owned()));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_retried_save_names_other_writers_once_in_order_of_their_last_edit(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let (number, opening) = create(&app, &a.marta, &a.billing, "Terms", "Monthly").await;
+    let ana = support::person("Ana Sol", "ana.sol@acme.example", false).await?;
+    let ana = support::sign_in(&app, &ana).await;
+    join(&app, &ana, &a.billing).await;
+    join(&app, &a.li, &a.billing).await;
+    for (seen, person, terms) in [
+        (1, &a.li, "Net 10"),
+        (2, &ana, "Net 20"),
+        (3, &a.marta, "Net 25"),
+        (4, &a.li, "Net 30"),
+    ] {
+        save(&app, person, number, Uuid::new_v4(), Uuid::new_v4(), seen, terms)
+            .await
+            .assert_ok();
+    }
+
+    let request = Uuid::new_v4();
+    let submit = async || save(&app, &a.marta, number, opening, request, 1, "Net 30").await;
+    let first = submit().await;
+    first.assert_ok();
+    assert_eq!(
+        first.json()["also_changed_by"],
+        json!([
+            { "name": "Ana Sol", "kind": "person", "client": "web" },
+            { "name": "Li Wei", "kind": "person", "client": "web" }
+        ])
+    );
+    save(&app, &ana, number, Uuid::new_v4(), Uuid::new_v4(), 5, "Net 45")
+        .await
+        .assert_ok();
+    let again = submit().await;
+    again.assert_ok();
+    assert_eq!(again.json()["also_changed_by"], first.json()["also_changed_by"]);
+    assert_eq!(again.json()["body"], "Net 30");
 
     Ok(())
 }
@@ -487,42 +493,6 @@ async fn a_resent_save_of_unchanged_text_answers_as_first_and_does_not_undo_a_la
 }
 
 #[laravel::test]
-async fn a_resent_create_still_returns_the_note_to_its_author_after_they_leave_the_space(
-    app: Application,
-) -> laravel::Result<()> {
-    let acme = acme(&app).await?;
-    let sent = json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "Monthly.", "tags": [] });
-    let first = app
-        .post(format!("/spaces/{}/notes", acme.billing))
-        .with_cookies_from(&acme.marta)
-        .json(sent.clone())
-        .await;
-    first.assert_ok();
-
-    join(&app, &acme.li, &acme.billing).await;
-    app.delete(format!("/spaces/{}/membership", acme.billing))
-        .with_cookies_from(&acme.marta)
-        .await
-        .assert_successful();
-    let again = app
-        .post(format!("/spaces/{}/notes", acme.billing))
-        .with_cookies_from(&acme.marta)
-        .json(sent)
-        .await;
-    again.assert_ok();
-    assert_eq!(again.json()["number"], first.json()["number"]);
-    app.post(format!("/spaces/{}/notes", acme.billing))
-        .with_cookies_from(&acme.marta)
-        .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "New", "body": "", "tags": [] }))
-        .await
-        .assert_forbidden();
-
-    app.assert_database_count("notes", 1).await;
-
-    Ok(())
-}
-
-#[laravel::test]
 async fn note_text_is_stored_exactly_as_sent(app: Application) -> laravel::Result<()> {
     let acme = acme(&app).await?;
     let body = "  indented\n\n- [ ] task\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nline with break  \n";
@@ -541,12 +511,7 @@ async fn note_text_is_stored_exactly_as_sent(app: Application) -> laravel::Resul
 #[laravel::test]
 async fn a_note_in_a_members_only_space_answers_like_a_missing_one(app: Application) -> laravel::Result<()> {
     let acme = acme(&app).await?;
-    let created = app
-        .post("/spaces")
-        .with_cookies_from(&acme.marta)
-        .json(json!({ "name": "Payroll", "visibility": "members_only" }))
-        .await;
-    let payroll = created.json()["id"].as_str().expect("the Space has an id").to_owned();
+    let payroll = space(&app, &acme.marta, "Payroll", "members_only").await;
     let (number, _) = create(&app, &acme.marta, &payroll, "Salaries", "Earlier").await;
 
     save(&app, &acme.marta, number, Uuid::new_v4(), Uuid::new_v4(), 1, "Private")
@@ -592,12 +557,7 @@ async fn a_person_on_the_list_points_the_space_to_a_guide_note_and_a_stale_remov
     let acme = acme(&app).await?;
     let (first, _) = create(&app, &acme.marta, &acme.billing, "How we write here", "").await;
     let (second, _) = create(&app, &acme.marta, &acme.billing, "Terms", "Monthly").await;
-    let created = app
-        .post("/spaces")
-        .with_cookies_from(&acme.marta)
-        .json(json!({ "name": "Payroll", "visibility": "members_only" }))
-        .await;
-    let payroll = created.json()["id"].as_str().expect("the Space has an id").to_owned();
+    let payroll = space(&app, &acme.marta, "Payroll", "members_only").await;
     let (elsewhere, _) = create(&app, &acme.marta, &payroll, "Salaries", "Private").await;
 
     let set = async |session: &TestResponse, note: serde_json::Value| {
@@ -692,7 +652,7 @@ async fn card_history_is_independent_of_text_sessions_and_restoring_text(app: Ap
     let a = acme(&app).await?;
     let (n, _) = create(&app, &a.marta, &a.billing, "Terms", "Monthly").await;
     join(&app, &a.li, &a.billing).await;
-    card(&app, &a.li, n, 0, assign(a.li_person.member_id)).await.assert_ok();
+    card(&app, &a.li, n, 0, assign(a.li_id)).await.assert_ok();
     let unchanged = save(&app, &a.li, n, Uuid::new_v4(), Uuid::new_v4(), 1, "Monthly").await;
     assert_eq!(unchanged.json()["also_changed_by"], json!([]));
     card(&app, &a.marta, n, 1, json!({"kind":"date","due":"2028-02-29"}))
@@ -738,7 +698,7 @@ async fn card_history_is_independent_of_text_sessions_and_restoring_text(app: Ap
     card(&app, &a.li, n, 3, json!({"kind":"remove"})).await.assert_ok();
     let after = app.get(url).with_cookies_from(&a.li).await.json();
     assert_eq!(after["cards"].as_array().unwrap().len(), 4);
-    assert_eq!(after["cards"][3]["value"], json!(null));
+    assert_eq!(after["cards"][3].get("value"), Some(&serde_json::Value::Null));
     assert_eq!(after["current"]["text_version"], 4);
     Ok(())
 }
@@ -750,7 +710,7 @@ async fn unrelated_fields_merge_but_reopening_or_replacing_a_changed_card_requir
     let a = acme(&app).await?;
     let (n, _) = create(&app, &a.marta, &a.billing, "Terms", "Monthly").await;
     join(&app, &a.li, &a.billing).await;
-    let create = assign(a.li_person.member_id);
+    let create = assign(a.li_id);
     card(&app, &a.marta, n, 0, create.clone()).await.assert_ok();
     let change = async |seen, intent| card(&app, &a.li, n, seen, intent).await;
     let doing = json!({"kind":"state","state":2});
@@ -763,7 +723,9 @@ async fn unrelated_fields_merge_but_reopening_or_replacing_a_changed_card_requir
             .json(request.clone())
             .await
     };
-    finish().await.assert_ok();
+    let finished = finish().await;
+    finished.assert_ok();
+    assert_eq!(finish().await.json(), finished.json());
     let merged = change(1, json!({"kind":"date","due":"2027-01-01"})).await.json();
     assert_eq!(merged["current"]["value"]["state"], 3);
     assert_eq!(merged["current"]["value"]["due"], "2027-01-01");
@@ -778,8 +740,45 @@ async fn unrelated_fields_merge_but_reopening_or_replacing_a_changed_card_requir
     change(2, remove.clone()).await.assert_status(409);
     change(4, remove).await.assert_ok();
     change(4, done.clone()).await.assert_status(409);
+    change(4, json!({"kind":"reference","external_reference":"42"}))
+        .await
+        .assert_status(409);
     change(5, create).await.assert_ok();
     change(4, done).await.assert_status(409);
+    let replaced = change(1, doing).await;
+    replaced.assert_status(409);
+    assert_eq!(replaced.json()["conflict"]["version"], 6);
+    Ok(())
+}
+
+#[laravel::test]
+async fn clearing_a_date_keeps_an_intervening_assignment_and_reference(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let (n, _) = create(&app, &a.marta, &a.billing, "Returns", "").await;
+    let change = async |seen, intent| card(&app, &a.marta, n, seen, intent).await;
+    let author = note(n).await?.created_by;
+    change(
+        0,
+        json!({"kind":"create","state":2,"assignee":author,"due":"2027-04-01","external_reference":"R42"}),
+    )
+    .await
+    .assert_ok();
+    let assigned = change(1, json!({"kind":"assignee","assignee":a.li_id})).await;
+    assigned.assert_ok();
+    assert_eq!(assigned.json()["current"]["value"]["due"], "2027-04-01");
+    let cleared = change(1, json!({"kind":"clear_date"})).await;
+    cleared.assert_ok();
+    let current = &cleared.json()["current"];
+    assert_eq!(current["version"], 3);
+    assert_eq!(current["value"]["state"], 2);
+    assert_eq!(current["value"]["assignee"]["name"], "Li Wei");
+    assert_eq!(current["value"]["external_reference"], "R42");
+    assert_eq!(current["value"]["due"], json!(null));
+    let again = change(3, json!({"kind":"clear_date"})).await;
+    assert_eq!(again.json()["current"], *current);
+    change(2, json!({"kind":"date","due":"2027-04-02"}))
+        .await
+        .assert_status(409);
     Ok(())
 }
 
@@ -789,7 +788,7 @@ async fn assigning_a_card_requires_current_read_access_but_losing_it_does_not_bl
 ) -> laravel::Result<()> {
     let a = acme(&app).await?;
     let (n, _) = create(&app, &a.marta, &a.billing, "Terms", "Monthly").await;
-    let id = a.li_person.member_id;
+    let id = a.li_id;
     card(&app, &a.li, n, 0, assign(id)).await.assert_forbidden();
     let change = async |seen, intent| card(&app, &a.marta, n, seen, intent).await;
     change(0, assign(id)).await.assert_ok();
@@ -846,7 +845,7 @@ async fn invalid_card_changes_and_trash_never_replace_a_live_version(app: Applic
         .await
         .assert_unprocessable();
     change(0, assign(99999)).await.assert_unprocessable();
-    change(0, assign(a.li_person.member_id)).await.assert_ok();
+    change(0, assign(a.li_id)).await.assert_ok();
     for invalid in [
         json!({"kind":"state","state":0}),
         json!({"kind":"date","due":"2027-02-29"}),
@@ -880,9 +879,10 @@ async fn the_board_lists_live_cards_and_reordering_columns_preserves_each_card(
     let a = acme(&app).await?;
     let base = format!("/spaces/{}", a.billing);
     let (n, _) = create(&app, &a.marta, &a.billing, "Returns", "Check the labels").await;
-    card(&app, &a.marta, n, 0, assign(a.li_person.member_id))
-        .await
-        .assert_ok();
+    let mut details = assign(a.li_id);
+    details["due"] = json!("2027-04-01");
+    details["external_reference"] = json!("returns-42");
+    card(&app, &a.marta, n, 0, details).await.assert_ok();
     let order = json!({"seen":[1,2,3], "order":[3,1,2]});
     for _ in 0..2 {
         app.put(format!("{base}/columns"))
@@ -907,6 +907,8 @@ async fn the_board_lists_live_cards_and_reordering_columns_preserves_each_card(
         .equals("space.history.0.to", json!([3, 1, 2]))
         .equals("notes.0.card.version", 1)
         .equals("notes.0.card.value.state", 1)
+        .equals("notes.0.card.value.due", "2027-04-01")
+        .equals("notes.0.card.value.external_reference", "returns-42")
         .equals("notes.0.card.value.assignee.name", "Li Wei");
     app.delete(format!("/notes/{n}"))
         .with_cookies_from(&a.marta)
@@ -971,9 +973,7 @@ async fn space_states_have_stable_ids_even_when_names_match(app: Application) ->
         .equals("space.states.4.id", 5)
         .equals("space.states.4.finished", false);
     let (n, _) = create(&app, &a.marta, &a.billing, "Delivery", "Look again").await;
-    card(&app, &a.marta, n, 0, assign(a.li_person.member_id))
-        .await
-        .assert_ok();
+    card(&app, &a.marta, n, 0, assign(a.li_id)).await.assert_ok();
     card(&app, &a.marta, n, 1, json!({"kind":"state","state":4}))
         .await
         .assert_ok();
@@ -995,7 +995,7 @@ async fn a_reference_is_reserved_in_the_trash_and_released_only_by_purge_or_remo
     let (one, _) = create(&app, &a.marta, &a.billing, "Review", "").await;
     let (two, _) = create(&app, &a.marta, &a.billing, "Follow up", "").await;
     let reference = "https://example.org/issues/42";
-    let mut create_card = assign(a.li_person.member_id);
+    let mut create_card = assign(a.li_id);
     create_card["external_reference"] = json!(format!(" {reference} "));
     let assign_ref = async |number| card(&app, &a.marta, number, 0, create_card.clone()).await;
     let assigned = assign_ref(one).await;
@@ -1025,7 +1025,7 @@ async fn a_reference_is_reserved_in_the_trash_and_released_only_by_purge_or_remo
         .with_cookies_from(&a.marta)
         .await;
     assert_eq!(history.json()["cards"][0]["value"]["external_reference"], reference);
-    assert!(history.json()["cards"][1]["value"].is_null());
+    history.assert_ok().assert_json_path("cards.1.value", json!(null));
     app.delete(format!("/notes/{two}"))
         .with_cookies_from(&a.marta)
         .await
@@ -1044,11 +1044,12 @@ async fn references_merge_independently_and_empty_values_are_not_reserved(app: A
     let (n, _) = create(&app, &a.marta, &a.billing, "Review", "").await;
     let (other, _) = create(&app, &a.marta, &a.billing, "Invoice", "").await;
     for number in [n, other] {
-        let mut create_card = assign(a.li_person.member_id);
+        let mut create_card = assign(a.li_id);
         create_card["external_reference"] = json!("   ");
         let answer = card(&app, &a.marta, number, 0, create_card).await;
-        answer.assert_ok();
-        assert!(answer.json()["current"]["value"]["external_reference"].is_null());
+        answer
+            .assert_ok()
+            .assert_json_path("current.value.external_reference", json!(null));
     }
     let set = |value: &str| json!({"kind":"reference","external_reference":value});
     card(&app, &a.li, n, 1, set("42")).await.assert_forbidden();
@@ -1086,7 +1087,7 @@ async fn a_board_create_starts_both_histories_and_replays_without_overwriting_a_
 ) -> laravel::Result<()> {
     let a = acme(&app).await?;
     let sent = json!({"opening":Uuid::new_v4(),"request":Uuid::new_v4(),"title":"Send quote","body":"","tags":[],
-        "card":{"state":2,"assignee":a.li_person.member_id,"due":"2028-02-29"}});
+        "card":{"state":2,"assignee":a.li_id,"due":"2028-02-29"}});
     let post = async |data| {
         app.post(format!("/spaces/{}/notes", a.billing))
             .with_cookies_from(&a.marta)
@@ -1101,7 +1102,7 @@ async fn a_board_create_starts_both_histories_and_replays_without_overwriting_a_
     assert_eq!(first.card_by, Some(first.text_by));
     assert_eq!(first.card_at, Some(first.text_at));
     assert_eq!(first.card_client, Some(first.text_client));
-    assert_eq!(first.assignee, Some(a.li_person.member_id));
+    assert_eq!(first.assignee, Some(a.li_id));
     assert!(versions(n).await?.is_empty());
     card(&app, &a.marta, n, 1, json!({"kind":"state","state":1}))
         .await
@@ -1126,7 +1127,7 @@ async fn a_board_create_starts_both_histories_and_replays_without_overwriting_a_
 async fn a_rejected_board_create_spends_no_number_and_leaves_no_note(app: Application) -> laravel::Result<()> {
     let a = acme(&app).await?;
     let url = format!("/spaces/{}/notes", a.billing);
-    let id = a.li_person.member_id;
+    let id = a.li_id;
     let mut data = json!({"opening":Uuid::new_v4(),"request":Uuid::new_v4(),"title":"Send quote","body":"","tags":[],
         "card":{"state":1,"assignee":id}});
     app.post(&url)

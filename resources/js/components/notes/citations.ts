@@ -3,6 +3,7 @@ import type { Node } from '@tiptap/pm/model';
 import { Plugin, PluginKey, type EditorState } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import Suggestion, { findSuggestionMatch, type SuggestionProps } from '@tiptap/suggestion';
+import { send } from '@/lib/api';
 import type { CitableNote, NoteCitation } from '@/types';
 
 const citation = /(?<![\p{L}\p{N}_#&/])#([1-9]\d{0,14})(?![\p{L}\p{N}_])/gu;
@@ -153,10 +154,15 @@ export const Citations = Extension.create<Options>({
     },
 });
 
-export interface PickerState {
+function bySpace(notes: CitableNote[]) {
+    const groups = [...Map.groupBy(notes, (note) => note.space).values()];
+    return { groups, items: groups.flat() };
+}
+
+interface PickerState {
     open: boolean;
     loading: boolean;
-    items: CitableNote[];
+    choices: ReturnType<typeof bySpace>;
     active: number;
     query: string;
     rect: DOMRect | null;
@@ -167,18 +173,13 @@ export interface PickerState {
 const closed: PickerState = {
     open: false,
     loading: false,
-    items: [],
+    choices: bySpace([]),
     active: 0,
     query: '',
     rect: null,
     rectOf: () => null,
     choose: () => {},
 };
-
-export function bySpace(notes: CitableNote[]): CitableNote[] {
-    const spaces = [...new Set(notes.map((note) => note.space))];
-    return spaces.flatMap((space) => notes.filter((note) => note.space === space));
-}
 
 let picker = closed;
 const listeners = new Set<() => void>();
@@ -199,14 +200,14 @@ export const pickerStore = {
     },
     get: () => picker,
     show: (props: SuggestionProps<CitableNote, CitableNote>) => {
-        const items = props.loading && picker.open ? picker.items : props.items;
+        const choices = props.loading && picker.open ? picker.choices : bySpace(props.items);
         set({
             open: true,
             loading: props.loading,
-            items,
+            choices,
             active:
                 props.query === picker.query && picker.open
-                    ? Math.min(picker.active, Math.max(0, items.length - 1))
+                    ? Math.min(picker.active, Math.max(0, choices.items.length - 1))
                     : 0,
             query: props.query,
             rect: props.clientRect?.() ?? null,
@@ -226,7 +227,8 @@ export const pickerStore = {
     },
     point: (active: number) => set({ ...picker, active }),
     key: (event: KeyboardEvent): boolean => {
-        const count = picker.items.length;
+        const { items } = picker.choices;
+        const count = items.length;
         if (!picker.open || !count) {
             return false;
         }
@@ -240,15 +242,28 @@ export const pickerStore = {
             return true;
         }
         if (event.key === 'Enter' || event.key === 'Tab') {
-            picker.choose(picker.items[picker.active]);
+            picker.choose(items[picker.active]);
             return true;
         }
         return false;
     },
 };
 
+async function citable(query: string, signal?: AbortSignal): Promise<CitableNote[]> {
+    const reply = await send<CitableNote[]>(
+        'get',
+        `/citable-notes?q=${encodeURIComponent(query)}`,
+        undefined,
+        {},
+        signal,
+    );
+    if (!reply.ok || !reply.body) {
+        throw new Error('citable notes unavailable');
+    }
+    return reply.body;
+}
+
 interface PickerOptions {
-    search: (query: string, signal: AbortSignal) => Promise<CitableNote[]>;
     allowed: (transaction: EditorState['tr']) => boolean;
 }
 
@@ -257,7 +272,7 @@ const pickerKey = new PluginKey('citation-picker');
 export const CitationPicker = Extension.create<PickerOptions>({
     name: 'citationPicker',
     addOptions() {
-        return { search: async () => [], allowed: () => true };
+        return { allowed: () => true };
     },
     addProseMirrorPlugins() {
         const options = this.options;
@@ -281,7 +296,7 @@ export const CitationPicker = Extension.create<PickerOptions>({
                     if (/^\d/.test(query)) {
                         return /^\d+$/.test(query) ? match : null;
                     }
-                    if (/\s/.test(query) && picker.items.length === 0 && !picker.loading) {
+                    if (/\s/.test(query) && picker.choices.items.length === 0 && !picker.loading) {
                         return null;
                     }
                     return match;
@@ -295,7 +310,7 @@ export const CitationPicker = Extension.create<PickerOptions>({
                     );
                 },
                 shouldShow: ({ transaction }) => (showing || transaction.docChanged) && options.allowed(transaction),
-                items: ({ query, signal }) => options.search(query, signal),
+                items: ({ query, signal }) => citable(query, signal),
                 command: ({ editor, range, props }) => {
                     const spaced = editor.state.doc.textBetween(range.to, range.to + 1, '', '') === ' ';
                     editor

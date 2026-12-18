@@ -13,13 +13,13 @@ import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuAction, MenuDivider } from '@/components/ui/Menu';
 import { fill, useLocale } from '@/i18n/locale';
-import { send, type Problem } from '@/lib/api';
+import type { Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import type { CitableNote, SavedNote, ShownNote } from '@/types';
+import type { SavedNote, ShownNote } from '@/types';
 import { Byline, EditLine, GuideMark } from './Attribution';
 import { NoteCard } from './NoteCard';
 import { CitationPickerMenu, CitedIn } from './CitationMenus';
-import { bySpace, pickerStore, titlesOf, type Titles } from './citations';
+import { pickerStore, titlesOf, type Titles } from './citations';
 import { replaceText, useNoteEditor } from './editor';
 import { FormatButton, PlusButton, SlashMenu, TableBar } from './EditorMenus';
 import { AddFileButton, DropVeil, FilePicker, FilesMention, FilesSection, useNoteFiles } from './Files';
@@ -63,20 +63,6 @@ interface Props {
     restored?: SavedNote;
 }
 
-async function citable(query: string, signal?: AbortSignal): Promise<CitableNote[]> {
-    const reply = await send<CitableNote[]>(
-        'get',
-        `/citable-notes?q=${encodeURIComponent(query)}`,
-        undefined,
-        {},
-        signal,
-    );
-    if (!reply.ok || !reply.body) {
-        throw new Error('citable notes unavailable');
-    }
-    return bySpace(reply.body);
-}
-
 export function NoteReader({
     space,
     note,
@@ -110,7 +96,6 @@ export function NoteReader({
         titles,
         onChange: (body) => edit(opening, { body }),
         onOpen: onOpenNote,
-        search: citable,
     });
     const titleField = useRef<HTMLTextAreaElement>(null);
     const header = useRef<HTMLDivElement>(null);

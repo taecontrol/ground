@@ -1,4 +1,4 @@
-use laravel::db::{self, Json};
+use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -89,7 +89,7 @@ pub async fn replace(secret: &str, reference: &str) -> laravel::Result<Option<Ne
 }
 
 pub async fn status(secret: Option<&str>) -> laravel::Result<Option<Status>> {
-    let Some(grant) = live_grant(secret).await? else {
+    let Some(grant) = EnrolmentGrant::live(GrantKind::Setup, secret).await? else {
         return Ok(None);
     };
     let reference = grant.reference.unwrap_or_default();
@@ -107,7 +107,9 @@ pub async fn status(secret: Option<&str>) -> laravel::Result<Option<Status>> {
 }
 
 pub async fn approved_grant(secret: Option<&str>) -> laravel::Result<Option<EnrolmentGrant>> {
-    Ok(live_grant(secret).await?.filter(|grant| grant.approved_at.is_some()))
+    Ok(EnrolmentGrant::live(GrantKind::Setup, secret)
+        .await?
+        .filter(|grant| grant.approved_at.is_some()))
 }
 
 pub async fn approve(reference: &str) -> laravel::Result<Approval> {
@@ -192,12 +194,7 @@ pub async fn complete(
         })
         .await?;
 
-        create!(Passkey {
-            person_id: person.member_id,
-            credential_id: credential.cred_id().to_vec(),
-            credential: Json(credential.clone()),
-        })
-        .await?;
+        Passkey::register(person.member_id, credential, None).await?;
 
         update!(grant {
             used_at: laravel::now()
@@ -209,23 +206,4 @@ pub async fn complete(
         Ok(Some(person))
     })
     .await
-}
-
-async fn live_grant(secret: Option<&str>) -> laravel::Result<Option<EnrolmentGrant>> {
-    let Some(secret) = secret else {
-        return Ok(None);
-    };
-    if Community::exists().await? {
-        return Ok(None);
-    }
-
-    EnrolmentGrant::query()
-        .filter(
-            EnrolmentGrant::kind.eq(GrantKind::Setup)
-                & EnrolmentGrant::secret_digest.eq(secrets::digest(secret))
-                & EnrolmentGrant::used_at.is_null()
-                & EnrolmentGrant::expires_at.gt(laravel::now()),
-        )
-        .first()
-        .await
 }

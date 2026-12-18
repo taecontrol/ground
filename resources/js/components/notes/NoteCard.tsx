@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
-import { StateEditor, type SavedState } from '@/components/spaces/States';
+import { StateEditor } from '@/components/spaces/States';
 import { Button } from '@/components/ui/Button';
 import { DateInput } from '@/components/ui/DateInput';
 import { Icon } from '@/components/ui/Icon';
@@ -15,7 +15,7 @@ import type { Assignee, Card, CardRevision, CardState, CardValues, ShownNote } f
 import { CardAssignee, assigneeLabel } from './CardAssignee';
 import { CardReference, useReferenceEdit } from './CardReference';
 import { CardStateIcon } from './CardStateIcon';
-import { saveCard, type Change, type Edit } from './cards';
+import { saveCard, type Change, type Edit, type SavedState } from './cards';
 import { uuid } from './saving';
 
 type Draft = Omit<CardValues, 'assignee'> & { assignee: Assignee | null };

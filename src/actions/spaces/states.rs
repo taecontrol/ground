@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use laravel::db;
 use laravel::model::update;
 use laravel::str::Uuid;
@@ -50,9 +52,7 @@ impl SpaceOperation for SaveState {
     }
 
     async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<SavedState> {
-        let stamp = permit.stamp();
-        let mut space = permit.into_space();
-        let mut states = space.states.0.clone();
+        let mut states = permit.space().states.0.clone();
         let (from, to) = match self.change {
             StateChange::Add {
                 request,
@@ -104,14 +104,66 @@ impl SpaceOperation for SaveState {
             SpaceEventKind::StateAdded
         };
         let id = to.id;
-        update!(space {
-            states: db::Json(states)
-        })
-        .await?;
-        super::record(space.id, kind, stamp, None, Some(Change::State { from, to })).await?;
-        Ok(SavedState {
-            id,
-            states: space.states.0,
-        })
+        let states = persist(permit, states, kind, Change::State { from, to }).await?;
+        Ok(SavedState { id, states })
     }
+}
+
+pub struct ReorderColumns {
+    pub space: Uuid,
+    pub seen: Vec<i32>,
+    pub order: Vec<i32>,
+}
+
+impl SpaceOperation for ReorderColumns {
+    type Output = ();
+    const RULE: SpaceRule = SpaceRule::Write;
+    const CHANGES_SPACE: bool = true;
+
+    fn space(&self) -> Uuid {
+        self.space
+    }
+
+    async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<()> {
+        let columns = &permit.space().states.0;
+        let current: Vec<_> = columns.iter().map(|state| state.id).collect();
+        if self.order == current {
+            return Ok(());
+        }
+        if self.seen != current {
+            return Err(laravel::abort(409));
+        }
+        if self.order.len() != current.len() {
+            return Err(laravel::abort(422));
+        }
+        let mut available: HashMap<_, _> = columns.iter().map(|state| (state.id, state)).collect();
+        let states = self
+            .order
+            .iter()
+            .map(|id| available.remove(id).cloned().ok_or_else(|| laravel::abort(422)))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let change = Change::Columns {
+            from: current,
+            to: self.order,
+        };
+        persist(permit, states, SpaceEventKind::ColumnsReordered, change).await?;
+        Ok(())
+    }
+}
+
+async fn persist<O>(
+    permit: SpacePermit<O>,
+    states: Vec<State>,
+    kind: SpaceEventKind,
+    change: Change,
+) -> laravel::Result<Vec<State>> {
+    let stamp = permit.stamp();
+    let mut space = permit.into_space();
+    update!(space {
+        states: db::Json(states)
+    })
+    .await?;
+    super::record(space.id, kind, stamp, None, Some(change)).await?;
+    Ok(space.states.0)
 }

@@ -172,17 +172,21 @@ async fn a_live_link_refuses_the_email_of_a_current_person(app: Application) -> 
 #[laravel::test]
 async fn each_address_can_try_only_so_many_accounts_on_one_link(app: Application) -> laravel::Result<()> {
     let admin = support::community().await?;
-    let token = support::link(&app, &support::sign_in(&app, &admin).await).await;
-    let attempt = || {
+    let session = support::sign_in(&app, &admin).await;
+    let token = support::link(&app, &session).await;
+    let attempt = |link: &str| {
         app.post("/invite/passkey-options")
-            .header(HEADER, &token)
+            .header(HEADER, link)
             .json(json!({ "name": "Someone", "email": "ana@acme.example" }))
     };
 
     for _ in 0..10 {
-        attempt().await.assert_status(409);
+        attempt(&token).await.assert_status(409);
     }
-    attempt().await.assert_status(429);
+    attempt(&token).await.assert_status(429);
+    attempt(&token).with_ip([203, 0, 113, 7]).await.assert_status(409);
+    let other = support::link(&app, &session).await;
+    attempt(&other).await.assert_status(409);
 
     Ok(())
 }
@@ -242,7 +246,9 @@ async fn a_passkey_made_for_one_link_cannot_finish_another(app: Application) -> 
 #[laravel::test]
 async fn a_link_stops_working_seven_days_after_it_was_made(app: Application) -> laravel::Result<()> {
     let admin = support::community().await?;
-    let token = support::link(&app, &support::sign_in(&app, &admin).await).await;
+    app.freeze_second();
+    let session = support::sign_in(&app, &admin).await;
+    let token = support::link(&app, &session).await;
     let account = support::account(&token, "Marta Ruiz", "marta@acme.example").await?;
 
     app.travel((7 * 24 * 60 - 1).minutes());
@@ -256,6 +262,15 @@ async fn a_link_stops_working_seven_days_after_it_was_made(app: Application) -> 
         .await
         .assert_not_found();
 
+    app.get("/people")
+        .with_cookies_from(&session)
+        .await
+        .assert_inertia()
+        .has_count("listing.links", 0);
+    app.delete(format!("/invites/{}", account.invite_id))
+        .with_cookies_from(&session)
+        .await
+        .assert_not_found();
     assert!(matches!(
         invites::redeem(&token, &account, &support::credential()).await?,
         Redemption::Gone
@@ -266,7 +281,7 @@ async fn a_link_stops_working_seven_days_after_it_was_made(app: Application) -> 
 }
 
 #[laravel::test]
-async fn two_links_cannot_join_with_one_email(app: Application) -> laravel::Result<()> {
+async fn redeeming_a_link_rechecks_the_email_without_regard_to_case(app: Application) -> laravel::Result<()> {
     let admin = support::community().await?;
     let session = support::sign_in(&app, &admin).await;
     let taken = support::link(&app, &session).await;

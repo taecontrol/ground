@@ -91,15 +91,27 @@ pub fn account_for(invite_id: i64, name: &str, email: &str) -> JoinAccount {
     }
 }
 
-pub fn credential() -> Credential {
-    serde_json::from_str(include_str!("../fixtures/passkey.json")).expect("the fixture is a passkey")
+pub fn base64_url(bytes: &[u8]) -> String {
+    use base64::Engine;
+
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }
 
-pub async fn passkey(person: &Person, name: Option<&str>, credential_id: &str) -> laravel::Result<Passkey> {
+const PASSKEY: &str = include_str!("../fixtures/passkey.json");
+
+pub fn credential() -> Credential {
+    serde_json::from_str(PASSKEY).expect("the fixture is a passkey")
+}
+
+pub async fn passkey(person: &Person, name: Option<&str>, credential_id: impl AsRef<[u8]>) -> laravel::Result<Passkey> {
+    let credential_id = credential_id.as_ref();
+    let mut credential: serde_json::Value = serde_json::from_str(PASSKEY)?;
+    credential["cred"]["cred_id"] = json!(base64_url(credential_id));
+
     create!(Passkey {
         person_id: person.member_id,
-        credential_id: credential_id.as_bytes().to_vec(),
-        credential: db::Json(credential()),
+        credential_id: credential_id.to_vec(),
+        credential: db::Json(serde_json::from_value::<Credential>(credential)?),
         name,
     })
     .await
@@ -107,7 +119,7 @@ pub async fn passkey(person: &Person, name: Option<&str>, credential_id: &str) -
 
 pub fn used(passkey: &Passkey) -> UsedPasskey {
     let result = json!({
-        "cred_id": "bGFwdG9w",
+        "cred_id": base64_url(&passkey.credential_id),
         "needs_update": false,
         "user_verified": true,
         "backup_state": false,

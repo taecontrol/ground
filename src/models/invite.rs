@@ -1,7 +1,8 @@
-use laravel::model::{BelongsTo, model};
+use laravel::db::Condition;
+use laravel::model::model;
 use laravel::time::Timestamp;
 
-use crate::models::{Client, Person};
+use crate::models::Client;
 
 #[model]
 pub struct Invite {
@@ -18,7 +19,14 @@ pub struct Invite {
     pub revoked_through: Option<Client>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
+}
 
-    #[belongs_to(foreign_key = "created_by", owner_key = "member_id")]
-    pub creator: BelongsTo<Person>,
+impl Invite {
+    pub fn unused_and_unrevoked() -> Condition {
+        Self::used_at.is_null() & Self::revoked_at.is_null()
+    }
+
+    pub fn pending_at(at: Timestamp) -> Condition {
+        Self::unused_and_unrevoked() & Self::expires_at.gt(at)
+    }
 }

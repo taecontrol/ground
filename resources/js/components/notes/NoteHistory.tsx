@@ -117,12 +117,12 @@ export function NoteHistory({ note, onClose, cards }: Props) {
         void send<History>('get', base, undefined, {}, controller.signal).then((reply) => {
             if (controller.signal.aborted) return;
             const data = reply.ok ? reply.body : null;
-            setChosen(data?.earlier[0]?.text_version ?? 0);
+            setChosen(showCards && data?.cards.length ? 0 : (data?.earlier[0]?.text_version ?? 0));
             setAgainst(0);
             setHistory(data);
         });
         return () => controller.abort();
-    }, [base, history]);
+    }, [base, history, showCards]);
 
     const finish = useEffectEvent((saved: SavedNote) => {
         release(opening);
@@ -215,7 +215,7 @@ export function NoteHistory({ note, onClose, cards }: Props) {
 
     const timeline = showCards && history && history.cards.length > 0;
     const unavailable = history === null || target === null || other === null;
-    const ready = !unavailable && current && target && other;
+    const ready = (!timeline || chosen !== 0) && !unavailable && current && target && other;
     const restoreLabel = chosenEdition && fill(copy.restoreVersion, { when: stamp(chosenEdition) });
     return (
         <section
@@ -239,7 +239,10 @@ export function NoteHistory({ note, onClose, cards }: Props) {
                         size="sm"
                         className="ml-auto"
                         disabled={busy}
-                        onClick={() => setShowCards(!showCards)}
+                        onClick={() => {
+                            if (timeline && !chosen && earlier.length) setChosen(earlier[0].text_version);
+                            setShowCards(!showCards);
+                        }}
                     >
                         {timeline ? copy.versions : copy.cardHistory}
                     </Button>

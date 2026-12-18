@@ -5,17 +5,15 @@ import { Dotted } from '@/components/ui/Dotted';
 import { Icon } from '@/components/ui/Icon';
 import { fill, useLocale } from '@/i18n/locale';
 import { send } from '@/lib/api';
-import { cn } from '@/lib/cn';
 import { day } from '@/lib/dates';
 import type { NewLink } from '@/types';
 
 interface CreateProps {
-    compact?: boolean;
     className?: string;
     onCreated: (link: NewLink | null) => void;
 }
 
-export function CreateLink({ compact = false, className, onCreated }: CreateProps) {
+export function CreateLink({ className, onCreated }: CreateProps) {
     const { copy } = useLocale();
 
     async function create() {
@@ -24,17 +22,8 @@ export function CreateLink({ compact = false, className, onCreated }: CreateProp
     }
 
     return (
-        <Button
-            id="create"
-            variant="primary"
-            className={cn(
-                compact && 'max-md:gap-1.5 max-md:px-3 max-md:text-[14px] max-[375px]:px-2 max-[375px]:text-[13px]',
-                className,
-            )}
-            pendingAnnouncement={copy.createLink}
-            onClick={create}
-        >
-            <Icon name="add" className={cn(compact && 'max-[375px]:hidden')} />
+        <Button variant="primary" className={className} pendingAnnouncement={copy.createLink} onClick={create}>
+            <Icon name="add" />
             {copy.createLink}
         </Button>
     );

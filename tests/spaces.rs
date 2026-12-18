@@ -123,6 +123,12 @@ async fn a_person_off_the_list_reads_an_open_space_and_writes_only_after_joining
         .equals("space.name", "Billing")
         .equals("space.on_list", false)
         .has_count("space.people", 1);
+    app.get(format!("/spaces/{billing}/people/new"))
+        .with_cookies_from(&acme.other)
+        .await
+        .assert_inertia()
+        .equals("space.candidates", json!(null))
+        .has_count("space.people", 1);
     app.put(format!("/spaces/{billing}"))
         .with_cookies_from(&acme.other)
         .json(json!({ "name": "Mine now" }))
@@ -176,67 +182,46 @@ async fn a_members_only_space_answers_like_an_unknown_address_to_everyone_off_it
     let acme = acme(&app).await?;
     let hiring = space(&app, &acme.member, "Hiring", "members_only").await;
 
-    for outsider in [&acme.other, &acme.admin] {
-        for page in [
-            "",
-            "/people",
-            "/people/new",
-            "/history",
-            "/settings",
-            "/settings/open",
-            "/settings/members-only",
-            "/settings/delete",
-            "/leave",
-        ] {
-            let hidden = app
-                .get(format!("/spaces/{hiring}{page}"))
-                .with_cookies_from(outsider)
-                .await;
-            let unknown = app
-                .get(format!("/spaces/{UNKNOWN}{page}"))
-                .with_cookies_from(outsider)
-                .await;
-            hidden.assert_not_found();
-            assert_eq!(hidden.text().replace(&hiring, UNKNOWN), unknown.text());
-        }
-
-        let hidden = app
-            .get(format!("/spaces/deleted/{hiring}"))
-            .with_cookies_from(outsider)
-            .await;
+    let requests = |id: &str| {
+        let person = acme.marta.member_id;
+        [
+            app.get(format!("/spaces/{id}")),
+            app.get(format!("/spaces/{id}/people")),
+            app.get(format!("/spaces/{id}/people/new")),
+            app.get(format!("/spaces/{id}/history")),
+            app.get(format!("/spaces/{id}/settings")),
+            app.get(format!("/spaces/{id}/settings/open")),
+            app.get(format!("/spaces/{id}/settings/members-only")),
+            app.get(format!("/spaces/{id}/settings/delete")),
+            app.get(format!("/spaces/{id}/leave")),
+            app.get(format!("/spaces/deleted/{id}")),
+            app.put(format!("/spaces/{id}")).json(json!({ "name": "Seen" })),
+            app.put(format!("/spaces/{id}/visibility"))
+                .json(json!({ "visibility": "open" })),
+            app.put(format!("/spaces/{id}/visibility"))
+                .json(json!({ "visibility": "members_only" })),
+            app.post(format!("/spaces/{id}/membership")),
+            app.delete(format!("/spaces/{id}/membership")),
+            app.post(format!("/spaces/{id}/people"))
+                .json(json!({ "person": person })),
+            app.delete(format!("/spaces/{id}/people/{person}")),
+            app.delete(format!("/spaces/{id}")),
+            app.put(format!("/spaces/deleted/{id}")),
+            app.delete(format!("/spaces/deleted/{id}")),
+        ]
+    };
+    let assert_hidden = |hidden: TestResponse, unknown: TestResponse| {
         hidden.assert_not_found();
-        assert_eq!(
-            hidden.text().replace(&hiring, UNKNOWN),
-            app.get(format!("/spaces/deleted/{UNKNOWN}"))
-                .with_cookies_from(outsider)
-                .await
-                .text()
-        );
+        unknown.assert_not_found();
+        assert_eq!(hidden.text().replace(&hiring, UNKNOWN), unknown.text());
+    };
 
-        let writes = |id: &str| {
-            let id = id.to_owned();
-            let person = acme.marta.member_id;
-            vec![
-                app.put(format!("/spaces/{id}")).json(json!({ "name": "Seen" })),
-                app.put(format!("/spaces/{id}/visibility"))
-                    .json(json!({ "visibility": "open" })),
-                app.put(format!("/spaces/{id}/visibility"))
-                    .json(json!({ "visibility": "members_only" })),
-                app.post(format!("/spaces/{id}/membership")),
-                app.delete(format!("/spaces/{id}/membership")),
-                app.post(format!("/spaces/{id}/people"))
-                    .json(json!({ "person": person })),
-                app.delete(format!("/spaces/{id}/people/{person}")),
-                app.delete(format!("/spaces/{id}")),
-                app.put(format!("/spaces/deleted/{id}")),
-                app.delete(format!("/spaces/deleted/{id}")),
-            ]
-        };
-        for (hidden, unknown) in writes(&hiring).into_iter().zip(writes(UNKNOWN)) {
-            let hidden = hidden.with_cookies_from(outsider).await;
-            let unknown = unknown.with_cookies_from(outsider).await;
-            hidden.assert_not_found();
-            assert_eq!(hidden.text().replace(&hiring, UNKNOWN), unknown.text());
+    for outsider in [&acme.other, &acme.admin] {
+        for (hidden, unknown) in requests(&hiring).into_iter().zip(requests(UNKNOWN)) {
+            assert_hidden(
+                hidden.with_cookies_from(outsider).await,
+                unknown.with_cookies_from(outsider).await,
+            );
         }
 
         let browsing = app.get("/spaces").with_cookies_from(outsider).await;
@@ -251,11 +236,9 @@ async fn a_members_only_space_answers_like_an_unknown_address_to_everyone_off_it
     let claim = |id: &str| app.put(format!("/spaces/unattended/{id}"));
     claim(&hiring).with_cookies_from(&acme.other).await.assert_forbidden();
     claim(UNKNOWN).with_cookies_from(&acme.other).await.assert_forbidden();
-    let hidden = claim(&hiring).with_cookies_from(&acme.admin).await;
-    hidden.assert_not_found();
-    assert_eq!(
-        hidden.text().replace(&hiring, UNKNOWN),
-        claim(UNKNOWN).with_cookies_from(&acme.admin).await.text()
+    assert_hidden(
+        claim(&hiring).with_cookies_from(&acme.admin).await,
+        claim(UNKNOWN).with_cookies_from(&acme.admin).await,
     );
 
     app.get(format!("/spaces/{hiring}"))
@@ -555,7 +538,10 @@ async fn an_admin_sees_a_count_and_the_names_of_spaces_with_nobody_left_and_clai
         .await
         .assert_forbidden();
 
+    app.freeze_second().travel(1.minutes());
     remove_from_the_community(&app, &acme.admin, &acme.li).await;
+    let departed = laravel::now().timestamp();
+    app.travel(1.minutes());
 
     let listed = app.get("/spaces/unattended").with_cookies_from(&acme.admin).await;
     listed
@@ -565,7 +551,7 @@ async fn an_admin_sees_a_count_and_the_names_of_spaces_with_nobody_left_and_clai
         .equals("unclaimed.members_only", 2)
         .has_count("unclaimed.spaces", 1)
         .equals("unclaimed.spaces.0.name", "Supplier audit")
-        .has("unclaimed.spaces.0.since");
+        .equals("unclaimed.spaces.0.since", departed);
     listed.assert_dont_see("Hiring");
 
     app.put(format!("/spaces/unattended/{audit}"))
@@ -588,6 +574,32 @@ async fn an_admin_sees_a_count_and_the_names_of_spaces_with_nobody_left_and_clai
         .equals("space.history.1.kind", "departed")
         .equals("space.history.1.subject", "Li Wei")
         .equals("space.history.1.actor", json!(null));
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn each_unattended_space_shows_when_its_last_person_left(app: Application) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let audit = space(&app, &acme.other, "Audit", "members_only").await;
+    space(&app, &acme.other, "Budget", "members_only").await;
+    add(&app, &acme.other, &audit, &acme.marta).await.assert_no_content();
+
+    app.freeze_second();
+    let budget_since = laravel::now().timestamp();
+    remove_from_the_community(&app, &acme.admin, &acme.li).await;
+    app.travel(1.hours());
+    let audit_since = laravel::now().timestamp();
+    remove_from_the_community(&app, &acme.admin, &acme.marta).await;
+
+    app.get("/spaces/unattended")
+        .with_cookies_from(&acme.admin)
+        .await
+        .assert_inertia()
+        .equals("unclaimed.spaces.0.name", "Audit")
+        .equals("unclaimed.spaces.0.since", audit_since)
+        .equals("unclaimed.spaces.1.name", "Budget")
+        .equals("unclaimed.spaces.1.since", budget_since);
 
     Ok(())
 }
@@ -638,8 +650,8 @@ async fn the_rail_lists_only_the_viewers_spaces_by_name_then_purpose(app: Applic
     let acme = acme(&app).await?;
     for (name, purpose, visibility) in [
         ("Tech", None, "open"),
-        ("marketing", Some("Launch plan."), "members_only"),
-        ("Marketing", Some("Campaigns."), "open"),
+        ("Marketing", Some("Launch plan."), "members_only"),
+        ("marketing", Some("Campaigns."), "open"),
     ] {
         app.post("/spaces")
             .with_cookies_from(&acme.member)
@@ -653,11 +665,17 @@ async fn the_rail_lists_only_the_viewers_spaces_by_name_then_purpose(app: Applic
         .with_cookies_from(&acme.member)
         .await
         .assert_inertia()
+        .equals("spaces_to_find", 4)
         .has_count("spaces", 3)
         .equals("spaces.0.purpose", "Campaigns.")
         .equals("spaces.1.purpose", "Launch plan.")
         .equals("spaces.1.visibility", "members_only")
         .equals("spaces.2.name", "Tech");
+    app.get("/")
+        .with_cookies_from(&acme.other)
+        .await
+        .assert_inertia()
+        .equals("spaces_to_find", 3);
     app.get("/spaces")
         .with_cookies_from(&acme.other)
         .await
@@ -667,7 +685,7 @@ async fn the_rail_lists_only_the_viewers_spaces_by_name_then_purpose(app: Applic
         .has_count("browsing.spaces", 3)
         .equals("browsing.spaces.0.name", "Billing")
         .equals("browsing.spaces.0.on_list", true)
-        .equals("browsing.spaces.1.name", "Marketing")
+        .equals("browsing.spaces.1.name", "marketing")
         .equals("browsing.spaces.1.on_list", false)
         .equals("browsing.spaces.1.people", 1);
 
@@ -765,8 +783,14 @@ async fn only_members_can_reorder_their_spaces_current_columns(app: Application)
         .with_cookies_from(&a.other)
         .await
         .assert_inertia()
+        .has_count("space.states", 3)
         .equals("space.states.0.id", 2)
-        .has_count("space.history", 2);
+        .equals("space.states.1.id", 3)
+        .equals("space.states.2.id", 1)
+        .has_count("space.history", 2)
+        .equals("space.history.0.kind", "columns_reordered")
+        .equals("space.history.0.from", [1, 2, 3])
+        .equals("space.history.0.to", [2, 3, 1]);
     app.get(format!("/spaces/{private}"))
         .with_cookies_from(&a.member)
         .await

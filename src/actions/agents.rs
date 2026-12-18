@@ -169,7 +169,7 @@ pub(super) async fn cut(space: Uuid, loss: Loss<'_>, stamp: Stamp) -> laravel::R
         Loss::Closing { remaining } => (agents.filter(Agent::owner_id.is_not_in(remaining.to_vec())), None),
         Loss::Departure { person, open } => (agents.filter(Agent::owner_id.eq(person)), open.then_some(Access::Read)),
     };
-    let ids = agents.get().await?.into_iter().map(|a| a.member_id).collect::<Vec<_>>();
+    let ids = agents.select_column(Agent::member_id);
     let grants = AgentGrant::query()
         .filter(AgentGrant::space_id.eq(space) & AgentGrant::agent_id.is_in(ids))
         .get()

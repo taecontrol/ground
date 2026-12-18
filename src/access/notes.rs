@@ -3,7 +3,7 @@ use std::marker::PhantomData;
 use laravel::db::{self, col};
 use laravel::str::Uuid;
 
-use super::spaces::{admits, lists, readable_by};
+use super::spaces::{admits, lock_space, readable_by};
 use super::{Admitted, Evidence, Refusal, Stamp, admit};
 use crate::access::{Reached, SpaceRule};
 use crate::models::{Note, Person, Space};
@@ -74,19 +74,7 @@ pub async fn execute_on_note<O: NoteOperation>(evidence: Evidence, operation: O)
         let Some(space) = space else {
             return Err(Refusal::NotFound.into());
         };
-        let found = Space::query().filter(Space::id.eq(space));
-        let found = if O::CHANGES_SPACE {
-            found.lock_for_update()
-        } else {
-            found.shared_lock()
-        };
-        let Some(found) = found.first().await? else {
-            return Err(Refusal::NotFound.into());
-        };
-        let reached = Reached {
-            people: lists(Some(space)).await?.remove(&space).unwrap_or_default(),
-            space: found,
-        };
+        let reached = lock_space(space, O::CHANGES_SPACE).await?;
         admits(SpaceRule::Read, &actor, &reached)?;
 
         let note = Note::query().filter(Note::number.eq(number) & Note::space_id.eq(space));
