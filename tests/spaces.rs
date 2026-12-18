@@ -691,6 +691,11 @@ async fn the_rail_lists_only_the_viewers_spaces_by_name_then_purpose(app: Applic
         .equals("spaces.1.purpose", "Launch plan.")
         .equals("spaces.1.visibility", "members_only")
         .equals("spaces.2.name", "Tech");
+    app.get("/")
+        .with_cookies_from(&acme.other)
+        .await
+        .assert_inertia()
+        .equals("spaces_to_find", 3);
     app.get("/spaces")
         .with_cookies_from(&acme.other)
         .await
