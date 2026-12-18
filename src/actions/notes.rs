@@ -4,7 +4,7 @@ use laravel::db::{self, Json, col};
 use laravel::errors::Status;
 use laravel::model::{create, update};
 use laravel::str::Uuid;
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, civil::Date};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
@@ -91,6 +91,22 @@ pub struct Saved {
     pub citations: Vec<Citation>,
 }
 
+#[derive(db::FromRow)]
+struct ListedNote {
+    id: Uuid,
+    number: i64,
+    title: String,
+    tags: Json<Vec<String>>,
+    text_by: i64,
+    text_client: Client,
+    text_at: Timestamp,
+    card_version: i32,
+    state: Option<i32>,
+    assignee: Option<i64>,
+    due: Option<Date>,
+    external_reference: Option<String>,
+}
+
 pub struct ListNotes {
     pub space: Uuid,
 }
@@ -107,11 +123,25 @@ impl SpaceOperation for ListNotes {
     async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<Vec<Row>> {
         let stamp = permit.stamp();
         let guide = permit.space().guide_note;
-        let mut notes = Note::query()
-            .filter(Note::space_id.eq(permit.space().id) & Note::trashed_at.is_null())
-            .order_by(Note::text_at.desc())
-            .order_by(Note::number.desc())
-            .get()
+        let mut notes = db::table("notes")
+            .select([
+                "id",
+                "number",
+                "title",
+                "tags",
+                "text_by",
+                "text_client",
+                "text_at",
+                "card_version",
+                "state",
+                "assignee",
+                "due",
+                "external_reference",
+            ])
+            .filter(col("space_id").eq(permit.space().id) & col("trashed_at").is_null())
+            .order_by(col("text_at").desc())
+            .order_by(col("number").desc())
+            .get::<ListedNote>()
             .await?;
         notes.sort_by_key(|note| Some(note.number) != guide);
         let readers = permit
@@ -130,7 +160,14 @@ impl SpaceOperation for ListNotes {
             .map(|note| Row {
                 files: files.get(&note.id).copied().unwrap_or(0),
                 assignee_has_access: note.assignee.is_none_or(|id| readers.contains(&id)),
-                card: cards::Card::of(&note, &members),
+                card: cards::Card::new(
+                    note.card_version,
+                    note.state,
+                    note.assignee,
+                    note.due,
+                    note.external_reference,
+                    &members,
+                ),
                 by: writer(&members, note.text_by, note.text_client),
                 fresh: note.text_by != stamp.author()
                     && (0..FRESH_MICROSECONDS).contains(&(stamp.at().as_microsecond() - note.text_at.as_microsecond())),

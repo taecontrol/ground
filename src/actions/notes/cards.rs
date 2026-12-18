@@ -53,7 +53,7 @@ pub struct Card {
 }
 
 impl Card {
-    fn new(
+    pub(super) fn new(
         version: i32,
         state: Option<i32>,
         assignee: Option<i64>,
