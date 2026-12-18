@@ -1,3 +1,4 @@
+import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { pressable } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -11,6 +12,8 @@ interface Props {
     opens?: string;
     trigger?: ReactNode;
     wide?: boolean;
+    floating?: boolean;
+    footer?: (choose: Choose) => ReactNode;
     onOpenChange?: (open: boolean) => void;
     children: (choose: Choose) => ReactNode;
 }
@@ -31,7 +34,17 @@ function roomAround(button: Element) {
     return { pane, above: place.top - top - GAP, below: bottom - place.bottom - GAP };
 }
 
-export function Menu({ id, label, opens, trigger: shown, wide = false, onOpenChange, children }: Props) {
+export function Menu({
+    id,
+    label,
+    opens,
+    trigger: shown,
+    wide = false,
+    floating = false,
+    footer,
+    onOpenChange,
+    children,
+}: Props) {
     const [open, setVisible] = useState(false);
 
     function setOpen(next: boolean) {
@@ -52,6 +65,33 @@ export function Menu({ id, label, opens, trigger: shown, wide = false, onOpenCha
         if (!open || !box || !button) {
             return;
         }
+        if (floating) {
+            return autoUpdate(button, box, () => {
+                const padding = {
+                    top: EDGE,
+                    bottom: 12,
+                    left: 12,
+                    right: 12,
+                };
+                void computePosition(button, box, {
+                    strategy: 'fixed',
+                    placement: 'bottom-start',
+                    middleware: [
+                        offset(GAP),
+                        flip({ padding, crossAxis: false }),
+                        shift({ padding }),
+                        size({
+                            padding,
+                            apply: ({ availableHeight }) => {
+                                box.style.maxHeight = Math.min(420, availableHeight) + 'px';
+                            },
+                        }),
+                    ],
+                }).then(({ x, y }) => {
+                    Object.assign(box.style, { left: x + 'px', top: y + 'px' });
+                });
+            });
+        }
         box.style.translate = '';
         const { left, height } = box.getBoundingClientRect();
         if (left < EDGE) {
@@ -63,14 +103,14 @@ export function Menu({ id, label, opens, trigger: shown, wide = false, onOpenCha
         if (!fitsAbove && height > below) {
             pane?.scrollBy({ top: height - below });
         }
-    }, [open]);
+    }, [open, floating]);
 
     useEffect(() => {
         if (!open) {
             return;
         }
         const closeOutside = (event: Event) => {
-            if (!menu.current?.contains(event.target as Node)) {
+            if (menu.current && !event.composedPath().includes(menu.current)) {
                 dismiss();
             }
         };
@@ -92,7 +132,7 @@ export function Menu({ id, label, opens, trigger: shown, wide = false, onOpenCha
         const items = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? []);
         const at = items.indexOf(document.activeElement as HTMLElement);
         const next = at < 0 ? (by > 0 ? 0 : items.length - 1) : (at + by + items.length) % items.length;
-        items[next]?.focus({ preventScroll: true });
+        items[next]?.focus({ preventScroll: !floating });
     }
 
     return (
@@ -105,6 +145,7 @@ export function Menu({ id, label, opens, trigger: shown, wide = false, onOpenCha
                     setOpen(false);
                     trigger.current?.focus({ preventScroll: true });
                 }
+                if (event.target instanceof HTMLInputElement) return;
                 if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                     event.preventDefault();
                     setOpen(true);
@@ -133,18 +174,27 @@ export function Menu({ id, label, opens, trigger: shown, wide = false, onOpenCha
             <div
                 ref={popup}
                 id={id}
-                role="menu"
-                aria-label={label}
+                role={floating ? undefined : 'menu'}
+                aria-label={floating ? undefined : label}
                 hidden={!open}
                 className={cn(
-                    'absolute right-0 z-2 max-w-[calc(100vw-24px)] rounded-[19px] border border-edge bg-white p-1.5',
-                    upward ? 'bottom-full mb-1' : 'top-full mt-1',
-                    wide ? 'max-h-[min(420px,60dvh)] w-[360px] overflow-y-auto' : 'w-[252px]',
+                    'max-w-[calc(100vw-24px)] rounded-[19px] border border-edge bg-white p-1.5',
+                    floating
+                        ? 'fixed top-0 left-0 z-20 flex flex-col overflow-y-auto'
+                        : ['absolute right-0 z-2', upward ? 'bottom-full mb-1' : 'top-full mt-1'],
+                    floating ? 'w-[276px]' : wide ? 'max-h-[min(420px,60dvh)] w-[360px] overflow-y-auto' : 'w-[252px]',
                     'shadow-[0_8px_26px_#152a501c,0_2px_4px_#182b4710]',
                     open && 'motion-safe:animate-[open_150ms_both]',
                 )}
             >
-                {children(choose)}
+                {floating ? (
+                    <div role="menu" aria-label={label} className="flex min-h-12 flex-col">
+                        {children(choose)}
+                    </div>
+                ) : (
+                    children(choose)
+                )}
+                {footer?.(choose)}
             </div>
         </div>
     );

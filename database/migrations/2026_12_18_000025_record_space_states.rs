@@ -25,8 +25,8 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
                         "note_restored",
                         "note_purged",
                         "columns_reordered",
-                    "state_added",
-                    "state_edited",
+                        "state_added",
+                        "state_edited",
                     ],
                 )
                 .change();

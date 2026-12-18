@@ -78,6 +78,20 @@ function Choice({
                     <Menu
                         id={id}
                         floating={!!addState}
+                        footer={
+                            addState && adding
+                                ? (close) => (
+                                      <div className="flex-none border-t border-rule">
+                                          <StateEditor
+                                              space={addState.space}
+                                              picker
+                                              onCancel={close(() => {})}
+                                              onSave={(saved) => close(() => addState.created(saved))()}
+                                          />
+                                      </div>
+                                  )
+                                : undefined
+                        }
                         onOpenChange={(open) => {
                             if (!open) setAdding(false);
                             onOpenChange(open);
@@ -117,20 +131,11 @@ function Choice({
                                         </MenuEntry>
                                     ))}
                                 </div>
-                                {addState && (
+                                {addState && !adding && (
                                     <div className="flex-none border-t border-rule">
-                                        {adding ? (
-                                            <StateEditor
-                                                space={addState.space}
-                                                picker
-                                                onCancel={close(() => {})}
-                                                onSave={(saved) => close(() => addState.created(saved))()}
-                                            />
-                                        ) : (
-                                            <MenuAction icon="add" onClick={() => setAdding(true)}>
-                                                {copy.addState}
-                                            </MenuAction>
-                                        )}
+                                        <MenuAction icon="add" onClick={() => setAdding(true)}>
+                                            {copy.addState}
+                                        </MenuAction>
                                     </div>
                                 )}
                             </>
