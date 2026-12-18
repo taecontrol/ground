@@ -19,7 +19,9 @@ interface Props {
     space: ShownSpace;
     notes: NoteRow[];
     openNote: (number: number) => void;
-    poll: { stop: () => void; start: () => void };
+    expanded: number[];
+    setExpanded: (ids: number[]) => void;
+    poll: { polling: boolean; stop: () => void; start: () => void };
 }
 
 type CardMove = { kind: 'card'; title: string; number: number; version: number; state: number };
@@ -41,12 +43,11 @@ function reordered(ids: number[], from: number, to: number) {
     return order;
 }
 
-export function Board({ space, notes, openNote, poll }: Props) {
+export function Board({ space, notes, openNote, poll, expanded, setExpanded }: Props) {
     const { locale, copy } = useLocale();
     const { states, on_list: editable } = space;
-    const [expanded, setExpanded] = useState<number[]>([]);
     const [action, setAction] = useState<Move | Conflict | null>(null);
-    const [pending, setPending] = useState(false);
+    const pending = !poll.polling;
     const [error, setError] = useState('');
     const [announcement, announce] = useState('');
     const root = useRef<HTMLDivElement>(null);
@@ -73,7 +74,6 @@ export function Board({ space, notes, openNote, poll }: Props) {
         router.cancelAll({ sync: false });
         setAction(null);
         setError('');
-        setPending(true);
         const reply = column
             ? await send<never>(
                   'put',
@@ -88,13 +88,12 @@ export function Board({ space, notes, openNote, poll }: Props) {
                   request: uuid(),
               });
         if (column) router.clearHistory();
-        if (!root.current) {
+        if (!root.current && window.location.pathname !== `/spaces/${space.id}`) {
             poll.start();
             return;
         }
         const fresh = await reread();
         poll.start();
-        setPending(false);
         if (!root.current) return;
         const result = reply.body;
         if (fresh && !column && result?.conflict) {
@@ -117,7 +116,7 @@ export function Board({ space, notes, openNote, poll }: Props) {
         else
             announce(
                 column
-                    ? fill(copy.reordered, {
+                    ? fill(copy.boardReordered, {
                           order: reordered(item.seen, item.state, destination).map(name).join(' → '),
                       })
                     : fill(copy.boardMoved, { title: item.title, state: stateName }),
@@ -156,9 +155,9 @@ export function Board({ space, notes, openNote, poll }: Props) {
                         id={`column-${id}`}
                         className={cn(
                             'flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 font-semibold',
-                            editable && 'cursor-grab touch-none select-none',
+                            editable && 'cursor-grab select-none',
                         )}
-                        onPointerDown={(e) => editable && start(e, column)}
+                        onPointerDown={(e) => editable && e.pointerType === 'mouse' && start(e, column)}
                     >
                         <CardStateIcon state={state} />
                         <span className="wrap-anywhere">{state[locale]}</span>
@@ -168,7 +167,8 @@ export function Board({ space, notes, openNote, poll }: Props) {
                         <IconButton
                             icon="more"
                             label={fill(copy.moveColumn, { state: state[locale] })}
-                            className="size-10 hover:bg-hover max-md:size-11"
+                            className="size-10 touch-none hover:bg-hover max-md:size-11"
+                            onPointerDown={(e) => start(e, column)}
                             onClick={() => setAction(column)}
                         />
                     )}
@@ -210,13 +210,13 @@ export function Board({ space, notes, openNote, poll }: Props) {
                                         'block w-full rounded-button p-3.5 text-left hover:text-blue',
                                         editable && 'cursor-grab select-none',
                                     )}
-                                    onPointerDown={(e) => editable && start(e, card)}
+                                    onPointerDown={(e) => editable && e.pointerType === 'mouse' && start(e, card)}
                                     onClick={() => openNote(row.number)}
                                 >
                                     <span
                                         className={cn(
                                             'block leading-5 font-semibold wrap-anywhere',
-                                            editable && 'touch-none pr-8',
+                                            editable && 'pr-8',
                                         )}
                                     >
                                         {title}
@@ -241,8 +241,9 @@ export function Board({ space, notes, openNote, poll }: Props) {
                                     <IconButton
                                         icon="more"
                                         data-move=""
-                                        className="absolute top-1 right-1 size-10 max-md:size-11"
+                                        className="absolute top-1 right-1 size-10 touch-none max-md:size-11"
                                         label={fill(copy.moveCard, { title })}
+                                        onPointerDown={(e) => start(e, card)}
                                         onClick={() => setAction(card)}
                                     />
                                 )}

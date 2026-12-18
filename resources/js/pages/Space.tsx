@@ -1,4 +1,4 @@
-import { Head, router, usePage, usePoll } from '@inertiajs/react';
+import { Head, router, usePage, usePoll, useRemember } from '@inertiajs/react';
 import { createElement, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { Board } from '@/components/spaces/Board';
 import { Tabs } from '@/components/ui/Tabs';
@@ -100,8 +100,13 @@ export default function Space() {
         showSpace(base, null);
         setProblem('unanswered');
     });
-    const [boardSpace, setBoardSpace] = useState<string | null>(null);
-    const board = boardSpace === space.id;
+    const [view, setView] = useRemember<{ space: string; expanded: number[] } | null>(null, 'board');
+    const board = view?.space === space.id;
+    function selectView(tab: 'notes' | 'board') {
+        if (tab === 'notes') setView(null);
+        else if (!board) setView({ space: space.id, expanded: [] });
+    }
+
     const poll = usePoll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' });
     const [history, setHistory] = useState<{ number: number; cards: boolean } | SavedNote | null>(null);
     useEffect(() => {
@@ -156,7 +161,7 @@ export default function Space() {
     async function join() {
         if (await act('post', `${base}/membership`)) {
             setLeft(false);
-            focusSoon('[data-slot=empty-title]');
+            focusSoon(board ? '#board' : '[data-slot=empty-title]');
         }
     }
 
@@ -271,10 +276,14 @@ export default function Space() {
         </Button>
     );
 
+    const notice = !member && (
+        <p className="px-7 pb-3 text-[15px] max-md:px-4 @max-[780px]:px-5">{left ? copy.leftSpace : copy.visitor}</p>
+    );
+
     const action = member ? (
         newNoteButton('sm')
     ) : (
-        <Button variant="primary" size="sm" className="shrink-0" onClick={join}>
+        <Button variant="primary" size="sm" data-empty-action="" className="shrink-0" onClick={join}>
             <Icon name="add" />
             {copy.joinSpace}
         </Button>
@@ -333,7 +342,7 @@ export default function Space() {
                                         { id: 'board', label: copy.board },
                                     ]}
                                     selected={board ? 'board' : 'notes'}
-                                    onSelect={(id) => setBoardSpace(id === 'board' ? space.id : null)}
+                                    onSelect={selectView}
                                 />
                             </div>
                             {(notes.length > 0 || board) && action}
@@ -346,26 +355,25 @@ export default function Space() {
                         aria-labelledby={reading ? undefined : board ? 'board' : 'notes'}
                     >
                         {board && !reading ? (
-                            <Board
-                                key={space.id + String(member)}
-                                space={space}
-                                notes={notes}
-                                openNote={openNote}
-                                poll={poll}
-                            />
+                            <>
+                                {notice}
+                                <Board
+                                    expanded={view.expanded}
+                                    setExpanded={(expanded) => setView({ space: space.id, expanded })}
+                                    key={space.id + String(member)}
+                                    space={space}
+                                    notes={notes}
+                                    openNote={openNote}
+                                    poll={poll}
+                                />
+                            </>
                         ) : notes.length > 0 || reading ? (
                             <NoteList
                                 rows={notes}
                                 active={note?.number ?? null}
                                 split={reading}
                                 action={action}
-                                notice={
-                                    !member && (
-                                        <p className="px-7 pb-3 text-[15px] @max-[780px]:px-5">
-                                            {left ? copy.leftSpace : copy.visitor}
-                                        </p>
-                                    )
-                                }
+                                notice={notice}
                             />
                         ) : (
                             <PaneEmptyState

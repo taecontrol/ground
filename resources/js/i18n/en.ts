@@ -370,6 +370,7 @@ export const en = {
     reordered: 'changed the column order to {order}',
     orderChanged: 'The column order changed. Check the new order before moving a column again.',
     movedCard: '{name} changed the state to “{state}”.',
+    boardReordered: 'You changed the column order to {order}.',
     boardMoved: '“{title}” moved to {state}.',
     notes: 'Notes',
     newNote: 'New note',
