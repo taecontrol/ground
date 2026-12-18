@@ -1,7 +1,7 @@
 mod support;
 
 use app::actions::sessions;
-use app::models::{Community, Person};
+use app::models::Community;
 use laravel::model::create;
 use laravel::testing::prelude::*;
 
@@ -76,7 +76,7 @@ async fn the_sign_in_page_drops_earlier_pages_from_the_browser_history(app: Appl
 
 #[laravel::test]
 async fn a_signed_in_person_lands_on_home(app: Application) -> laravel::Result<()> {
-    let person = signed_in_community().await?;
+    let person = support::community().await?;
 
     app.get("/")
         .with_cookies_from(&support::sign_in(&app, &person).await)
@@ -94,11 +94,10 @@ async fn a_signed_in_person_lands_on_home(app: Application) -> laravel::Result<(
 
 #[laravel::test]
 async fn signing_out_ends_the_session_and_records_it(app: Application) -> laravel::Result<()> {
-    let person = signed_in_community().await?;
+    let person = support::community().await?;
 
     app.post("/sign-out")
-        .acting_as(&person)
-        .with_session(started(0))
+        .with_cookies_from(&support::sign_in(&app, &person).await)
         .await
         .assert_redirect_to("/sign-in")
         .assert_guest()
@@ -114,7 +113,7 @@ async fn signing_out_ends_the_session_and_records_it(app: Application) -> larave
 
 #[laravel::test]
 async fn a_failed_sign_in_says_only_that_it_did_not_work(app: Application) -> laravel::Result<()> {
-    signed_in_community().await?;
+    support::community().await?;
 
     app.post("/sign-in")
         .json(json!({
@@ -139,7 +138,7 @@ async fn a_failed_sign_in_says_only_that_it_did_not_work(app: Application) -> la
 
 #[laravel::test]
 async fn each_address_can_start_only_so_many_sign_ins_a_minute(app: Application) -> laravel::Result<()> {
-    signed_in_community().await?;
+    support::community().await?;
 
     for _ in 0..30 {
         app.post("/sign-in/options").await.assert_ok();
@@ -161,7 +160,7 @@ async fn nobody_can_sign_in_before_the_community_exists(app: Application) {
 
 #[laravel::test]
 async fn a_session_ends_ninety_days_after_sign_in_even_when_active(app: Application) -> laravel::Result<()> {
-    let person = signed_in_community().await?;
+    let person = support::community().await?;
 
     app.get("/")
         .with_cookies_from(&support::sign_in_started(&app, &person, 89 * 24 * 60 * 60).await)
@@ -173,16 +172,6 @@ async fn a_session_ends_ninety_days_after_sign_in_even_when_active(app: Applicat
         .assert_redirect_to("/sign-in");
 
     Ok(())
-}
-
-async fn signed_in_community() -> laravel::Result<Person> {
-    create!(Community { name: "Acme" }).await?;
-
-    Person::factory().admin().create().await
-}
-
-fn started(seconds_ago: i64) -> serde_json::Value {
-    json!({ "auth": { "started_at": laravel::now().timestamp().as_second() - seconds_ago } })
 }
 
 fn behind_a_trusted_proxy() -> Application {
