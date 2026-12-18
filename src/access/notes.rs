@@ -6,7 +6,7 @@ use laravel::str::Uuid;
 use super::spaces::{admits, lists, readable_by};
 use super::{Admitted, Evidence, Refusal, Stamp, admit};
 use crate::access::{Reached, SpaceRule};
-use crate::models::{Member, Note, Person, Space};
+use crate::models::{Note, Person, Space};
 
 pub trait NoteOperation: Sized + Send {
     type Output: Send;
@@ -53,23 +53,8 @@ impl<O> NotePermit<O> {
         readable_by(&self.actor)
     }
 
-    pub async fn readers(&self) -> laravel::Result<Vec<Member>> {
-        let ids = super::agents::readers(&self.reached, None, false).await?;
-        Member::query()
-            .filter(Member::id.is_in(ids.into_iter().collect::<Vec<_>>()))
-            .get()
-            .await
-    }
-
-    pub async fn can_assign(&self, member: i64) -> laravel::Result<bool>
-    where
-        O: NoteOperation,
-    {
-        Ok(
-            super::agents::readers(&self.reached, Some(&[member]), O::RULE != SpaceRule::Read)
-                .await?
-                .contains(&member),
-        )
+    pub fn reached(&self) -> &Reached {
+        &self.reached
     }
 
     pub fn into_note(self) -> Note {

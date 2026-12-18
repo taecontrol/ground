@@ -1079,3 +1079,89 @@ async fn references_merge_independently_and_empty_values_are_not_reserved(app: A
     card(&app, &a.marta, other, 1, set("43")).await.assert_ok();
     Ok(())
 }
+
+#[laravel::test]
+async fn a_board_create_starts_both_histories_and_replays_without_overwriting_a_move(
+    app: Application,
+) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let sent = json!({"opening":Uuid::new_v4(),"request":Uuid::new_v4(),"title":"Send quote","body":"","tags":[],
+        "card":{"state":2,"assignee":a.li_person.member_id,"due":"2028-02-29"}});
+    let post = async |data| {
+        app.post(format!("/spaces/{}/notes", a.billing))
+            .with_cookies_from(&a.marta)
+            .json(data)
+            .await
+    };
+    let created = post(sent.clone()).await;
+    created.assert_ok();
+    let n = created.json()["number"].as_i64().unwrap();
+    let first = note(n).await?;
+    assert_eq!((first.text_version, first.card_version), (1, 1));
+    assert_eq!(first.card_by, Some(first.text_by));
+    assert_eq!(first.card_at, Some(first.text_at));
+    assert_eq!(first.card_client, Some(first.text_client));
+    assert_eq!(first.assignee, Some(a.li_person.member_id));
+    assert!(versions(n).await?.is_empty());
+    card(&app, &a.marta, n, 1, json!({"kind":"state","state":1}))
+        .await
+        .assert_ok();
+    assert_eq!(post(sent.clone()).await.json()["number"], n);
+    let mut changed = sent;
+    changed["card"]["state"] = json!(1);
+    post(changed).await.assert_status(409);
+    assert_eq!(counter().await?, 1);
+    assert_eq!(note(n).await?.state, Some(1));
+    let history = app
+        .get(format!("/notes/{n}/versions"))
+        .with_cookies_from(&a.marta)
+        .await
+        .json();
+    assert_eq!(history["cards"][0]["value"]["due"], "2028-02-29");
+    assert_eq!(history["cards"][0]["by"]["name"], "Marta Ruiz");
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_rejected_board_create_spends_no_number_and_leaves_no_note(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let url = format!("/spaces/{}/notes", a.billing);
+    let id = a.li_person.member_id;
+    let mut data = json!({"opening":Uuid::new_v4(),"request":Uuid::new_v4(),"title":"Send quote","body":"","tags":[],
+        "card":{"state":1,"assignee":id}});
+    app.post(&url)
+        .with_cookies_from(&a.li)
+        .json(data.clone())
+        .await
+        .assert_forbidden();
+    app.get(format!("/spaces/{}", a.billing))
+        .with_cookies_from(&a.li)
+        .await
+        .assert_inertia()
+        .has_count("space.assignees", 0);
+    for invalid in [
+        json!({"state":1,"assignee":99999}),
+        json!({"state":99999,"assignee":id}),
+        json!({"state":1,"assignee":id,"due":"0000-02-01"}),
+        json!({"state":1,"assignee":id,"due":"2027-02-29"}),
+        json!({"state":1,"assignee":id,"external_reference":"ignored"}),
+        json!({"state":1}),
+    ] {
+        data["card"] = invalid;
+        app.post(&url)
+            .with_cookies_from(&a.marta)
+            .json(data.clone())
+            .await
+            .assert_unprocessable();
+    }
+    data["title"] = json!("  ");
+    data["card"] = json!({"state":1,"assignee":id});
+    app.post(&url)
+        .with_cookies_from(&a.marta)
+        .json(data)
+        .await
+        .assert_unprocessable();
+    assert_eq!(counter().await?, 0);
+    app.assert_database_count("notes", 0).await;
+    Ok(())
+}

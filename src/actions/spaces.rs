@@ -11,7 +11,9 @@ use serde::Serialize;
 use crate::access::{Operation, Permit, Reached, Refusal, Rule, SpaceOperation, SpacePermit, SpaceRule, Stamp};
 use crate::actions::{
     agents::{self, Loss},
-    attachments, trash,
+    attachments,
+    notes::cards,
+    trash,
 };
 use crate::models::{
     Change, Member, Note, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, SpacePurge, Visibility,
@@ -263,6 +265,7 @@ pub struct HistoryLine {
 
 #[derive(Serialize)]
 pub struct Shown {
+    pub assignees: Vec<cards::Assignee>,
     pub states: Vec<crate::models::State>,
     #[serde(flatten)]
     pub space: Listed,
@@ -345,6 +348,11 @@ impl SpaceOperation for ShowSpace {
         };
 
         Ok(Shown {
+            assignees: if on_list {
+                cards::assignees(permit.reached()).await?
+            } else {
+                vec![]
+            },
             states: permit.space().states.0.clone(),
             space: Listed::of(permit.space()),
             is_admin: permit.actor().is_admin,

@@ -5,7 +5,7 @@ use laravel::db::{self, col};
 use laravel::str::Uuid;
 
 use super::{Admitted, Evidence, Permit, Refusal, Stamp, admit};
-use crate::models::{Person, Space};
+use crate::models::{Member, Person, Space};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum SpaceRule {
@@ -32,6 +32,22 @@ pub struct Reached {
     pub people: Vec<i64>,
 }
 
+impl Reached {
+    pub async fn readers(&self) -> laravel::Result<Vec<Member>> {
+        let ids = super::agents::readers(self, None, false).await?;
+        Member::query()
+            .filter(Member::id.is_in(ids.into_iter().collect::<Vec<_>>()))
+            .get()
+            .await
+    }
+
+    pub async fn can_read(&self, member: i64, lock: bool) -> laravel::Result<bool> {
+        Ok(super::agents::readers(self, Some(&[member]), lock)
+            .await?
+            .contains(&member))
+    }
+}
+
 pub struct SpacePermit<O> {
     actor: Person,
     stamp: Stamp,
@@ -50,6 +66,10 @@ impl<O> SpacePermit<O> {
 
     pub fn space(&self) -> &Space {
         &self.reached.space
+    }
+
+    pub fn reached(&self) -> &Reached {
+        &self.reached
     }
 
     pub fn people(&self) -> &[i64] {

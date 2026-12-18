@@ -236,6 +236,21 @@ async fn cards_require_live_access_and_keep_the_agent_after_the_owner_leaves(app
         assign().await.assert_unprocessable();
         app.delete(&path).with_cookies_from(actor).await.assert_no_content();
     }
+    let initial = json!({"opening":Uuid::new_v4(),"request":Uuid::new_v4(),"title":"Follow up","body":"","tags":[],
+        "card":{"state":1,"assignee":id}});
+    let post = async |data| {
+        app.post(format!("/spaces/{sales}/notes"))
+            .with_cookies_from(&admin)
+            .json(data)
+            .await
+    };
+    app.get(format!("/spaces/{sales}"))
+        .with_cookies_from(&admin)
+        .await
+        .assert_inertia()
+        .has_count("space.assignees", 3);
+    let first = post(initial.clone()).await;
+    first.assert_ok();
     assign().await.assert_ok();
     app.get(&note)
         .with_cookies_from(&admin)
@@ -247,6 +262,10 @@ async fn cards_require_live_access_and_keep_the_agent_after_the_owner_leaves(app
         .with_cookies_from(&admin)
         .await
         .assert_no_content();
+    assert_eq!(post(initial.clone()).await.json()["number"], first.json()["number"]);
+    let mut fresh = initial;
+    fresh["request"] = json!(Uuid::new_v4());
+    post(fresh).await.assert_unprocessable();
     app.get(&note)
         .with_cookies_from(&admin)
         .await
