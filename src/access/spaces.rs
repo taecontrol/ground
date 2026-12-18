@@ -104,7 +104,7 @@ impl<O> Permit<O> {
     }
 
     pub async fn reach(&self) -> laravel::Result<Reach> {
-        let mut lists = lists(None).await?;
+        let mut lists = lists().await?;
         let spaces = Space::query()
             .get()
             .await?
@@ -129,20 +129,7 @@ pub async fn execute_in<O: SpaceOperation>(evidence: Evidence, operation: O) -> 
             return Err(Refusal::AdminsOnly.into());
         }
 
-        let id = operation.space();
-        let space = Space::query().filter(Space::id.eq(id));
-        let space = if O::CHANGES_SPACE {
-            space.lock_for_update()
-        } else {
-            space.shared_lock()
-        };
-        let Some(space) = space.first().await? else {
-            return Err(Refusal::NotFound.into());
-        };
-        let reached = Reached {
-            people: lists(Some(id)).await?.remove(&id).unwrap_or_default(),
-            space,
-        };
+        let reached = lock_space(operation.space(), O::CHANGES_SPACE).await?;
         admits(O::RULE, &actor, &reached)?;
 
         operation
@@ -155,6 +142,22 @@ pub async fn execute_in<O: SpaceOperation>(evidence: Evidence, operation: O) -> 
             .await
     })
     .await
+}
+
+pub(super) async fn lock_space(id: Uuid, changes_space: bool) -> laravel::Result<Reached> {
+    let space = Space::query().filter(Space::id.eq(id));
+    let space = if changes_space {
+        space.lock_for_update()
+    } else {
+        space.shared_lock()
+    };
+    let space = space.first().await?.ok_or(Refusal::NotFound)?;
+    let people = active_entries()
+        .filter(col("entry.space_id").eq(id))
+        .pluck("entry.member_id")
+        .await?;
+
+    Ok(Reached { space, people })
 }
 
 pub(super) fn admits(rule: SpaceRule, actor: &Person, reached: &Reached) -> Result<(), Refusal> {
@@ -182,28 +185,25 @@ pub(super) fn admits(rule: SpaceRule, actor: &Person, reached: &Reached) -> Resu
 }
 
 pub(super) fn readable_by(actor: &Person) -> db::Builder {
-    let on_list = db::table("space_members as entry")
-        .join("people as person", col("person.member_id").eq(col("entry.member_id")))
-        .filter(
-            col("entry.space_id").eq(col("readable.id"))
-                & col("entry.member_id").eq(actor.member_id)
-                & col("person.removed_at").is_null(),
-        );
+    let on_list = active_entries()
+        .filter(col("entry.space_id").eq(col("readable.id")) & col("entry.member_id").eq(actor.member_id));
 
     db::table("spaces as readable")
         .filter(col("readable.deleted_at").is_null() & (col("readable.visibility").eq("open") | db::exists(on_list)))
         .select(["readable.id"])
 }
 
-pub(super) async fn lists(space: Option<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<i64>>> {
-    let entries = db::table("space_members as entry")
+fn active_entries() -> db::Builder {
+    db::table("space_members as entry")
         .join("people as person", col("person.member_id").eq(col("entry.member_id")))
-        .filter(col("person.removed_at").is_null());
-    let entries = match space {
-        Some(space) => entries.filter(col("entry.space_id").eq(space)),
-        None => entries,
-    };
-    let entries: Vec<(Uuid, i64)> = entries.select(["entry.space_id", "entry.member_id"]).get().await?;
+        .filter(col("person.removed_at").is_null())
+}
+
+async fn lists() -> laravel::Result<HashMap<Uuid, Vec<i64>>> {
+    let entries: Vec<(Uuid, i64)> = active_entries()
+        .select(["entry.space_id", "entry.member_id"])
+        .get()
+        .await?;
 
     let mut lists: HashMap<Uuid, Vec<i64>> = HashMap::new();
     for (space, person) in entries {
