@@ -145,7 +145,7 @@ impl SpaceOperation for ListNotes {
             .await?;
         notes.sort_by_key(|note| Some(note.number) != guide);
         let readers = permit
-            .readers_among(notes.iter().filter_map(|n| n.assignee).collect())
+            .readers_among(member_ids(notes.iter().filter_map(|n| n.assignee)))
             .await?;
         let members = members(
             notes
@@ -699,13 +699,16 @@ async fn answer(note: Note, receipt: &Receipt, author: i64, readable: db::Builde
     })
 }
 
-pub(super) async fn members(ids: impl IntoIterator<Item = i64>) -> laravel::Result<HashMap<i64, Member>> {
+fn member_ids(ids: impl IntoIterator<Item = i64>) -> Vec<i64> {
     let mut ids: Vec<i64> = ids.into_iter().collect();
     ids.sort_unstable();
     ids.dedup();
+    ids
+}
 
+pub(super) async fn members(ids: impl IntoIterator<Item = i64>) -> laravel::Result<HashMap<i64, Member>> {
     Ok(Member::query()
-        .filter(Member::id.is_in(ids))
+        .filter(Member::id.is_in(member_ids(ids)))
         .get()
         .await?
         .into_iter()

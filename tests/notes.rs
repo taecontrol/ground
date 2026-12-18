@@ -916,9 +916,10 @@ async fn the_board_lists_live_cards_and_reordering_columns_preserves_each_card(
     let a = acme(&app).await?;
     let base = format!("/spaces/{}", a.billing);
     let (n, _) = create(&app, &a.marta, &a.billing, "Returns", "Check the labels").await;
-    card(&app, &a.marta, n, 0, assign(a.li_person.member_id))
-        .await
-        .assert_ok();
+    let mut details = assign(a.li_person.member_id);
+    details["due"] = json!("2027-04-01");
+    details["external_reference"] = json!("returns-42");
+    card(&app, &a.marta, n, 0, details).await.assert_ok();
     let order = json!({"seen":[1,2,3], "order":[3,1,2]});
     for _ in 0..2 {
         app.put(format!("{base}/columns"))
@@ -943,6 +944,8 @@ async fn the_board_lists_live_cards_and_reordering_columns_preserves_each_card(
         .equals("space.history.0.to", json!([3, 1, 2]))
         .equals("notes.0.card.version", 1)
         .equals("notes.0.card.value.state", 1)
+        .equals("notes.0.card.value.due", "2027-04-01")
+        .equals("notes.0.card.value.external_reference", "returns-42")
         .equals("notes.0.card.value.assignee.name", "Li Wei");
     app.delete(format!("/notes/{n}"))
         .with_cookies_from(&a.marta)
