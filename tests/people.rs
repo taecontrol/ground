@@ -166,38 +166,27 @@ async fn the_only_admin_keeps_the_role_and_the_membership_by_every_route(app: Ap
 
 #[laravel::test]
 async fn two_admins_who_resign_at_once_leave_one(app: Application) -> laravel::Result<()> {
-    let ana = support::community().await?;
-    let bruno = support::person("Bruno Paz", "bruno@acme.example", true).await?;
-    let first = support::sign_in(&app, &ana).await;
-    let second = support::sign_in(&app, &bruno).await;
-
-    let (one, other) = tokio::join!(
-        app.delete(format!("/people/{}/admin", ana.member_id))
-            .with_cookies_from(&first),
-        app.delete(format!("/people/{}/admin", bruno.member_id))
-            .with_cookies_from(&second),
-    );
-    let mut answers = [one.status().as_u16(), other.status().as_u16()];
-    answers.sort_unstable();
-
-    assert_eq!(answers, [204, 409]);
-    assert_eq!(admins().await?, 1);
-
+    two_admins_act_at_once(&app, |id| format!("/people/{id}/admin")).await?;
+    assert_eq!(Person::query().filter(Person::removed_at.is_null()).count().await?, 2);
     Ok(())
 }
 
 #[laravel::test]
 async fn two_admins_who_leave_at_once_leave_one(app: Application) -> laravel::Result<()> {
+    two_admins_act_at_once(&app, |id| format!("/account/{id}")).await?;
+    assert_eq!(Person::query().filter(Person::removed_at.is_null()).count().await?, 1);
+    Ok(())
+}
+
+async fn two_admins_act_at_once(app: &Application, path: fn(i64) -> String) -> laravel::Result<()> {
     let ana = support::community().await?;
     let bruno = support::person("Bruno Paz", "bruno@acme.example", true).await?;
-    let first = support::sign_in(&app, &ana).await;
-    let second = support::sign_in(&app, &bruno).await;
+    let first = support::sign_in(app, &ana).await;
+    let second = support::sign_in(app, &bruno).await;
 
     let (one, other) = tokio::join!(
-        app.delete(format!("/account/{}", ana.member_id))
-            .with_cookies_from(&first),
-        app.delete(format!("/account/{}", bruno.member_id))
-            .with_cookies_from(&second),
+        app.delete(path(ana.member_id)).with_cookies_from(&first),
+        app.delete(path(bruno.member_id)).with_cookies_from(&second),
     );
     let mut answers = [one.status().as_u16(), other.status().as_u16()];
     answers.sort_unstable();
