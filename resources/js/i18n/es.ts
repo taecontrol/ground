@@ -83,6 +83,7 @@ export const es: Copy = {
     failure: 'Algo salió mal. Inténtalo de nuevo en un momento.',
     goHome: 'Ir a Ground',
     account: 'Tu cuenta',
+    agentNameInvalid: 'Usa un nombre visible sin controles de dirección del texto.',
     createAgent: 'Crear agente',
     inviteMember: 'Invitar',
     inviteTo: 'Invitar a {community}',

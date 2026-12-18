@@ -232,7 +232,10 @@ export function MemberDialog({ action, listing, community, open, mutate, busy, r
     if (action.kind === 'create' || action.kind === 'rename') {
         const rename = action.kind === 'rename';
         function submit() {
-            if (!name.trim()) {
+            if (
+                !name.trim() ||
+                /^[\p{Z}\p{Cf}\p{M}\p{Default_Ignorable_Code_Point}]*$|[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]/u.test(name)
+            ) {
                 fail(true);
                 return;
             }
@@ -249,7 +252,7 @@ export function MemberDialog({ action, listing, community, open, mutate, busy, r
                     autoComplete="off"
                     maxLength={120}
                     value={name}
-                    error={invalid ? copy.keyNameRequired : null}
+                    error={invalid ? (name.trim() ? copy.agentNameInvalid : copy.keyNameRequired) : null}
                     onChange={(v) => {
                         setName(v);
                         fail(false);

@@ -82,6 +82,7 @@ export const en = {
     failure: 'Something went wrong. Try again in a moment.',
     goHome: 'Go to Ground',
     account: 'Your account',
+    agentNameInvalid: 'Use a visible name without text direction controls.',
     createAgent: 'Create agent',
     inviteMember: 'Invite',
     inviteTo: 'Invite to {community}',

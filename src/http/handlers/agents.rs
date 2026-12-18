@@ -11,7 +11,11 @@ use crate::models::{Access, Person};
 #[laravel::input]
 #[validate(authenticated)]
 pub struct Named {
-    #[validate(required, max_length(120), not_regex(r"\p{Cc}"))]
+    #[validate(
+        required,
+        max_length(120),
+        not_regex(r"^[\p{Z}\p{Cf}\p{M}\p{Default_Ignorable_Code_Point}]*$|[\p{Cc}\p{Bidi_Control}\p{Zl}\p{Zp}]")
+    )]
     pub name: String,
 }
 

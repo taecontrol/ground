@@ -264,3 +264,27 @@ async fn cards_require_live_access_and_keep_the_agent_after_the_owner_leaves(app
         .has_count("listing.agents", 0);
     Ok(())
 }
+
+#[laravel::test]
+async fn agent_names_need_visible_text_without_direction_overrides(app: Application) -> laravel::Result<()> {
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let id = agent(&app, &owner).await;
+    for name in ["\u{200b}", " \u{fe0f} ", "\u{202e}nimdA"] {
+        app.post("/agents")
+            .with_cookies_from(&owner)
+            .json(json!({"name":name}))
+            .await
+            .assert_unprocessable();
+        app.put(format!("/agents/{id}"))
+            .with_cookies_from(&owner)
+            .json(json!({"name":name}))
+            .await
+            .assert_unprocessable();
+    }
+    app.put(format!("/agents/{id}"))
+        .with_cookies_from(&owner)
+        .json(json!({"name":"أطلس 👩‍💻"}))
+        .await
+        .assert_no_content();
+    Ok(())
+}
