@@ -50,6 +50,7 @@ async fn the_first_person_can_create_several_agents_with_no_implicit_access(app:
         .equals("listing.agents.0.name", "Atlas")
         .equals("listing.agents.0.owner_id", ana.member_id)
         .has_count("listing.agents.0.grants", 0);
+    app.assert_database_count("agent_grants", 0).await;
     app.assert_database_count("agent_events", 2).await;
     Ok(())
 }
