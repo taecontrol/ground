@@ -12,6 +12,7 @@ pub mod invites;
 pub mod join_passkey_options;
 pub mod joins;
 pub mod note_openings;
+pub mod note_search;
 pub mod note_versions;
 pub mod notes;
 pub mod pairing_links;

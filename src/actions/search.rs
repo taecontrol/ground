@@ -1,0 +1,317 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use laravel::db::{self, Json, col};
+use laravel::str::Uuid;
+use laravel::stream::TryStreamExt;
+use laravel::time::civil::Date;
+use pulldown_cmark::{Event, Options, Parser, TagEnd};
+use serde::Serialize;
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
+
+use crate::access::{NoteOperation, NotePermit, Operation, Permit, Rule, SpaceRule};
+use crate::actions::{citations, notes};
+use crate::models::{Community, Note, Space, State};
+
+pub struct FindNotes {
+    pub query: String,
+    pub space: Option<Uuid>,
+    pub tag: Option<String>,
+    pub state: Option<String>,
+    pub assignee: Option<i64>,
+    pub from: Option<Date>,
+    pub to: Option<Date>,
+    pub reference: Option<String>,
+}
+
+#[derive(Serialize)]
+pub struct Results {
+    community: String,
+    spaces: BTreeMap<Uuid, SearchSpace>,
+    tags: BTreeSet<String>,
+    assignees: BTreeMap<i64, String>,
+    hits: Vec<Hit>,
+}
+
+#[derive(Serialize)]
+struct SearchSpace {
+    name: String,
+    purpose: Option<String>,
+    states: Vec<State>,
+}
+
+#[derive(Serialize)]
+struct Hit {
+    number: i64,
+    title: String,
+    space: Uuid,
+    excerpt: String,
+    tags: Vec<String>,
+    finished: bool,
+}
+
+impl Operation for FindNotes {
+    type Output = Results;
+    const RULE: Rule = Rule::Anyone;
+
+    async fn perform(self, permit: Permit<Self>) -> laravel::Result<Results> {
+        let community = Community::query().first_or_fail().await?.name;
+        let spaces = Space::query()
+            .filter(Space::id.is_in(permit.readable_spaces()))
+            .get()
+            .await?
+            .into_iter()
+            .map(|space| {
+                (
+                    space.id,
+                    SearchSpace {
+                        name: space.name,
+                        purpose: space.purpose,
+                        states: space.states.0,
+                    },
+                )
+            })
+            .collect();
+        let visible =
+            db::table("notes").filter(col("space_id").is_in(permit.readable_spaces()) & col("trashed_at").is_null());
+        let choices = visible
+            .clone()
+            .select(["tags", "assignee"])
+            .distinct()
+            .get::<(Json<Vec<String>>, Option<i64>)>()
+            .await?;
+        let assignees = notes::members(choices.iter().filter_map(|row| row.1))
+            .await?
+            .into_iter()
+            .map(|(id, member)| (id, member.name))
+            .collect();
+        let tags = choices.into_iter().flat_map(|(tags, _)| tags.0).collect();
+        let mut results = Results {
+            community,
+            spaces,
+            tags,
+            assignees,
+            hits: vec![],
+        };
+        let Some(terms) = Terms::new(&self.query) else {
+            return Ok(results);
+        };
+        if terms.words.is_empty() && terms.number.is_none() && (!self.query.trim().is_empty() || !self.filtered()) {
+            return Ok(results);
+        }
+
+        let mut rows = visible
+            .filter(col("number").eq_if_some(terms.number))
+            .filter(col("space_id").eq_if_some(self.space))
+            .filter(col("assignee").eq_if_some(self.assignee))
+            .filter(col("external_reference").eq_if_some(self.reference.as_deref().map(str::trim)))
+            .filter(self.tag.as_deref().map(|tag| col("tags").json_contains(tag)))
+            .filter(self.from.map(|from| col("due").ge(from)))
+            .filter(self.to.map(|to| col("due").le(to)))
+            .order_by(col("text_at").desc())
+            .order_by(col("number").desc())
+            .cursor::<Note>();
+        while let Some(note) = rows.try_next().await? {
+            let Some(space) = results.spaces.get(&note.space_id) else {
+                continue;
+            };
+            let state = space.states.iter().find(|state| Some(state.id) == note.state);
+            if self.includes(state)
+                && let Some(hit) = terms.hit(note, state.is_some_and(|s| s.finished))
+            {
+                results.hits.push(hit);
+            }
+        }
+        Ok(results)
+    }
+}
+
+impl FindNotes {
+    fn filtered(&self) -> bool {
+        self.space.is_some()
+            || self.tag.is_some()
+            || self.state.is_some()
+            || self.assignee.is_some()
+            || self.from.is_some()
+            || self.to.is_some()
+            || self.reference.is_some()
+    }
+
+    fn includes(&self, state: Option<&State>) -> bool {
+        self.state.as_deref().is_none_or(|wanted| {
+            state.is_some_and(|s| match wanted {
+                "finished" => s.finished,
+                "pending" => !s.finished,
+                id => self.space.is_some() && id.parse() == Ok(s.id),
+            })
+        })
+    }
+}
+
+#[derive(Default)]
+struct Terms {
+    words: Vec<String>,
+    number: Option<i64>,
+}
+
+impl Terms {
+    fn new(query: &str) -> Option<Self> {
+        let mut terms = Self::default();
+        for part in query.split_whitespace() {
+            if let Some(digits) = part.strip_prefix('#')
+                && !digits.is_empty()
+                && digits.bytes().all(|b| b.is_ascii_digit())
+            {
+                let number = digits.parse().ok()?;
+                if terms.number.is_some_and(|n| n != number) {
+                    return None;
+                }
+                terms.number = Some(number);
+            } else {
+                terms.words.extend(words(&fold(part)).map(str::to_owned));
+            }
+        }
+        Some(terms)
+    }
+
+    fn hit(&self, note: Note, finished: bool) -> Option<Hit> {
+        let body = plain(&note.body);
+        let mut missing: Vec<_> = self.words.iter().map(String::as_str).collect();
+        let mut first = None;
+        for (offset, word) in positions(&note.title)
+            .map(|(_, word)| (None, word))
+            .chain(positions(&body).map(|(offset, word)| (Some(offset), word)))
+        {
+            if missing.is_empty() {
+                break;
+            }
+            let word = fold(word);
+            missing.retain(|term| {
+                if word.starts_with(term) {
+                    if first.is_none() {
+                        first = offset;
+                    }
+                    false
+                } else {
+                    true
+                }
+            });
+        }
+        let mut tags = vec![];
+        for tag in note.tags.0 {
+            if missing.is_empty() {
+                break;
+            }
+            let before = missing.len();
+            let normalized = fold(&tag);
+            missing.retain(|term| !words(&normalized).any(|word| word.starts_with(term)));
+            if missing.len() < before {
+                tags.push(tag);
+            }
+        }
+        if !missing.is_empty() {
+            return None;
+        }
+        Some(Hit {
+            number: note.number,
+            title: note.title,
+            space: note.space_id,
+            excerpt: excerpt(&body, first.unwrap_or_default()),
+            tags,
+            finished,
+        })
+    }
+}
+
+fn plain(markdown: &str) -> String {
+    let mut text = String::new();
+    for event in Parser::new_ext(
+        markdown,
+        Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH,
+    ) {
+        match event {
+            Event::Text(s) | Event::Code(s) => text.push_str(&s),
+            Event::SoftBreak
+            | Event::HardBreak
+            | Event::Rule
+            | Event::End(
+                TagEnd::Paragraph | TagEnd::Heading(_) | TagEnd::Item | TagEnd::TableCell | TagEnd::CodeBlock,
+            ) => text.push(' '),
+            _ => {}
+        }
+    }
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn words(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|c: char| !c.is_alphanumeric() && !is_combining_mark(c))
+        .filter(|word| !word.is_empty())
+}
+
+fn positions(text: &str) -> impl Iterator<Item = (usize, &str)> {
+    words(text).map(|word| (text.substr_range(word).unwrap().start, word))
+}
+
+fn fold(text: &str) -> String {
+    text.nfd()
+        .filter(|c| !is_combining_mark(*c))
+        .flat_map(char::to_lowercase)
+        .collect()
+}
+
+fn excerpt(body: &str, offset: usize) -> String {
+    let start = body[..offset].char_indices().rev().nth(48).map_or(0, |(i, _)| i);
+    let mut excerpt = body[start..].chars().take(160).collect::<String>();
+    if start + excerpt.len() < body.len() {
+        excerpt.push('…');
+    }
+    if start > 0 {
+        excerpt.insert(0, '…');
+    }
+    excerpt
+}
+
+pub struct Preview {
+    pub number: i64,
+}
+
+#[derive(Serialize)]
+pub struct Reading {
+    community: String,
+    number: i64,
+    space: String,
+    title: String,
+    body: String,
+    tags: Vec<String>,
+    finished: bool,
+    citations: Vec<citations::Citation>,
+}
+
+impl NoteOperation for Preview {
+    type Output = Reading;
+    const RULE: SpaceRule = SpaceRule::Read;
+    fn number(&self) -> i64 {
+        self.number
+    }
+
+    async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<Reading> {
+        let space = permit.space().name.clone();
+        let finished = permit
+            .space()
+            .states
+            .0
+            .iter()
+            .any(|s| Some(s.id) == permit.note().state && s.finished);
+        let citations = citations::resolve(permit.readable_spaces(), &permit.note().body).await?;
+        let note = permit.into_note();
+        Ok(Reading {
+            community: Community::query().first_or_fail().await?.name,
+            number: note.number,
+            space,
+            title: note.title,
+            body: note.body,
+            tags: note.tags.0,
+            finished,
+            citations,
+        })
+    }
+}

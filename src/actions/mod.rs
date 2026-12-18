@@ -7,6 +7,7 @@ pub mod notes;
 pub mod pairing;
 pub mod passkeys;
 pub mod recovery;
+pub mod search;
 pub mod security_history;
 pub mod sessions;
 pub mod setup;
