@@ -26,6 +26,7 @@ pub enum SpaceEventKind {
     NoteTrashed,
     NoteRestored,
     NotePurged,
+    ColumnsReordered,
 }
 
 #[model]
@@ -41,9 +42,11 @@ pub struct SpaceEvent {
     pub updated_at: Timestamp,
 }
 
-pub struct Change {
-    pub from: Option<String>,
-    pub to: Option<String>,
+#[derive(Serialize)]
+#[serde(untagged)]
+pub enum Change {
+    Text { from: Option<String>, to: Option<String> },
+    Columns { from: Vec<i32>, to: Vec<i32> },
 }
 
 impl SpaceEvent {
@@ -55,7 +58,7 @@ impl SpaceEvent {
         subject_id: Option<i64>,
         change: Option<Change>,
     ) -> laravel::Result<()> {
-        let detail = change.map(|change| serde_json::json!({ "from": change.from, "to": change.to }));
+        let detail = change.map(|change| serde_json::json!(change));
         create!(SpaceEvent {
             space_id,
             kind,

@@ -14,7 +14,7 @@ interface Props {
     rows: NoteRow[];
     active: number | null;
     split: boolean;
-    action: ReactNode;
+    action?: ReactNode;
     notice: ReactNode;
 }
 
@@ -38,13 +38,15 @@ export function NoteList({ rows, active, split, action, notice }: Props) {
                 split && 'w-[clamp(310px,31%,410px)] flex-none border-r border-rule max-[1090px]:hidden',
             )}
         >
-            <div className="flex flex-none items-center justify-between gap-2 px-7 py-4 @max-[780px]:px-5 @max-[780px]:py-3">
-                <h2 className="flex items-baseline gap-2 text-[21px] font-bold tracking-[-0.025em]">
-                    {copy.notes}
-                    <span className="text-[15px] font-medium tracking-normal text-sub">{rows.length}</span>
-                </h2>
-                {action}
-            </div>
+            {split && (
+                <div className="flex flex-none items-center justify-between gap-2 px-7 py-4 @max-[780px]:px-5 @max-[780px]:py-3">
+                    <h2 className="flex items-baseline gap-2 text-[21px] font-bold tracking-[-0.025em]">
+                        {copy.notes}
+                        <span className="text-[15px] font-medium tracking-normal text-sub">{rows.length}</span>
+                    </h2>
+                    {action}
+                </div>
+            )}
             {notice}
             <ol className="min-h-0 flex-1 overflow-y-auto px-4 pb-3 @max-[780px]:px-2">
                 {rows.map((row) => (

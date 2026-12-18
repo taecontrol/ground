@@ -40,3 +40,34 @@ test('a focused state button keeps showing new card values between edits', () =>
         container.remove();
     }
 });
+
+test('moving Done to the first column does not finish new cards', () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    const note = {
+        number: 12,
+        can_write: true,
+        card: { version: 0, value: null },
+        states: [
+            { id: 3, en: 'Done', es: 'Terminada', finished: true },
+            { id: 2, en: 'Doing', es: 'En curso', finished: false },
+            { id: 1, en: 'To do', es: 'Por hacer', finished: false },
+        ],
+        assignees: [],
+        assignee_has_access: true,
+    };
+    try {
+        flushSync(() =>
+            root.render(
+                <LocaleProvider initial="en">
+                    <NoteCard note={note} history={() => {}} />
+                </LocaleProvider>,
+            ),
+        );
+        flushSync(() => container.querySelector<HTMLButtonElement>('#create-card')!.click());
+        expect(container.querySelector('[aria-controls="card-state"]')?.textContent).toBe('To do');
+    } finally {
+        root.unmount();
+        container.remove();
+    }
+});

@@ -203,7 +203,7 @@ async fn forget_in_history(note: &Note) -> laravel::Result<()> {
 }
 
 async fn record(note: &Note, kind: SpaceEventKind, stamp: Stamp) -> laravel::Result<()> {
-    let change = Change {
+    let change = Change::Text {
         from: None,
         to: Some(note.number.to_string()),
     };

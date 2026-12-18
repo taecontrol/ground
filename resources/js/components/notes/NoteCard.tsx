@@ -1,4 +1,4 @@
-import { router } from '@inertiajs/react';
+import { saveCard, type Change, type Edit } from './cards';
 import { useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { Avatar } from '@/components/ui/Avatar';
@@ -8,48 +8,15 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuAction, MenuEntry } from '@/components/ui/Menu';
 import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
-import { refresh, send } from '@/lib/api';
+import { refresh } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { Assignee, Card, CardRevision, CardValues, ShownNote } from '@/types';
+import { CardStateIcon } from './CardStateIcon';
 import { dueDate } from './CardHistory';
 import { uuid } from './saving';
 
 type Draft = Omit<CardValues, 'assignee'> & { assignee: Assignee | null };
-type Change =
-    | { kind: 'create'; state: number; assignee: number; due: string | null }
-    | { kind: 'remove' | 'clear_date' }
-    | { kind: 'state'; state: number }
-    | { kind: 'assignee'; assignee: number }
-    | { kind: 'date'; due: string };
-type Edit = { request: string; seen_card: number; change: Change };
-type Answer = { current: Card; superseded: boolean; conflict: CardRevision | null };
 type Issue = { edit: Edit; conflict: CardRevision | null; invalid: boolean };
-
-function Progress({ state }: { state: number }) {
-    return (
-        <svg className={cn('size-6', state === 0 ? 'text-sub' : 'text-blue')} viewBox="0 0 24 24" aria-hidden>
-            <circle
-                cx="12"
-                cy="12"
-                r="8.5"
-                stroke="currentColor"
-                strokeWidth="1.8"
-                fill={state === 2 ? 'currentColor' : 'none'}
-            />
-            {state === 1 && <path d="M12 6a6 6 0 0 1 0 12Z" fill="currentColor" />}
-            {state === 2 && (
-                <path
-                    d="m8 12 2.7 2.7 5.3-5.4"
-                    fill="none"
-                    stroke="white"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth="1.9"
-                />
-            )}
-        </svg>
-    );
-}
 
 function Person({ name }: { name: string }) {
     return <Avatar name={name} className="size-6 text-[11px] max-md:size-6 max-md:text-[11px]" />;
@@ -289,8 +256,7 @@ export function NoteCard({ note, history }: { note: CardNote; history: () => voi
                   : change.kind === 'date' || change.kind === 'clear_date'
                     ? '#card-date'
                     : status;
-        const reply = await send<Answer>('put', `/notes/${note.number}/card`, edit, {}, AbortSignal.timeout(15000));
-        router.clearHistory();
+        const reply = await saveCard(note.number, edit);
         if (!root.current) return;
         const result = reply.body;
         if (result?.current && (reply.ok || result.conflict)) {
@@ -310,7 +276,7 @@ export function NoteCard({ note, history }: { note: CardNote; history: () => voi
                 setIssue({ edit, conflict: null, invalid: reply.status === 422 });
             });
         }
-        void refresh(['note', 'space']);
+        void refresh(['note', 'space', 'notes']);
     }
 
     function submit(change: Change, returnFocus = true) {
@@ -330,7 +296,11 @@ export function NoteCard({ note, history }: { note: CardNote; history: () => voi
     function start() {
         focus(who, () => {
             setHeld(latest);
-            setDraft({ state: options[0].id, assignee: null, due: null });
+            const initial =
+                note.states.find((s) => s.id === 1 && !s.finished) ??
+                note.states.find((s) => !s.finished) ??
+                note.states[0];
+            setDraft({ state: initial.id, assignee: null, due: null });
         });
     }
 
@@ -384,7 +354,7 @@ export function NoteCard({ note, history }: { note: CardNote; history: () => voi
                                     options={options}
                                     render={(option) => (
                                         <>
-                                            <Progress state={option.id - 1} />
+                                            <CardStateIcon state={note.states.find((s) => s.id === option.id)!} />
                                             {option.name}
                                         </>
                                     )}

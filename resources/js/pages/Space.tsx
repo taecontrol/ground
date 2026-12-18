@@ -1,5 +1,17 @@
 import { Head, router, usePage, usePoll } from '@inertiajs/react';
-import { createElement, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import {
+    createContext,
+    createElement,
+    type ReactNode,
+    useContext,
+    useEffect,
+    useEffectEvent,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from 'react';
+import { Board } from '@/components/spaces/Board';
+import { Tabs } from '@/components/ui/Tabs';
 import { NoteList } from '@/components/notes/NoteList';
 import { MovedNotice, PurgeDialog, TrashList, type Purging } from '@/components/notes/Trash';
 import { saved, saveNow, uuid } from '@/components/notes/saving';
@@ -80,6 +92,14 @@ function focusSoon(selector: string) {
     window.requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }));
 }
 
+type BoardView = { space: string; expanded: number[] } | null;
+const SpaceView = createContext<[BoardView, (view: BoardView) => void] | null>(null);
+
+Space.layout = function SpaceLayout({ children }: { children: ReactNode }) {
+    const view = useState<BoardView>(null);
+    return <SpaceView value={view}>{children}</SpaceView>;
+};
+
 export default function Space() {
     const { space, panel, community, notes, note, creating } = usePage<Props>().props;
     const { copy } = useLocale();
@@ -98,7 +118,14 @@ export default function Space() {
         showSpace(base, null);
         setProblem('unanswered');
     });
-    usePoll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' });
+    const [view, setView] = useContext(SpaceView)!;
+    const board = view?.space === space.id;
+    function selectView(tab: 'notes' | 'board') {
+        if (tab === 'notes') setView(null);
+        else if (!board) setView({ space: space.id, expanded: [] });
+    }
+
+    const poll = usePoll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' });
     const [history, setHistory] = useState<{ number: number; cards: boolean } | SavedNote | null>(null);
     useEffect(() => {
         setHistory(null);
@@ -152,7 +179,7 @@ export default function Space() {
     async function join() {
         if (await act('post', `${base}/membership`)) {
             setLeft(false);
-            focusSoon('[data-slot=empty-title]');
+            focusSoon(board ? '#board' : '[data-slot=empty-title]');
         }
     }
 
@@ -248,13 +275,35 @@ export default function Space() {
             showSpace(base, 'trash', () => focusSoon(`[data-purge="${number}"]`));
             return;
         }
-        showSpace(base, null, () => focusSoon(number ? `[data-row="${number}"]` : '[data-new]'));
+        showSpace(base, null, () => {
+            if (board) {
+                window.requestAnimationFrame(() =>
+                    (
+                        document.querySelector<HTMLElement>(`[data-card="${number}"] button`) ??
+                        document.getElementById('board')
+                    )?.focus(),
+                );
+            } else focusSoon(number ? `[data-row="${number}"]` : '[data-new]');
+        });
     }
 
     const newNoteButton = (size: 'sm' | 'md') => (
         <Button variant="primary" size={size} data-new="" className="shrink-0" onClick={newNote}>
             <Icon name="add" />
             {copy.newNote}
+        </Button>
+    );
+
+    const notice = !member && (
+        <p className="px-7 pb-3 text-[15px] max-md:px-4 @max-[780px]:px-5">{left ? copy.leftSpace : copy.visitor}</p>
+    );
+
+    const action = member ? (
+        newNoteButton('sm')
+    ) : (
+        <Button variant="primary" size="sm" data-empty-action="" className="shrink-0" onClick={join}>
+            <Icon name="add" />
+            {copy.joinSpace}
         </Button>
     );
 
@@ -300,62 +349,84 @@ export default function Space() {
             )}
             <div className="flex min-h-0 flex-1 max-md:min-h-80">
                 <div className={cn('flex min-h-0 min-w-0 flex-col', reading ? 'contents' : 'flex-1')}>
-                    {notes.length > 0 || reading ? (
-                        <NoteList
-                            rows={notes}
-                            active={note?.number ?? null}
-                            split={reading}
-                            action={
-                                member ? (
-                                    newNoteButton('sm')
-                                ) : (
-                                    <Button variant="primary" size="sm" className="shrink-0" onClick={join}>
-                                        <Icon name="add" />
-                                        {copy.joinSpace}
-                                    </Button>
-                                )
-                            }
-                            notice={
-                                !member && (
-                                    <p className="px-7 pb-3 text-[15px] @max-[780px]:px-5">
-                                        {left ? copy.leftSpace : copy.visitor}
-                                    </p>
-                                )
-                            }
-                        />
-                    ) : (
-                        <PaneEmptyState
-                            title={alone ? copy.onlyOneHere : copy.noNotes}
-                            sheets={Math.max(1, space.people.length)}
-                        >
-                            {!member && (
-                                <>
-                                    <p className={emptyStateText}>{left ? copy.leftSpace : copy.visitor}</p>
-                                    <Button
-                                        variant="primary"
-                                        className="mt-5"
-                                        data-empty-action=""
-                                        pendingAnnouncement={left ? copy.joinAgain : copy.joinSpace}
-                                        onClick={join}
-                                    >
-                                        <Icon name="add" />
-                                        {left ? copy.joinAgain : copy.joinSpace}
-                                    </Button>
-                                </>
-                            )}
-                            {member && (
-                                <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-                                    {newNoteButton('md')}
-                                    {alone && (
-                                        <Button data-opens="adding" onClick={() => show('adding')}>
-                                            <Icon name="addPerson" />
-                                            {copy.addPeople}
-                                        </Button>
-                                    )}
-                                </div>
-                            )}
-                        </PaneEmptyState>
+                    {!reading && (
+                        <div className="flex flex-none items-center justify-between gap-3 px-7 py-3 max-md:px-4">
+                            <div className="w-40 min-w-0">
+                                <Tabs
+                                    label={space.name}
+                                    controls="space-view"
+                                    tabs={[
+                                        { id: 'notes', label: copy.notes },
+                                        { id: 'board', label: copy.board },
+                                    ]}
+                                    selected={board ? 'board' : 'notes'}
+                                    onSelect={selectView}
+                                />
+                            </div>
+                            {(notes.length > 0 || board) && action}
+                        </div>
                     )}
+                    <div
+                        className={reading ? 'contents' : 'flex min-h-0 flex-1 flex-col'}
+                        id="space-view"
+                        role={reading ? undefined : 'tabpanel'}
+                        aria-labelledby={reading ? undefined : board ? 'board' : 'notes'}
+                    >
+                        {board && !reading ? (
+                            <>
+                                {notice}
+                                <Board
+                                    expanded={view.expanded}
+                                    setExpanded={(expanded) => setView({ space: space.id, expanded })}
+                                    key={space.id + String(member)}
+                                    space={space}
+                                    notes={notes}
+                                    openNote={openNote}
+                                    poll={poll}
+                                />
+                            </>
+                        ) : notes.length > 0 || reading ? (
+                            <NoteList
+                                rows={notes}
+                                active={note?.number ?? null}
+                                split={reading}
+                                action={action}
+                                notice={notice}
+                            />
+                        ) : (
+                            <PaneEmptyState
+                                title={alone ? copy.onlyOneHere : copy.noNotes}
+                                sheets={Math.max(1, space.people.length)}
+                            >
+                                {!member && (
+                                    <>
+                                        <p className={emptyStateText}>{left ? copy.leftSpace : copy.visitor}</p>
+                                        <Button
+                                            variant="primary"
+                                            className="mt-5"
+                                            data-empty-action=""
+                                            pendingAnnouncement={left ? copy.joinAgain : copy.joinSpace}
+                                            onClick={join}
+                                        >
+                                            <Icon name="add" />
+                                            {left ? copy.joinAgain : copy.joinSpace}
+                                        </Button>
+                                    </>
+                                )}
+                                {member && (
+                                    <div className="mt-5 flex flex-wrap justify-center gap-2.5">
+                                        {newNoteButton('md')}
+                                        {alone && (
+                                            <Button data-opens="adding" onClick={() => show('adding')}>
+                                                <Icon name="addPerson" />
+                                                {copy.addPeople}
+                                            </Button>
+                                        )}
+                                    </div>
+                                )}
+                            </PaneEmptyState>
+                        )}
+                    </div>
                 </div>
                 {reading &&
                     (reader ? (
@@ -371,6 +442,7 @@ export default function Space() {
                             onRestore: restore,
                             onPurge: setPurging,
                             onOpenNote: openNote,
+                            backLabel: board ? copy.board : copy.notes,
                             onClose: closeNote,
                             onHistory: (number, cards = false) => setHistory({ number, cards }),
                             onProblem: setProblem,
@@ -409,7 +481,7 @@ export default function Space() {
                         {docked === 'trash' ? (
                             <TrashList entries={space.trash ?? []} onRestore={restore} onPurge={setPurging} />
                         ) : docked === 'history' ? (
-                            <HistoryList lines={space.history ?? []} community={name} />
+                            <HistoryList states={space.states} lines={space.history ?? []} community={name} />
                         ) : (
                             <PeoplePanel
                                 key={docked}

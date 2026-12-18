@@ -6,8 +6,8 @@ use crate::http::handlers::{
     account, admins, attachments, cards, citable_notes, communities, confirmation_options, confirmations,
     deleted_spaces, home, invites, join_passkey_options, joins, note_openings, note_versions, notes, pairing_links,
     pairing_passkey_options, pairings, passkey_options, passkeys, people, recoveries, recovery_passkey_options,
-    recovery_requests, sessions, setup_passkey_options, setup_requests, sign_in_options, space_guide, space_history,
-    space_membership, space_people, space_trash, space_visibility, spaces, unattended_spaces,
+    recovery_requests, sessions, setup_passkey_options, setup_requests, sign_in_options, space_columns, space_guide,
+    space_history, space_membership, space_people, space_trash, space_visibility, spaces, unattended_spaces,
 };
 use crate::http::middleware::close_finished_setup;
 
@@ -46,6 +46,7 @@ pub fn routes(route: &mut Router) {
         route.get("/spaces/{space}/trash", space_trash::index);
         route.put("/spaces/{space}/trash/{number}", space_trash::update);
         route.delete("/spaces/{space}/trash/{number}", space_trash::destroy);
+        route.put("/spaces/{space}/columns", space_columns::update);
         route.put("/spaces/{space}/guide", space_guide::update);
         route.delete("/spaces/{space}/guide/{note}", space_guide::destroy);
         route.post("/spaces/{space}/membership", space_membership::store);

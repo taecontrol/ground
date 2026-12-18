@@ -251,13 +251,14 @@ pub struct HistoryLine {
     pub kind: LineKind,
     pub actor: Option<String>,
     pub subject: Option<String>,
-    pub from: Option<String>,
-    pub to: Option<String>,
+    pub from: Option<serde_json::Value>,
+    pub to: Option<serde_json::Value>,
     pub at: Timestamp,
 }
 
 #[derive(Serialize)]
 pub struct Shown {
+    pub states: Vec<crate::models::State>,
     #[serde(flatten)]
     pub space: Listed,
     pub is_admin: bool,
@@ -338,6 +339,7 @@ impl SpaceOperation for ShowSpace {
         };
 
         Ok(Shown {
+            states: permit.space().states.0.clone(),
             space: Listed::of(permit.space()),
             is_admin: permit.actor().is_admin,
             on_list,
@@ -348,6 +350,53 @@ impl SpaceOperation for ShowSpace {
             trash_count,
             trash,
         })
+    }
+}
+
+pub struct ReorderColumns {
+    pub space: Uuid,
+    pub seen: Vec<i32>,
+    pub order: Vec<i32>,
+}
+
+impl SpaceOperation for ReorderColumns {
+    type Output = ();
+    const RULE: SpaceRule = SpaceRule::Write;
+    const CHANGES_SPACE: bool = true;
+
+    fn space(&self) -> Uuid {
+        self.space
+    }
+
+    async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<()> {
+        let stamp = permit.stamp();
+        let mut space = permit.into_space();
+        let current: Vec<_> = space.states.0.iter().map(|state| state.id).collect();
+        if self.order == current {
+            return Ok(());
+        }
+        if self.seen != current {
+            return Err(laravel::abort(409));
+        }
+        if self.order.len() != current.len() {
+            return Err(laravel::abort(422));
+        }
+        let mut available: HashMap<_, _> = space.states.0.iter().map(|state| (state.id, state)).collect();
+        let states = self
+            .order
+            .iter()
+            .map(|id| available.remove(id).cloned().ok_or_else(|| laravel::abort(422)))
+            .collect::<Result<Vec<_>, _>>()?;
+
+        let change = Change::Columns {
+            from: current,
+            to: self.order,
+        };
+        update!(space {
+            states: db::Json(states)
+        })
+        .await?;
+        record(space.id, SpaceEventKind::ColumnsReordered, stamp, None, Some(change)).await
     }
 }
 
@@ -373,7 +422,7 @@ impl SpaceOperation for ChangeSpace {
         let id = space.id;
 
         if space.name != self.name {
-            let change = Change {
+            let change = Change::Text {
                 from: Some(space.name.clone()),
                 to: Some(self.name.clone()),
             };
@@ -381,7 +430,7 @@ impl SpaceOperation for ChangeSpace {
             record(id, SpaceEventKind::Renamed, stamp, None, Some(change)).await?;
         }
         if space.purpose != self.purpose {
-            let change = Change {
+            let change = Change::Text {
                 from: space.purpose.clone(),
                 to: self.purpose.clone(),
             };
@@ -416,7 +465,7 @@ impl SpaceOperation for SetGuide {
             return Ok(());
         }
 
-        let change = Change {
+        let change = Change::Text {
             from: space.guide_note.map(|number| number.to_string()),
             to: Some(self.note.to_string()),
         };
@@ -456,7 +505,7 @@ impl SpaceOperation for ClearGuide {
             return Ok(());
         }
 
-        let change = Change {
+        let change = Change::Text {
             from: Some(self.note.to_string()),
             to: None,
         };
@@ -811,21 +860,14 @@ async fn history(space: Uuid) -> laravel::Result<Vec<HistoryLine>> {
             .collect(),
     )
     .await?;
-    let text = |detail: Option<&serde_json::Value>, key: &str| {
-        detail
-            .and_then(|detail| detail.get(key))
-            .and_then(serde_json::Value::as_str)
-            .map(str::to_owned)
-    };
-
     let mut lines: Vec<HistoryLine> = events
         .iter()
         .map(|event| HistoryLine {
             kind: LineKind::Recorded(event.kind),
             actor: names.get(&event.actor_id).cloned(),
             subject: event.subject_id.and_then(|subject| names.get(&subject).cloned()),
-            from: text(event.detail.as_ref(), "from"),
-            to: text(event.detail.as_ref(), "to"),
+            from: event.detail.as_ref().and_then(|d| d.get("from")).cloned(),
+            to: event.detail.as_ref().and_then(|d| d.get("to")).cloned(),
             at: event.created_at,
         })
         .chain(departed.iter().map(|(person, at)| HistoryLine {

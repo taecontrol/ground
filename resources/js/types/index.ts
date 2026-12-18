@@ -74,16 +74,17 @@ export type SpaceEventKind =
     | 'guide_cleared'
     | 'note_trashed'
     | 'note_restored'
-    | 'note_purged';
+    | 'note_purged'
+    | 'columns_reordered';
 
-export interface HistoryLine {
-    kind: SpaceEventKind;
+export type HistoryLine = (
+    | { kind: 'columns_reordered'; from: number[]; to: number[] }
+    | { kind: Exclude<SpaceEventKind, 'columns_reordered'>; from: string | null; to: string | null }
+) & {
     actor: string | null;
     subject: string | null;
-    from: string | null;
-    to: string | null;
     at: string;
-}
+};
 
 export type SpacePanel =
     | 'people'
@@ -97,6 +98,7 @@ export type SpacePanel =
     | 'trash';
 
 export interface ShownSpace extends ListedSpace {
+    states: CardState[];
     is_admin: boolean;
     on_list: boolean;
     can_keep: boolean;
@@ -231,6 +233,8 @@ export interface NoteWriter {
 }
 
 export interface NoteRow {
+    assignee_has_access: boolean;
+    card: Card;
     number: number;
     title: string;
     tags: string[];
