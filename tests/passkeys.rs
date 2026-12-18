@@ -137,10 +137,11 @@ async fn nobody_renames_or_removes_the_passkey_of_someone_else(app: Application)
 #[laravel::test]
 async fn removing_a_passkey_ends_every_other_session_and_keeps_this_one(app: Application) -> laravel::Result<()> {
     let ana = support::community().await?;
-    support::passkey(&ana, None, "first").await?;
+    let first = support::passkey(&ana, None, "first").await?;
     let laptop = support::passkey(&ana, Some("Laptop"), "laptop").await?;
     let other = support::sign_in(&app, &ana).await;
     let here = support::sign_in(&app, &ana).await;
+    let token = support::pairing_link(&app, &here, &support::confirmed(&ana, &first).await?).await;
 
     app.delete(format!("/account/passkeys/{}", laptop.id))
         .with_cookies_from(&here)
@@ -159,6 +160,14 @@ async fn removing_a_passkey_ends_every_other_session_and_keeps_this_one(app: App
         .with_cookies_from(&other)
         .await
         .assert_redirect_to("/sign-in");
+    app.get("/pair/status").header(HEADER, &token).await.assert_not_found();
+    app.assert_database_count("pairing_links", 0).await;
+    assert_eq!(
+        support::events(&ana, SecurityEventKind::PairingLinkCancelled)
+            .await?
+            .len(),
+        1
+    );
     let removed = support::events(&ana, SecurityEventKind::PasskeyRemoved).await?;
     assert_eq!(removed.len(), 1);
     assert_eq!(
@@ -317,31 +326,6 @@ async fn a_person_always_keeps_one_passkey(app: Application) -> laravel::Result<
 
     app.assert_database_count("passkeys", 1).await;
     app.get("/account").with_cookies_from(&other).await.assert_ok();
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn removing_a_passkey_cancels_the_pending_pairing_link(app: Application) -> laravel::Result<()> {
-    let ana = support::community().await?;
-    let first = support::passkey(&ana, None, "first").await?;
-    let laptop = support::passkey(&ana, Some("Laptop"), "laptop").await?;
-    let session = support::sign_in(&app, &ana).await;
-    let token = support::pairing_link(&app, &session, &support::confirmed(&ana, &first).await?).await;
-
-    app.delete(format!("/account/passkeys/{}", laptop.id))
-        .with_cookies_from(&session)
-        .await
-        .assert_no_content();
-
-    app.get("/pair/status").header(HEADER, &token).await.assert_not_found();
-    app.assert_database_count("pairing_links", 0).await;
-    assert_eq!(
-        support::events(&ana, SecurityEventKind::PairingLinkCancelled)
-            .await?
-            .len(),
-        1
-    );
 
     Ok(())
 }
