@@ -1,4 +1,5 @@
 import { defineConfig } from 'vite-plus';
+import { playwright } from 'vite-plus/test/browser-playwright';
 import { preview } from 'vite-plus/test/browser-preview';
 
 export default defineConfig({
@@ -7,6 +8,10 @@ export default defineConfig({
         include: ['react', 'react-dom/client', '@inertiajs/react', '@ui-sdk/react/button', 'tailwind-merge'],
     },
     test: {
-        browser: { enabled: true, provider: preview(), instances: [{ browser: 'chromium' }] },
+        browser: {
+            enabled: true,
+            provider: process.env.CI ? playwright() : preview(),
+            instances: [{ browser: 'chromium' }],
+        },
     },
 });
