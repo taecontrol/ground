@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { pressable } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { cn } from '@/lib/cn';
@@ -11,6 +11,7 @@ interface Props {
     opens?: string;
     trigger?: ReactNode;
     wide?: boolean;
+    onOpenChange?: (open: boolean) => void;
     children: (choose: Choose) => ReactNode;
 }
 
@@ -30,8 +31,16 @@ function roomAround(button: Element) {
     return { pane, above: place.top - top - GAP, below: bottom - place.bottom - GAP };
 }
 
-export function Menu({ id, label, opens, trigger: shown, wide = false, children }: Props) {
-    const [open, setOpen] = useState(false);
+export function Menu({ id, label, opens, trigger: shown, wide = false, onOpenChange, children }: Props) {
+    const [open, setVisible] = useState(false);
+
+    function setOpen(next: boolean) {
+        if (next === open) return;
+        setVisible(next);
+        onOpenChange?.(next);
+    }
+
+    const dismiss = useEffectEvent(() => setOpen(false));
     const [upward, setUpward] = useState(false);
     const menu = useRef<HTMLDivElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
@@ -62,7 +71,7 @@ export function Menu({ id, label, opens, trigger: shown, wide = false, children 
         }
         const closeOutside = (event: Event) => {
             if (!menu.current?.contains(event.target as Node)) {
-                setOpen(false);
+                dismiss();
             }
         };
         document.addEventListener('click', closeOutside);

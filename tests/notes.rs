@@ -669,3 +669,205 @@ async fn a_person_on_the_list_points_the_space_to_a_guide_note_and_a_stale_remov
 
     Ok(())
 }
+
+async fn card(
+    app: &Application,
+    actor: &TestResponse,
+    number: i64,
+    seen: i32,
+    change: serde_json::Value,
+) -> TestResponse {
+    app.put(format!("/notes/{number}/card"))
+        .with_cookies_from(actor)
+        .json(json!({"request":Uuid::new_v4(), "seen_card":seen, "change":change}))
+        .await
+}
+
+fn assign(person: i64) -> serde_json::Value {
+    json!({"kind":"create", "state":1, "assignee":person})
+}
+
+#[laravel::test]
+async fn card_history_is_independent_of_text_sessions_and_restoring_text(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let (n, _) = create(&app, &a.marta, &a.billing, "Terms", "Monthly").await;
+    join(&app, &a.li, &a.billing).await;
+    card(&app, &a.li, n, 0, assign(a.li_person.member_id)).await.assert_ok();
+    let unchanged = save(&app, &a.li, n, Uuid::new_v4(), Uuid::new_v4(), 1, "Monthly").await;
+    assert_eq!(unchanged.json()["also_changed_by"], json!([]));
+    card(&app, &a.marta, n, 1, json!({"kind":"date","due":"2028-02-29"}))
+        .await
+        .assert_ok();
+    let opening = Uuid::new_v4();
+    save(&app, &a.li, n, opening, Uuid::new_v4(), 1, "Weekly")
+        .await
+        .assert_ok();
+    card(&app, &a.li, n, 2, json!({"kind":"state","state":2}))
+        .await
+        .assert_ok();
+    save(&app, &a.li, n, opening, Uuid::new_v4(), 2, "Daily")
+        .await
+        .assert_ok();
+    let url = format!("/notes/{n}/versions");
+    let history = app.get(&url).with_cookies_from(&a.li).await.json();
+    assert_eq!(history["earlier"].as_array().unwrap().len(), 1);
+    assert_eq!(history["cards"].as_array().unwrap().len(), 3);
+    assert_eq!(history["cards"][1]["by"]["name"], "Marta Ruiz");
+    assert_eq!(history["cards"][1]["by"]["client"], "web");
+    assert!(history["cards"][1]["at"].is_string());
+    let earlier = app.get(format!("{url}/1")).with_cookies_from(&a.li).await.json();
+    assert_eq!(earlier["body"], "Monthly");
+    save(
+        &app,
+        &a.li,
+        n,
+        Uuid::new_v4(),
+        Uuid::new_v4(),
+        3,
+        earlier["body"].as_str().unwrap(),
+    )
+    .await
+    .assert_ok();
+    app.get(format!("/notes/{n}"))
+        .with_cookies_from(&a.li)
+        .await
+        .assert_inertia()
+        .equals("note.card.value.state", 2)
+        .equals("note.card.value.due", "2028-02-29")
+        .equals("note.body", "Monthly");
+    card(&app, &a.li, n, 3, json!({"kind":"remove"})).await.assert_ok();
+    let after = app.get(url).with_cookies_from(&a.li).await.json();
+    assert_eq!(after["cards"].as_array().unwrap().len(), 4);
+    assert_eq!(after["cards"][3]["value"], json!(null));
+    assert_eq!(after["current"]["text_version"], 4);
+    Ok(())
+}
+
+#[laravel::test]
+async fn unrelated_fields_merge_but_reopening_or_replacing_a_changed_card_requires_a_new_decision(
+    app: Application,
+) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let (n, _) = create(&app, &a.marta, &a.billing, "Terms", "Monthly").await;
+    join(&app, &a.li, &a.billing).await;
+    let create = assign(a.li_person.member_id);
+    card(&app, &a.marta, n, 0, create.clone()).await.assert_ok();
+    let change = async |seen, intent| card(&app, &a.li, n, seen, intent).await;
+    let doing = json!({"kind":"state","state":2});
+    let remove = json!({"kind":"remove"});
+    let done = json!({"kind":"state","state":3});
+    let request = json!({"request":Uuid::new_v4(),"seen_card":1,"change":done});
+    let finish = async || {
+        app.put(format!("/notes/{n}/card"))
+            .with_cookies_from(&a.marta)
+            .json(request.clone())
+            .await
+    };
+    finish().await.assert_ok();
+    let merged = change(1, json!({"kind":"date","due":"2027-01-01"})).await.json();
+    assert_eq!(merged["current"]["value"]["state"], 3);
+    assert_eq!(merged["current"]["value"]["due"], "2027-01-01");
+    let conflict = change(1, doing.clone()).await;
+    conflict.assert_status(409);
+    assert_eq!(conflict.json()["conflict"]["by"]["name"], "Marta Ruiz");
+    assert_eq!(conflict.json()["current"]["version"], 3);
+    change(3, doing.clone()).await.assert_ok();
+    let retry = finish().await.json();
+    assert_eq!(retry["current"]["version"], 2);
+    assert_eq!(retry["superseded"], true);
+    change(2, remove.clone()).await.assert_status(409);
+    change(4, remove).await.assert_ok();
+    change(4, done.clone()).await.assert_status(409);
+    change(5, create).await.assert_ok();
+    change(4, done).await.assert_status(409);
+    Ok(())
+}
+
+#[laravel::test]
+async fn assigning_a_card_requires_current_read_access_but_losing_it_does_not_block_other_edits(
+    app: Application,
+) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let (n, _) = create(&app, &a.marta, &a.billing, "Terms", "Monthly").await;
+    let id = a.li_person.member_id;
+    card(&app, &a.li, n, 0, assign(id)).await.assert_forbidden();
+    let change = async |seen, intent| card(&app, &a.marta, n, seen, intent).await;
+    change(0, assign(id)).await.assert_ok();
+    app.get(format!("/notes/{n}"))
+        .with_cookies_from(&a.li)
+        .await
+        .assert_inertia()
+        .equals("note.card.value.assignee.name", "Li Wei")
+        .has_count("note.assignees", 0);
+    let private = app
+        .post("/spaces")
+        .with_cookies_from(&a.marta)
+        .json(json!({"name":"Hiring","visibility":"members_only"}))
+        .await
+        .json();
+    let space = private["id"].as_str().unwrap();
+    let (other, _) = create(&app, &a.marta, space, "Review", "").await;
+    card(&app, &a.li, other, 0, assign(id)).await.assert_not_found();
+    card(&app, &a.marta, other, 0, assign(id)).await.assert_unprocessable();
+    let people = format!("/spaces/{space}/people");
+    app.post(&people)
+        .with_cookies_from(&a.marta)
+        .json(json!({"person":id}))
+        .await
+        .assert_successful();
+    card(&app, &a.marta, other, 0, assign(id)).await.assert_ok();
+    app.delete(format!("{people}/{id}"))
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_successful();
+    let edit = async |seen, intent| card(&app, &a.marta, other, seen, intent).await;
+    edit(1, json!({"kind":"assignee","assignee":id}))
+        .await
+        .assert_unprocessable();
+    edit(1, json!({"kind":"state","state":3})).await.assert_ok();
+    edit(2, json!({"kind":"date","due":"2027-02-01"})).await.assert_ok();
+    app.get(format!("/notes/{other}"))
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_inertia()
+        .equals("note.card.value.assignee.name", "Li Wei")
+        .equals("note.assignee_has_access", false)
+        .has_count("note.assignees", 1);
+    Ok(())
+}
+
+#[laravel::test]
+async fn invalid_card_changes_and_trash_never_replace_a_live_version(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let (n, _) = create(&app, &a.marta, &a.billing, "Terms", "Monthly").await;
+    let change = async |seen, intent| card(&app, &a.marta, n, seen, intent).await;
+    change(0, json!({"kind":"create","state":1}))
+        .await
+        .assert_unprocessable();
+    change(0, assign(99999)).await.assert_unprocessable();
+    change(0, assign(a.li_person.member_id)).await.assert_ok();
+    for invalid in [
+        json!({"kind":"state","state":0}),
+        json!({"kind":"date","due":"2027-02-29"}),
+        json!({"kind":"date","due":"2027-01-01T23:00:00Z"}),
+        json!({"kind":"assignee","assignee":99999}),
+    ] {
+        change(1, invalid).await.assert_unprocessable();
+    }
+    app.delete(format!("/notes/{n}"))
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_successful();
+    change(1, json!({"kind":"remove"})).await.assert_not_found();
+    app.put(format!("/spaces/{}/trash/{n}", a.billing))
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_successful();
+    app.get(format!("/notes/{n}"))
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_inertia()
+        .equals("note.card.version", 1)
+        .equals("note.card.value.assignee.name", "Li Wei");
+    Ok(())
+}

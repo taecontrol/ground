@@ -8,8 +8,9 @@ import { fill, useLocale } from '@/i18n/locale';
 import { refresh, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { clock, day } from '@/lib/dates';
-import type { NoteCitation, SavedNote, ShownNote } from '@/types';
+import type { CardRevision, NoteCitation, SavedNote, ShownNote } from '@/types';
 import { AgentBadge, clientName } from './Attribution';
+import { CardHistory } from './CardHistory';
 import { Comparison } from './Comparison';
 import { release, restore, same, useSession, uuid, type Basis } from './saving';
 
@@ -17,11 +18,13 @@ type Edition = Pick<Basis, 'text_version' | 'by' | 'at'>;
 export type Snapshot = Basis & { citations: NoteCitation[] };
 
 interface History {
+    cards: CardRevision[];
     current: Snapshot;
     earlier: Edition[];
 }
 
 interface Props {
+    cards: boolean;
     note: ShownNote;
     onClose: (saved?: SavedNote) => void;
 }
@@ -77,7 +80,8 @@ function Unavailable({ retry }: { retry: () => void }) {
     );
 }
 
-export function NoteHistory({ note, onClose }: Props) {
+export function NoteHistory({ note, onClose, cards }: Props) {
+    const [showCards, setShowCards] = useState(cards);
     const { copy, locale } = useLocale();
     const base = `/notes/${note.number}/versions`;
     const [history, setHistory] = useState<History | null>();
@@ -208,6 +212,7 @@ export function NoteHistory({ note, onClose }: Props) {
         );
     }
 
+    const timeline = showCards && history && history.cards.length > 0;
     const unavailable = history === null || target === null || other === null;
     const ready = !unavailable && current && target && other;
     const restoreLabel = chosenEdition && fill(copy.restoreVersion, { when: stamp(chosenEdition) });
@@ -225,74 +230,95 @@ export function NoteHistory({ note, onClose }: Props) {
                     tabIndex={-1}
                     className="text-[16px] font-bold tracking-[-0.015em] outline-none min-[998px]:text-[18px]"
                 >
-                    {fill(copy.historyOfNote, { n: String(note.number) })}
+                    {timeline ? copy.cardHistory : fill(copy.historyOfNote, { n: String(note.number) })}
                 </h1>
-            </header>
-            {history && !unavailable && (
-                <aside className="flex max-h-[35dvh] shrink-0 items-start gap-3 overflow-auto border-b border-rule px-5 py-4 max-xs:px-4 min-[998px]:col-start-1 min-[998px]:row-start-2 min-[998px]:max-h-none min-[998px]:flex-col min-[998px]:items-stretch min-[998px]:gap-0 min-[998px]:overflow-auto min-[998px]:border-r min-[998px]:border-b-0 min-[998px]:px-2 min-[998px]:py-5">
-                    <div
-                        className={cn(
-                            'min-[998px]:min-h-0 min-[998px]:overflow-y-auto',
-                            earlier.length > 0 && 'max-[998px]:hidden',
-                        )}
+                {history && history.cards.length > 0 && (
+                    <Button
+                        variant="link"
+                        size="sm"
+                        className="ml-auto"
+                        disabled={busy}
+                        onClick={() => setShowCards(!showCards)}
                     >
-                        <h2 className="mx-3 mb-3 text-[22px] font-bold tracking-[-0.02em] max-[998px]:hidden">
-                            {copy.versions} <span className="text-[14px] font-medium text-sub">{editions.length}</span>
-                        </h2>
-                        <ol>
-                            {editions.map((item) => {
-                                const active = item.text_version === chosen;
-                                const row = (
-                                    <>
-                                        <span className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">
-                                            {stamp(item)}{' '}
-                                            {item === current && (
-                                                <span className="ml-auto text-[13px] font-medium text-sub">
-                                                    {copy.currentVersion}
-                                                </span>
+                        {timeline ? copy.versions : copy.cardHistory}
+                    </Button>
+                )}
+            </header>
+            {timeline ? (
+                <div className="min-h-0 overflow-auto min-[998px]:col-span-2 min-[998px]:row-start-2">
+                    <CardHistory states={note.states} changes={history.cards} />
+                </div>
+            ) : (
+                history &&
+                !unavailable && (
+                    <aside className="flex max-h-[35dvh] shrink-0 items-start gap-3 overflow-auto border-b border-rule px-5 py-4 max-xs:px-4 min-[998px]:col-start-1 min-[998px]:row-start-2 min-[998px]:max-h-none min-[998px]:flex-col min-[998px]:items-stretch min-[998px]:gap-0 min-[998px]:overflow-auto min-[998px]:border-r min-[998px]:border-b-0 min-[998px]:px-2 min-[998px]:py-5">
+                        <div
+                            className={cn(
+                                'min-[998px]:min-h-0 min-[998px]:overflow-y-auto',
+                                earlier.length > 0 && 'max-[998px]:hidden',
+                            )}
+                        >
+                            <h2 className="mx-3 mb-3 text-[22px] font-bold tracking-[-0.02em] max-[998px]:hidden">
+                                {copy.versions}{' '}
+                                <span className="text-[14px] font-medium text-sub">{editions.length}</span>
+                            </h2>
+                            <ol>
+                                {editions.map((item) => {
+                                    const active = item.text_version === chosen;
+                                    const row = (
+                                        <>
+                                            <span className="flex flex-wrap items-center gap-2 text-[15px] font-semibold">
+                                                {stamp(item)}{' '}
+                                                {item === current && (
+                                                    <span className="ml-auto text-[13px] font-medium text-sub">
+                                                        {copy.currentVersion}
+                                                    </span>
+                                                )}
+                                            </span>
+                                            <span className="mt-1 block text-[13px] font-normal text-sub">
+                                                {item.by.name} <AgentBadge writer={item.by} /> ·{' '}
+                                                {clientName(item.by, copy)}
+                                            </span>
+                                        </>
+                                    );
+                                    const style = cn(
+                                        'relative block w-full rounded-button text-left leading-[1.5] wrap-anywhere min-[998px]:p-[12px] min-[998px]:pl-[38px] min-[998px]:before:absolute min-[998px]:before:top-[19px] min-[998px]:before:left-[14px] min-[998px]:before:size-[10px] min-[998px]:before:rounded-full min-[998px]:before:border min-[998px]:before:border-sub',
+                                        active && 'bg-sky text-blue before:border-blue before:bg-blue',
+                                    );
+                                    return (
+                                        <li
+                                            key={item.text_version}
+                                            className="relative not-last:after:absolute not-last:after:top-[33px] not-last:after:left-[18px] not-last:after:h-[calc(100%-18px)] not-last:after:w-px not-last:after:bg-edge"
+                                        >
+                                            {item === current ? (
+                                                <div className={style}>{row}</div>
+                                            ) : (
+                                                <Button
+                                                    variant="ghost"
+                                                    disabled={busy}
+                                                    aria-pressed={active}
+                                                    className={cn(style, !active && 'text-ink')}
+                                                    onClick={() => choose(item.text_version)}
+                                                >
+                                                    {row}
+                                                </Button>
                                             )}
-                                        </span>
-                                        <span className="mt-1 block text-[13px] font-normal text-sub">
-                                            {item.by.name} <AgentBadge writer={item.by} /> · {clientName(item.by, copy)}
-                                        </span>
-                                    </>
-                                );
-                                const style = cn(
-                                    'relative block w-full rounded-button text-left leading-[1.5] wrap-anywhere min-[998px]:p-[12px] min-[998px]:pl-[38px] min-[998px]:before:absolute min-[998px]:before:top-[19px] min-[998px]:before:left-[14px] min-[998px]:before:size-[10px] min-[998px]:before:rounded-full min-[998px]:before:border min-[998px]:before:border-sub',
-                                    active && 'bg-sky text-blue before:border-blue before:bg-blue',
-                                );
-                                return (
-                                    <li
-                                        key={item.text_version}
-                                        className="relative not-last:after:absolute not-last:after:top-[33px] not-last:after:left-[18px] not-last:after:h-[calc(100%-18px)] not-last:after:w-px not-last:after:bg-edge"
-                                    >
-                                        {item === current ? (
-                                            <div className={style}>{row}</div>
-                                        ) : (
-                                            <Button
-                                                variant="ghost"
-                                                disabled={busy}
-                                                aria-pressed={active}
-                                                className={cn(style, !active && 'text-ink')}
-                                                onClick={() => choose(item.text_version)}
-                                            >
-                                                {row}
-                                            </Button>
-                                        )}
-                                    </li>
-                                );
-                            })}
-                        </ol>
-                    </div>
-                    {chosenEdition && comparison && (
-                        <>
-                            {picker(copy.version, chosenEdition, true)}
-                            {picker(copy.compareWith, comparison, false)}
-                        </>
-                    )}
-                </aside>
+                                        </li>
+                                    );
+                                })}
+                            </ol>
+                        </div>
+                        {chosenEdition && comparison && (
+                            <>
+                                {picker(copy.version, chosenEdition, true)}
+                                {picker(copy.compareWith, comparison, false)}
+                            </>
+                        )}
+                    </aside>
+                )
             )}
             <div
+                hidden={!!timeline}
                 ref={reader}
                 role="region"
                 aria-label={copy.versionHistory}
@@ -327,7 +353,8 @@ export function NoteHistory({ note, onClose }: Props) {
                         {session?.saving === 'retrying' ? copy.restoreRetrying : copy.restoreFailed}
                     </span>
                 )}
-                {ready &&
+                {!timeline &&
+                    ready &&
                     note.can_write &&
                     restoreLabel &&
                     !failed &&
