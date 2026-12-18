@@ -270,6 +270,9 @@ importers:
       '@types/node':
         specifier: ^22.13.5
         version: 22.20.8
+      '@vitest/browser-playwright':
+        specifier: 5.1.1
+        version: 5.1.1(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))(playwright@1.66.0)(vitest@5.1.1)
       concurrently:
         specifier: ^10.0.6
         version: 10.1.0
@@ -279,9 +282,12 @@ importers:
       nodemon:
         specifier: 3.1.11
         version: 3.1.11
+      playwright:
+        specifier: 1.66.0
+        version: 1.66.0
       vite-plus:
         specifier: 1.8.0
-        version: 1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@5.9.3)
+        version: 1.8.0(@types/node@22.20.8)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.0)(typescript@5.9.3)
 
 packages:
 
@@ -995,6 +1001,12 @@ packages:
       oxc-transform-react:
         optional: true
 
+  '@vitest/browser-playwright@5.1.1':
+    resolution: {integrity: sha512-GYitBgjG7/+TkhkFXiPEYvEV1DtvwIVuFi5Jg0QUC6RK7Dt9pCMlI0W5WmKs8FFU7TBq3mc7VIg4oq6cDyzzgA==}
+    peerDependencies:
+      playwright: '*'
+      vitest: 5.1.1
+
   '@vitest/browser-preview@5.1.1':
     resolution: {integrity: sha512-HKTjVL3gVfc/GNcs2z1urdFN5bONsEUb9k+2E1rBL+774SqsPMrtCQ32CVpCbWB+I8ZTokjIFEFAzm+AjCd6RA==}
     peerDependencies:
@@ -1595,6 +1607,16 @@ packages:
   picomatch@4.0.7:
     resolution: {integrity: sha512-qcJu88Q2IWqJsDD529JKMdwGm/dvInW4HvQnRwiH9JtihJvzGOscDtHE3x1pBKeUOTysQ8kVmLnJ2kJu7yhcGA==}
     engines: {node: '>=12'}
+
+  playwright-core@1.66.0:
+    resolution: {integrity: sha512-VjAtmvoI0E5oNYeas7l4sVNybr2Q0fW67YLQGdXQgYvG4YV2DivtSDRaKnVuJuRYhqE6lBs/Mbq7B0FELupSjA==}
+    engines: {node: '>=20'}
+    hasBin: true
+
+  playwright@1.66.0:
+    resolution: {integrity: sha512-GG19jftmeefQi14e+ovv4xQP+ZSZubqV7ZMcszvP27vE9Ke2SX/RlwmToHvq+IWCTZnidHuEWgdG3j8tqgwTfg==}
+    engines: {node: '>=20'}
+    hasBin: true
 
   pngjs@7.0.0:
     resolution: {integrity: sha512-LKWqWJRhstyYo9pGvgor/ivk2w94eSjE3RGVuzLGlr3NmD8bf7RcYGze1mNdEHRP6TRP6rMuDHk5t44hnTRyow==}
@@ -2432,12 +2454,25 @@ snapshots:
       '@rolldown/pluginutils': 1.1.2
       vite: '@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3)'
 
+  '@vitest/browser-playwright@5.1.1(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))(playwright@1.66.0)(vitest@5.1.1)':
+    dependencies:
+      '@vitest/browser': 5.1.1(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))(vitest@5.1.1)
+      '@vitest/mocker': 5.1.1(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))
+      playwright: 1.66.0
+      tinyrainbow: 3.2.1
+      vitest: 5.1.1(@types/node@22.20.8)(@vitest/browser-playwright@5.1.1)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))
+    transitivePeerDependencies:
+      - bufferutil
+      - msw
+      - utf-8-validate
+      - vite
+
   '@vitest/browser-preview@5.1.1(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))(vitest@5.1.1)':
     dependencies:
       '@testing-library/dom': 10.4.2
       '@testing-library/user-event': 14.6.15(@testing-library/dom@10.4.2)
       '@vitest/browser': 5.1.1(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))(vitest@5.1.1)
-      vitest: 5.1.1(@types/node@22.20.8)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))
+      vitest: 5.1.1(@types/node@22.20.8)(@vitest/browser-playwright@5.1.1)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))
     transitivePeerDependencies:
       - bufferutil
       - msw
@@ -2454,7 +2489,7 @@ snapshots:
       pngjs: 7.0.0
       sirv: 3.0.2
       tinyrainbow: 3.2.1
-      vitest: 5.1.1(@types/node@22.20.8)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))
+      vitest: 5.1.1(@types/node@22.20.8)(@vitest/browser-playwright@5.1.1)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))
       ws: 8.23.2
     transitivePeerDependencies:
       - bufferutil
@@ -2492,7 +2527,7 @@ snapshots:
       pathe: 2.0.3
       sirv: 3.0.2
       tinyrainbow: 3.2.1
-      vitest: 5.1.1(@types/node@22.20.8)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))
+      vitest: 5.1.1(@types/node@22.20.8)(@vitest/browser-playwright@5.1.1)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))
 
   '@vitest/utils@5.1.1':
     dependencies:
@@ -2833,7 +2868,7 @@ snapshots:
 
   orderedmap@2.1.1: {}
 
-  oxfmt@0.79.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@5.9.3)):
+  oxfmt@0.79.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.0)(typescript@5.9.3)):
     dependencies:
       tinypool: 2.2.0
     optionalDependencies:
@@ -2856,9 +2891,9 @@ snapshots:
       '@oxfmt/binding-win32-arm64-msvc': 0.79.0
       '@oxfmt/binding-win32-ia32-msvc': 0.79.0
       '@oxfmt/binding-win32-x64-msvc': 0.79.0
-      vite-plus: 1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@5.9.3)
+      vite-plus: 1.8.0(@types/node@22.20.8)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.0)(typescript@5.9.3)
 
-  oxlint@1.94.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@5.9.3)):
+  oxlint@1.94.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.0)(typescript@5.9.3)):
     optionalDependencies:
       '@oxlint/binding-android-arm-eabi': 1.94.0
       '@oxlint/binding-android-arm64': 1.94.0
@@ -2879,7 +2914,7 @@ snapshots:
       '@oxlint/binding-win32-arm64-msvc': 1.94.0
       '@oxlint/binding-win32-ia32-msvc': 1.94.0
       '@oxlint/binding-win32-x64-msvc': 1.94.0
-      vite-plus: 1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@5.9.3)
+      vite-plus: 1.8.0(@types/node@22.20.8)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.0)(typescript@5.9.3)
 
   pathe@2.0.3: {}
 
@@ -2888,6 +2923,12 @@ snapshots:
   picomatch@2.3.2: {}
 
   picomatch@4.0.7: {}
+
+  playwright-core@1.66.0: {}
+
+  playwright@1.66.0:
+    dependencies:
+      playwright-core: 1.66.0
 
   pngjs@7.0.0: {}
 
@@ -3098,7 +3139,7 @@ snapshots:
       picocolors: 1.1.1
       picomatch: 2.3.2
 
-  vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@5.9.3):
+  vite-plus@1.8.0(@types/node@22.20.8)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.0)(typescript@5.9.3):
     dependencies:
       '@oxc-project/runtime': 0.159.0
       '@oxc-project/types': 0.159.0
@@ -3110,12 +3151,13 @@ snapshots:
       '@vitest/snapshot': 5.1.1
       '@vitest/spy': 5.1.1
       '@vitest/utils': 5.1.1
-      oxfmt: 0.79.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@5.9.3))
-      oxlint: 1.94.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/ui@5.1.1)(jiti@2.7.0)(typescript@5.9.3))
+      oxfmt: 0.79.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.0)(typescript@5.9.3))
+      oxlint: 1.94.0(vite-plus@1.8.0(@types/node@22.20.8)(@vitest/browser-playwright@5.1.1)(@vitest/ui@5.1.1)(jiti@2.7.0)(playwright@1.66.0)(typescript@5.9.3))
       tsrs: 7.1.0-beta.tsrs4
       vite: '@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3)'
-      vitest: 5.1.1(@types/node@22.20.8)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))
+      vitest: 5.1.1(@types/node@22.20.8)(@vitest/browser-playwright@5.1.1)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))
     optionalDependencies:
+      '@vitest/browser-playwright': 5.1.1(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))(playwright@1.66.0)(vitest@5.1.1)
       '@voidzero-dev/vite-plus-darwin-arm64': 1.8.0
       '@voidzero-dev/vite-plus-darwin-x64': 1.8.0
       '@voidzero-dev/vite-plus-linux-arm64-gnu': 1.8.0
@@ -3124,6 +3166,7 @@ snapshots:
       '@voidzero-dev/vite-plus-linux-x64-musl': 1.8.0
       '@voidzero-dev/vite-plus-win32-arm64-msvc': 1.8.0
       '@voidzero-dev/vite-plus-win32-x64-msvc': 1.8.0
+      playwright: 1.66.0
     transitivePeerDependencies:
       - '@arethetypeswrong/core'
       - '@astrojs/compiler-rs'
@@ -3160,7 +3203,7 @@ snapshots:
       - vue-tsc
       - yaml
 
-  vitest@5.1.1(@types/node@22.20.8)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3)):
+  vitest@5.1.1(@types/node@22.20.8)(@vitest/browser-playwright@5.1.1)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3)):
     dependencies:
       '@types/chai': 5.2.3
       '@vitest/mocker': 5.1.1(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))
@@ -3178,6 +3221,7 @@ snapshots:
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 22.20.8
+      '@vitest/browser-playwright': 5.1.1(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))(playwright@1.66.0)(vitest@5.1.1)
       '@vitest/browser-preview': 5.1.1(@voidzero-dev/vite-plus-core@8.3.8001(@types/node@22.20.8)(jiti@2.7.0)(typescript@5.9.3))(vitest@5.1.1)
       '@vitest/ui': 5.1.1(vitest@5.1.1)
     transitivePeerDependencies:

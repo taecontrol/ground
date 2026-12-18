@@ -4,7 +4,7 @@ import { createRoot } from 'react-dom/client';
 import { expect, test } from 'vite-plus/test';
 import { CardFilters, CardList, type Filters } from '@/components/spaces/CardList';
 import { LocaleProvider } from '@/i18n/locale';
-import type { NoteRow } from '@/types';
+import type { CardRow } from '@/components/notes/cards';
 
 test('list filters intersect by id and tag, even when two states have the same name', () => {
     const states = [1, 2].map((id) => ({ id, en: 'Review', es: 'Revisión', finished: id === 2 }));
@@ -27,13 +27,13 @@ test('list filters intersect by id and tag, even when two states have the same n
                 external_reference: null,
             },
         },
-    })) as NoteRow[];
+    })) as CardRow[];
     function List() {
         const [filters, setFilters] = useState<Filters>({});
         return (
             <>
-                <CardFilters notes={rows} states={states} filters={filters} setFilters={setFilters} />
-                <CardList notes={rows} states={states} filters={filters} openNote={() => {}} />
+                <CardFilters cards={rows} states={states} filters={filters} setFilters={setFilters} />
+                <CardList cards={rows} states={states} filters={filters} openNote={() => {}} />
             </>
         );
     }

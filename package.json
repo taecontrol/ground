@@ -43,9 +43,11 @@
     },
     "devDependencies": {
         "@types/node": "^22.13.5",
+        "@vitest/browser-playwright": "5.1.1",
         "concurrently": "^10.0.6",
         "laravel-vite-plugin": "^3.2.0",
         "nodemon": "3.1.11",
+        "playwright": "1.66.0",
         "vite-plus": "1.8.0"
     },
     "engines": {

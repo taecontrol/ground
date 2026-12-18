@@ -1,11 +1,9 @@
-import { AgentBadge } from '@/components/notes/Attribution';
 import { router } from '@inertiajs/react';
 import { useRef, useState } from 'react';
-import { dueDate } from '@/components/notes/CardHistory';
+import { CardAssignee } from '@/components/notes/CardAssignee';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
-import { saveCard } from '@/components/notes/cards';
+import { saveCard, type CardRow } from '@/components/notes/cards';
 import { uuid } from '@/components/notes/saving';
-import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Dialog, DialogActions } from '@/components/ui/Dialog';
 import { IconButton } from '@/components/ui/IconButton';
@@ -13,12 +11,13 @@ import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { problemOf, reread, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import type { CardState, NoteRow, ShownSpace } from '@/types';
+import { dueDate } from '@/lib/dates';
+import type { CardState, ShownSpace } from '@/types';
 import { useBoardDrag } from './useBoardDrag';
 
 interface Props {
     space: ShownSpace;
-    notes: NoteRow[];
+    cards: CardRow[];
     openNote: (number: number) => void;
     expanded: number[];
     setExpanded: (ids: number[]) => void;
@@ -48,7 +47,7 @@ function reordered(ids: number[], from: number, to: number) {
     return order;
 }
 
-export function Board({ space, notes, openNote, poll, expanded, setExpanded }: Props) {
+export function Board({ space, cards, openNote, poll, expanded, setExpanded }: Props) {
     const { locale, copy } = useLocale();
     const { states, on_list: editable } = space;
     const [action, setAction] = useState<Move | Saving | Conflict | null>(null);
@@ -67,9 +66,8 @@ export function Board({ space, notes, openNote, poll, expanded, setExpanded }: P
         preview.item.seen.every((id, i) => id === ids[i])
             ? reordered(ids, preview.item.state, preview.destination)
             : ids;
-    const columns = new Map<number, NoteRow[]>(states.map((s) => [s.id, []]));
-    for (const row of notes) {
-        if (!row.card.value) continue;
+    const columns = new Map<number, CardRow[]>(states.map((s) => [s.id, []]));
+    for (const row of cards) {
         const moving =
             preview?.item.kind === 'card' &&
             preview.item.number === row.number &&
@@ -268,8 +266,8 @@ export function Board({ space, notes, openNote, poll, expanded, setExpanded }: P
         );
     }
 
-    function renderCard(row: NoteRow, floating = false) {
-        const { state, assignee, due } = row.card.value!;
+    function renderCard(row: CardRow, floating = false) {
+        const { state, assignee, due } = row.card.value;
         const title = row.title.trim() || copy.untitled;
         const card: CardMove = {
             kind: 'card',
@@ -300,11 +298,7 @@ export function Board({ space, notes, openNote, poll, expanded, setExpanded }: P
                         {title}
                     </span>
                     <span className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-sub">
-                        <Avatar name={assignee.name} className="size-6 text-[11px] max-md:size-6 max-md:text-[11px]" />
-                        <span className="min-w-0 flex-1 wrap-anywhere">
-                            {assignee.name} <AgentBadge writer={assignee} />
-                            {!row.assignee_has_access && ' · ' + copy.noAccess}
-                        </span>
+                        <CardAssignee assignee={assignee} lostAccess={!row.assignee_has_access} view="board" />
                         {due && (
                             <time className="ml-auto" dateTime={due}>
                                 {dueDate(due, locale)}
@@ -327,8 +321,7 @@ export function Board({ space, notes, openNote, poll, expanded, setExpanded }: P
     }
 
     const floating = drag?.item;
-    const lifted =
-        floating?.kind === 'card' ? notes.find((row) => row.number === floating.number && row.card.value) : null;
+    const lifted = floating?.kind === 'card' ? cards.find((row) => row.number === floating.number) : null;
     const liftedColumn = floating?.kind === 'column' ? states.find((s) => s.id === floating.state) : null;
 
     return (
@@ -341,7 +334,7 @@ export function Board({ space, notes, openNote, poll, expanded, setExpanded }: P
                     {error}
                 </Message>
             )}
-            {editable && !notes.some((n) => n.card.value) && (
+            {editable && cards.length === 0 && (
                 <p className="mx-7 mb-3 text-[15px] text-sub max-md:mx-4">{copy.emptyBoard}</p>
             )}
             <div

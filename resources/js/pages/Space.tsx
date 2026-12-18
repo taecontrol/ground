@@ -14,6 +14,7 @@ import { CardFilters, CardList, type Filters } from '@/components/spaces/CardLis
 import { Board } from '@/components/spaces/Board';
 import { Tabs } from '@/components/ui/Tabs';
 import { ReferenceErrors, Refusals } from '@/components/notes/CardReference';
+import { isCard } from '@/components/notes/cards';
 import { NoteList } from '@/components/notes/NoteList';
 import { MovedNotice, PurgeDialog, TrashList, type Purging } from '@/components/notes/Trash';
 import { saved, saveNow, uuid } from '@/components/notes/saving';
@@ -167,7 +168,7 @@ export default function Space() {
     const rejected =
         failures &&
         space.on_list &&
-        notes.find((row) => row.number !== note?.number && row.card.value && failures[row.number]);
+        notes.find((row) => row.number !== note?.number && isCard(row) && failures[row.number]);
     const alert = problem && (
         <Message problem className="mb-3">
             {copy[problem]}
@@ -268,6 +269,7 @@ export default function Space() {
     }
 
     const reading = opened !== null;
+    const cards = current && !reading ? notes.filter(isCard) : [];
     const member = space.on_list;
 
     function newNote() {
@@ -392,7 +394,7 @@ export default function Space() {
                             />
                             {current?.tab === 'list' && (
                                 <CardFilters
-                                    notes={notes}
+                                    cards={cards}
                                     states={space.states}
                                     filters={current.filters}
                                     setFilters={(filters) => setView({ ...current, filters })}
@@ -415,7 +417,7 @@ export default function Space() {
                             <>
                                 {notice}
                                 <CardList
-                                    notes={notes}
+                                    cards={cards}
                                     states={space.states}
                                     filters={current.filters}
                                     openNote={openNote}
@@ -429,7 +431,7 @@ export default function Space() {
                                     setExpanded={(expanded) => setView({ ...current, expanded })}
                                     key={space.id + String(member)}
                                     space={space}
-                                    notes={notes}
+                                    cards={cards}
                                     openNote={openNote}
                                     poll={poll}
                                 />

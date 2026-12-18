@@ -75,6 +75,11 @@ jobs:
             - name: Lint and format
               run: pnpm run check
 
+            - name: Test in Chromium
+              run: |
+                  pnpm exec playwright install --with-deps --only-shell chromium
+                  pnpm exec vp test run
+
             - name: Build assets
               run: pnpm run build
 

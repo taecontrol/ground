@@ -1,11 +1,7 @@
 import { fill, useLocale } from '@/i18n/locale';
-import { clock, day } from '@/lib/dates';
-import type { CardRevision, CardState, Locale } from '@/types';
+import { clock, day, dueDate } from '@/lib/dates';
+import type { CardRevision, CardState } from '@/types';
 import { clientName, AgentBadge } from './Attribution';
-
-export function dueDate(date: string, locale: Locale) {
-    return day(date + 'T12:00:00', locale);
-}
 
 export function CardHistory({ states, changes }: { states: CardState[]; changes: CardRevision[] }) {
     const { copy, locale } = useLocale();
