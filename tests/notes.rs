@@ -825,6 +825,37 @@ async fn unrelated_fields_merge_but_reopening_or_replacing_a_changed_card_requir
 }
 
 #[laravel::test]
+async fn clearing_a_date_keeps_an_intervening_assignment_and_reference(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let (n, _) = create(&app, &a.marta, &a.billing, "Returns", "").await;
+    let change = async |seen, intent| card(&app, &a.marta, n, seen, intent).await;
+    let author = note(n).await?.created_by;
+    change(
+        0,
+        json!({"kind":"create","state":2,"assignee":author,"due":"2027-04-01","external_reference":"R42"}),
+    )
+    .await
+    .assert_ok();
+    let assigned = change(1, json!({"kind":"assignee","assignee":a.li_person.member_id})).await;
+    assigned.assert_ok();
+    assert_eq!(assigned.json()["current"]["value"]["due"], "2027-04-01");
+    let cleared = change(1, json!({"kind":"clear_date"})).await;
+    cleared.assert_ok();
+    let current = &cleared.json()["current"];
+    assert_eq!(current["version"], 3);
+    assert_eq!(current["value"]["state"], 2);
+    assert_eq!(current["value"]["assignee"]["name"], "Li Wei");
+    assert_eq!(current["value"]["external_reference"], "R42");
+    assert_eq!(current["value"]["due"], json!(null));
+    let again = change(3, json!({"kind":"clear_date"})).await;
+    assert_eq!(again.json()["current"], *current);
+    change(2, json!({"kind":"date","due":"2027-04-02"}))
+        .await
+        .assert_status(409);
+    Ok(())
+}
+
+#[laravel::test]
 async fn assigning_a_card_requires_current_read_access_but_losing_it_does_not_block_other_edits(
     app: Application,
 ) -> laravel::Result<()> {

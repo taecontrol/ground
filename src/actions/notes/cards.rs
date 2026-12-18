@@ -212,7 +212,49 @@ pub enum Change {
     Remove,
 }
 
+#[derive(Clone, Copy, Default, PartialEq)]
+struct Fields<'a> {
+    state: Option<i32>,
+    assignee: Option<i64>,
+    due: Option<Date>,
+    external_reference: Option<&'a str>,
+}
+
 impl Change {
+    fn apply<'a>(&'a self, current: Fields<'a>) -> laravel::Result<Fields<'a>> {
+        Ok(match self {
+            Self::Create {
+                state,
+                assignee,
+                due,
+                external_reference,
+            } => Fields {
+                state: Some(*state),
+                assignee: Some(*assignee),
+                due: *due,
+                external_reference: reference(external_reference.as_deref())?,
+            },
+            Self::Reference { external_reference } => Fields {
+                external_reference: reference(external_reference.as_deref())?,
+                ..current
+            },
+            Self::State { state } => Fields {
+                state: Some(*state),
+                ..current
+            },
+            Self::Assignee { assignee } => Fields {
+                assignee: Some(*assignee),
+                ..current
+            },
+            Self::Date { due } => Fields {
+                due: Some(*due),
+                ..current
+            },
+            Self::ClearDate => Fields { due: None, ..current },
+            Self::Remove => Fields::default(),
+        })
+    }
+
     async fn conflict(&self, note: &Note, seen: i32) -> laravel::Result<Option<Recorded>> {
         let mut rows = Recorded::since(note, seen).await?;
         while let Some(after) = rows.pop() {
@@ -240,7 +282,7 @@ impl Change {
     }
 }
 
-fn reference(value: Option<String>) -> laravel::Result<Option<String>> {
+fn reference(value: Option<&str>) -> laravel::Result<Option<&str>> {
     let Some(text) = value else {
         return Ok(None);
     };
@@ -252,7 +294,7 @@ fn reference(value: Option<String>) -> laravel::Result<Option<String>> {
     {
         return Err(laravel::abort(422));
     }
-    Ok((!text.is_empty()).then(|| text.to_owned()))
+    Ok((!text.is_empty()).then_some(text))
 }
 
 pub struct UpdateCard {
@@ -318,42 +360,28 @@ impl NoteOperation for UpdateCard {
         {
             return Err(laravel::abort(422));
         }
-        let mut external_reference = note.external_reference.clone();
-        let (state, assignee, due) = match self.change {
-            Change::Create {
-                state,
-                assignee,
-                due,
-                external_reference: value,
-            } => {
-                external_reference = reference(value)?;
-                (Some(state), Some(assignee), due)
-            }
-            Change::Reference {
-                external_reference: value,
-            } => {
-                external_reference = reference(value)?;
-                (note.state, note.assignee, note.due)
-            }
-            Change::State { state } => (Some(state), note.assignee, note.due),
-            Change::Assignee { assignee } => (note.state, Some(assignee), note.due),
-            Change::Date { due } => (note.state, note.assignee, Some(due)),
-            Change::ClearDate => (note.state, note.assignee, None),
-            Change::Remove => {
-                external_reference = None;
-                (None, None, None)
-            }
+        let mut note = permit.into_note();
+        let current = Fields {
+            state: note.state,
+            assignee: note.assignee,
+            due: note.due,
+            external_reference: note.external_reference.as_deref(),
         };
-        if state.is_some_and(|id| !permit.space().states.0.iter().any(|s| s.id == id))
-            || due.is_some_and(|day| day.year() < 1)
+        let next = self.change.apply(current)?;
+        if next.state.is_some_and(|id| !states.iter().any(|s| s.id == id)) || next.due.is_some_and(|day| day.year() < 1)
         {
             return Err(laravel::abort(422));
         }
-        let wrote = external_reference != note.external_reference
-            || (state, assignee, due) != (note.state, note.assignee, note.due);
-        let mut note = permit.into_note();
+        let wrote = next != current;
         if wrote {
             archive(&note).await?;
+            let Fields {
+                state,
+                assignee,
+                due,
+                external_reference,
+            } = next;
+            let external_reference = external_reference.map(str::to_owned);
             update!(note {
                 card_version: note.card_version + 1,
                 state,
