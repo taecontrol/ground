@@ -88,11 +88,13 @@ async fn a_passkey_name_has_one_to_sixty_characters(app: Application) -> laravel
             .with_cookies_from(&session)
     };
 
-    rename("   ".into())
-        .await
-        .assert_status(422)
-        .assert_json_structure(json!({ "errors": ["name"] }));
-    rename("ñ".repeat(61)).await.assert_status(422);
+    for invalid in ["   ".into(), "ñ".repeat(61)] {
+        rename(invalid)
+            .await
+            .assert_status(422)
+            .assert_json_structure(json!({ "errors": ["name"] }));
+    }
+    rename("ñ".into()).await.assert_no_content();
     rename("ñ".repeat(60)).await.assert_no_content();
     app.assert_database_has("passkeys", json!({ "id": laptop.id, "name": "ñ".repeat(60) }))
         .await;
@@ -238,7 +240,8 @@ async fn a_passkey_name_holds_no_control_characters(app: Application) -> laravel
             .with_cookies_from(&session)
             .with_session(confirmed.clone())
             .await
-            .assert_status(422);
+            .assert_status(422)
+            .assert_json_structure(json!({ "errors": ["name"] }));
     }
     app.assert_database_has("passkeys", json!({ "id": laptop.id, "name": "Laptop" }))
         .await;
