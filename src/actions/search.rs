@@ -10,7 +10,7 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::access::{NoteOperation, NotePermit, Operation, Permit, Rule, SpaceRule};
 use crate::actions::{citations, notes, notes::cards::Assignee};
-use crate::models::{Community, Note, Space, State};
+use crate::models::{Community, Space, State};
 
 pub struct FindNotes {
     pub query: String,
@@ -37,6 +37,16 @@ struct SearchSpace {
     name: String,
     purpose: Option<String>,
     states: Vec<State>,
+}
+
+#[derive(db::FromRow)]
+struct Candidate {
+    number: i64,
+    space_id: Uuid,
+    state: Option<i32>,
+    title: String,
+    body: String,
+    tags: Json<Vec<String>>,
 }
 
 #[derive(Serialize)]
@@ -109,7 +119,8 @@ impl Operation for FindNotes {
             .filter(self.to.map(|to| col("due").le(to)))
             .order_by(col("text_at").desc())
             .order_by(col("number").desc())
-            .cursor::<Note>();
+            .select(["number", "space_id", "state", "title", "body", "tags"])
+            .cursor::<Candidate>();
         while let Some(note) = rows.try_next().await? {
             let Some(space) = results.spaces.get(&note.space_id) else {
                 continue;
@@ -173,7 +184,7 @@ impl Terms {
         Some(terms)
     }
 
-    fn hit(&self, note: Note, finished: bool) -> Option<Hit> {
+    fn hit(&self, note: Candidate, finished: bool) -> Option<Hit> {
         let body = plain(&note.body);
         let mut missing: Vec<_> = self.words.iter().map(String::as_str).collect();
         let mut first = None;
