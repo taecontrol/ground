@@ -5,7 +5,7 @@ use laravel::prelude::*;
 use laravel::time::Timestamp;
 use webauthn_rs::prelude::Passkey as Credential;
 
-use crate::access::{Operation, Permit, Refusal, Rule};
+use crate::access::{Operation, Permit, Refusal, Rule, Stamp};
 use crate::models::{Client, Invite, Member, MemberKind, Passkey, Person, SecurityEvent, SecurityEventKind};
 use crate::services::JoinAccount;
 use crate::support::secrets;
@@ -54,27 +54,27 @@ impl Operation for RevokeInvite {
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<()> {
         let stamp = permit.stamp();
-        let Some(mut invite) = Invite::query()
-            .filter(Invite::id.eq(self.invite) & Invite::used_at.is_null() & Invite::revoked_at.is_null())
-            .lock_for_update()
-            .first()
-            .await?
-        else {
-            return Err(Refusal::NotFound.into());
-        };
-        if invite.expires_at <= stamp.at() {
+        let pending = Invite::id.eq(self.invite) & Invite::pending_at(stamp.at());
+        if revoke(pending, stamp).await? == 0 {
             return Err(Refusal::NotFound.into());
         }
 
-        update!(invite {
-            revoked_at: stamp.at(),
-            revoked_by: stamp.author(),
-            revoked_through: stamp.client(),
-        })
-        .await?;
-
         Ok(())
     }
+}
+
+pub(super) async fn revoke_by_creator(person: i64, stamp: Stamp) -> laravel::Result<()> {
+    revoke(Invite::created_by.eq(person) & Invite::unused_and_unrevoked(), stamp).await?;
+    Ok(())
+}
+
+async fn revoke(filter: db::Condition, stamp: Stamp) -> laravel::Result<u64> {
+    update!(Invite::query().filter(filter) {
+        revoked_at: stamp.at(),
+        revoked_by: stamp.author(),
+        revoked_through: stamp.client(),
+    })
+    .await
 }
 
 #[derive(Debug, thiserror::Error, Status)]
@@ -95,12 +95,7 @@ pub async fn pending(token: Option<&str>) -> laravel::Result<Option<Invite>> {
     };
 
     Invite::query()
-        .filter(
-            Invite::token_digest.eq(secrets::digest(token))
-                & Invite::used_at.is_null()
-                & Invite::revoked_at.is_null()
-                & Invite::expires_at.gt(laravel::now()),
-        )
+        .filter(Invite::token_digest.eq(secrets::digest(token)) & Invite::pending_at(laravel::now().timestamp()))
         .first()
         .await
 }
@@ -118,8 +113,7 @@ pub async fn redeem(token: &str, account: &JoinAccount, credential: &Credential)
             .filter(
                 Invite::id.eq(account.invite_id)
                     & Invite::token_digest.eq(secrets::digest(token))
-                    & Invite::used_at.is_null()
-                    & Invite::revoked_at.is_null(),
+                    & Invite::unused_and_unrevoked(),
             )
             .lock_for_update()
             .first()

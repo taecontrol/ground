@@ -242,7 +242,8 @@ async fn a_passkey_made_for_one_link_cannot_finish_another(app: Application) -> 
 #[laravel::test]
 async fn a_link_stops_working_seven_days_after_it_was_made(app: Application) -> laravel::Result<()> {
     let admin = support::community().await?;
-    let token = support::link(&app, &support::sign_in(&app, &admin).await).await;
+    let session = support::sign_in(&app, &admin).await;
+    let token = support::link(&app, &session).await;
     let account = support::account(&token, "Marta Ruiz", "marta@acme.example").await?;
 
     app.travel((7 * 24 * 60 - 1).minutes());
@@ -256,6 +257,15 @@ async fn a_link_stops_working_seven_days_after_it_was_made(app: Application) -> 
         .await
         .assert_not_found();
 
+    app.get("/people")
+        .with_cookies_from(&session)
+        .await
+        .assert_inertia()
+        .has_count("listing.links", 0);
+    app.delete(format!("/invites/{}", account.invite_id))
+        .with_cookies_from(&session)
+        .await
+        .assert_not_found();
     assert!(matches!(
         invites::redeem(&token, &account, &support::credential()).await?,
         Redemption::Gone

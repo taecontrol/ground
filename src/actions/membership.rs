@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::access::{Operation, Permit, Refusal, Rule, Stamp};
-use crate::actions::{pairing, recovery};
+use crate::actions::{invites, pairing, recovery};
 use crate::models::{Invite, Person, SecurityEvent, SecurityEventKind};
 
 #[derive(Serialize)]
@@ -128,11 +128,7 @@ impl Operation for Directory {
 
         let links = if viewer.is_admin {
             let pending = Invite::query()
-                .filter(
-                    Invite::used_at.is_null()
-                        & Invite::revoked_at.is_null()
-                        & Invite::expires_at.gt(permit.stamp().at()),
-                )
+                .filter(Invite::pending_at(permit.stamp().at()))
                 .order_by(Invite::id.desc())
                 .get()
                 .await?;
@@ -297,14 +293,7 @@ async fn end(mut person: Person, stamp: Stamp) -> laravel::Result<()> {
         .filter(col("user_id").eq(person.member_id))
         .delete()
         .await?;
-    update!(Invite::query().filter(
-        Invite::created_by.eq(person.member_id) & Invite::used_at.is_null() & Invite::revoked_at.is_null()
-    ) {
-        revoked_at: stamp.at(),
-        revoked_by: stamp.author(),
-        revoked_through: stamp.client(),
-    })
-    .await?;
+    invites::revoke_by_creator(person.member_id, stamp).await?;
     super::agents::end_owned(person.member_id, stamp).await?;
     pairing::cancel(person.member_id, stamp).await?;
     recovery::cancel_for(person.member_id).await?;
