@@ -14,21 +14,45 @@ interface Props {
     children: (choose: Choose) => ReactNode;
 }
 
+const EDGE = 8;
+const GAP = 4;
+
+function roomAround(button: Element) {
+    let pane = button.parentElement;
+    while (pane && !/auto|scroll/.test(getComputedStyle(pane).overflowY)) {
+        pane = pane.parentElement;
+    }
+    const box = pane?.getBoundingClientRect();
+    const place = button.getBoundingClientRect();
+    const top = Math.max(box?.top ?? 0, 0) + EDGE;
+    const bottom = Math.min(box?.bottom ?? window.innerHeight, window.innerHeight) - EDGE;
+
+    return { pane, above: place.top - top - GAP, below: bottom - place.bottom - GAP };
+}
+
 export function Menu({ id, label, opens, trigger: shown, wide = false, children }: Props) {
     const [open, setOpen] = useState(false);
+    const [upward, setUpward] = useState(false);
     const menu = useRef<HTMLDivElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);
     const popup = useRef<HTMLDivElement>(null);
 
     useLayoutEffect(() => {
         const box = popup.current;
-        if (!open || !box) {
+        const button = trigger.current;
+        if (!open || !box || !button) {
             return;
         }
         box.style.translate = '';
-        const { left } = box.getBoundingClientRect();
-        if (left < 8) {
-            box.style.translate = `${8 - left}px 0`;
+        const { left, height } = box.getBoundingClientRect();
+        if (left < EDGE) {
+            box.style.translate = `${EDGE - left}px 0`;
+        }
+        const { pane, above, below } = roomAround(button);
+        const fitsAbove = height > below && above >= height;
+        setUpward(fitsAbove);
+        if (!fitsAbove && height > below) {
+            pane?.scrollBy({ top: height - below });
         }
     }, [open]);
 
@@ -59,7 +83,7 @@ export function Menu({ id, label, opens, trigger: shown, wide = false, children 
         const items = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? []);
         const at = items.indexOf(document.activeElement as HTMLElement);
         const next = at < 0 ? (by > 0 ? 0 : items.length - 1) : (at + by + items.length) % items.length;
-        items[next]?.focus();
+        items[next]?.focus({ preventScroll: true });
     }
 
     return (
@@ -104,7 +128,8 @@ export function Menu({ id, label, opens, trigger: shown, wide = false, children 
                 aria-label={label}
                 hidden={!open}
                 className={cn(
-                    'absolute top-full right-0 z-2 mt-1 max-w-[calc(100vw-24px)] rounded-[19px] border border-edge bg-white p-1.5',
+                    'absolute right-0 z-2 max-w-[calc(100vw-24px)] rounded-[19px] border border-edge bg-white p-1.5',
+                    upward ? 'bottom-full mb-1' : 'top-full mt-1',
                     wide ? 'max-h-[min(420px,60dvh)] w-[360px] overflow-y-auto' : 'w-[252px]',
                     'shadow-[0_8px_26px_#152a501c,0_2px_4px_#182b4710]',
                     open && 'motion-safe:animate-[open_150ms_both]',
@@ -116,20 +141,48 @@ export function Menu({ id, label, opens, trigger: shown, wide = false, children 
     );
 }
 
-export function MenuAction({ icon, onClick, children }: { icon: IconName; onClick: () => void; children: ReactNode }) {
+const action = cn(
+    pressable,
+    'w-full justify-start gap-[11px] p-[11px] text-left text-[15px] font-medium hover:bg-hover max-md:min-h-11',
+);
+
+interface ActionProps {
+    icon: IconName;
+    onClick: () => void;
+    danger?: boolean;
+    children: ReactNode;
+}
+
+export function MenuAction({ icon, onClick, danger = false, children }: ActionProps) {
     return (
         <button
             type="button"
             role="menuitem"
-            className={cn(
-                pressable,
-                'w-full justify-start gap-[11px] p-[11px] text-left text-[15px] font-medium hover:bg-hover',
-            )}
+            className={cn(action, danger && 'text-red hover:bg-blush')}
             onClick={onClick}
         >
-            <Icon name={icon} className="text-sub" />
+            <Icon name={icon} className={danger ? undefined : 'text-sub'} />
             {children}
         </button>
+    );
+}
+
+interface LinkProps {
+    icon: IconName;
+    href: string;
+    download?: string;
+    onClick: () => void;
+    children: ReactNode;
+}
+
+export function MenuLink({ icon, href, download, onClick, children }: LinkProps) {
+    const opens = download === undefined ? { target: '_blank', rel: 'noreferrer' } : { download };
+
+    return (
+        <a role="menuitem" href={href} {...opens} className={action} onClick={onClick}>
+            <Icon name={icon} className="text-sub" />
+            {children}
+        </a>
     );
 }
 

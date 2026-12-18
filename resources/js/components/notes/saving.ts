@@ -256,6 +256,28 @@ async function deliver(opening: string, sending: { request: string; text: Text }
     patch(opening, { sending: null, saving: reply.status === 422 ? 'too_long' : 'refused' });
 }
 
+export function numbered(opening: string): Promise<number | null> {
+    return new Promise((resolve) => {
+        const starting = sessions.get(opening);
+        if (starting && starting.number === null && !starting.sending) {
+            window.clearTimeout(timers.get(opening));
+            void deliver(opening, { request: uuid(), text: starting.draft });
+        }
+        const settle = () => {
+            const session = sessions.get(opening);
+            if (session && session.number === null && session.sending) {
+                return false;
+            }
+            listeners.delete(settle);
+            resolve(session?.number ?? null);
+            return true;
+        };
+        if (!settle()) {
+            listeners.add(settle);
+        }
+    });
+}
+
 export function listening(session: Session | undefined): session is Session {
     return session !== undefined && session.saving === 'idle' && !unsaved(session);
 }

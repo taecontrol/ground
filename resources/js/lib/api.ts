@@ -14,6 +14,7 @@ export async function send<T>(
     data?: unknown,
     headers: Record<string, string> = {},
     signal?: AbortSignal,
+    onUploadProgress?: (event: { progress?: number }) => void,
 ): Promise<Reply<T>> {
     try {
         const response = await http.getClient().request({
@@ -22,6 +23,7 @@ export async function send<T>(
             url,
             data,
             headers: { Accept: 'application/json', ...headers },
+            onUploadProgress,
         });
         if (response.headers['content-type']?.includes('text/html')) {
             return loadWhereTheServerSent();
@@ -35,6 +37,13 @@ export async function send<T>(
             router.flushAll();
         }
     }
+}
+
+export function sendFile<T>(url: string, file: File, onSent: (share: number) => void): Promise<Reply<T>> {
+    const form = new FormData();
+    form.append('file', file);
+
+    return send<T>('post', url, form, {}, undefined, (event) => onSent(event.progress ?? 0));
 }
 
 export function reread(): Promise<boolean> {

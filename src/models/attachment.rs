@@ -28,9 +28,13 @@ impl Attachment {
     }
 
     pub fn opens_in_the_browser(&self) -> bool {
+        self.is_a_picture() || self.content_type.as_deref() == Some("application/pdf")
+    }
+
+    pub fn is_a_picture(&self) -> bool {
         matches!(
             self.content_type.as_deref(),
-            Some("image/png" | "image/jpeg" | "image/gif" | "image/webp" | "application/pdf")
+            Some("image/png" | "image/jpeg" | "image/gif" | "image/webp")
         )
     }
 }

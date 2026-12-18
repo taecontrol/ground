@@ -373,6 +373,7 @@ export default function Space() {
                             onOpenNote: openNote,
                             onClose: closeNote,
                             onHistory: setHistory,
+                            onProblem: setProblem,
                             restored:
                                 typeof history === 'object' && history?.number === note?.number
                                     ? (history ?? undefined)

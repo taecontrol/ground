@@ -23,6 +23,7 @@ pub struct File {
     pub by: Writer,
     pub at: Timestamp,
     pub opens: bool,
+    pub picture: bool,
 }
 
 pub async fn attach(evidence: Evidence, number: i64, upload: &UploadedFile) -> laravel::Result<File> {
@@ -208,6 +209,7 @@ pub async fn forget(notes: db::Builder) -> laravel::Result<()> {
 fn shown(attachment: Attachment, members: &HashMap<i64, crate::models::Member>) -> File {
     File {
         opens: attachment.opens_in_the_browser(),
+        picture: attachment.is_a_picture(),
         by: writer(members, attachment.added_by, attachment.added_client),
         id: attachment.id,
         name: attachment.name,

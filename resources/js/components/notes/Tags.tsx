@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { fill, useLocale } from '@/i18n/locale';
@@ -15,9 +15,10 @@ interface Props {
     tags: string[];
     choices: string[];
     onChange?: (tags: string[]) => void;
+    children?: ReactNode;
 }
 
-export function Tags({ tags, choices, onChange }: Props) {
+export function Tags({ tags, choices, onChange, children }: Props) {
     const { copy } = useLocale();
     const [adding, setAdding] = useState(false);
     const [text, setText] = useState('');
@@ -191,6 +192,7 @@ export function Tags({ tags, choices, onChange }: Props) {
                     )}
                 </>
             )}
+            {children}
         </div>
     );
 }
