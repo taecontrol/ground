@@ -162,11 +162,12 @@ impl Operation for Directory {
     }
 }
 
-pub struct GrantAdmin {
+pub struct SetAdmin {
     pub person: i64,
+    pub is_admin: bool,
 }
 
-impl Operation for GrantAdmin {
+impl Operation for SetAdmin {
     type Output = ();
 
     const RULE: Rule = Rule::Admins;
@@ -175,47 +176,22 @@ impl Operation for GrantAdmin {
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<()> {
         let stamp = permit.stamp();
         let mut person = locked(self.person).await?;
-        if person.is_admin {
+        if person.is_admin == self.is_admin {
             return Ok(());
         }
 
-        update!(person { is_admin: true }).await?;
-        SecurityEvent::by_person(
-            person.member_id,
-            SecurityEventKind::AdminGranted,
-            stamp.author(),
-            stamp.client(),
-        )
-        .await
-    }
-}
+        let kind = if self.is_admin {
+            SecurityEventKind::AdminGranted
+        } else {
+            keep_an_admin().await?;
+            SecurityEventKind::AdminRevoked
+        };
 
-pub struct RevokeAdmin {
-    pub person: i64,
-}
-
-impl Operation for RevokeAdmin {
-    type Output = ();
-
-    const RULE: Rule = Rule::Admins;
-    const CHANGES_MEMBERSHIP: bool = true;
-
-    async fn perform(self, permit: Permit<Self>) -> laravel::Result<()> {
-        let stamp = permit.stamp();
-        let mut person = locked(self.person).await?;
-        if !person.is_admin {
-            return Ok(());
-        }
-        keep_an_admin().await?;
-
-        update!(person { is_admin: false }).await?;
-        SecurityEvent::by_person(
-            person.member_id,
-            SecurityEventKind::AdminRevoked,
-            stamp.author(),
-            stamp.client(),
-        )
-        .await
+        update!(person {
+            is_admin: self.is_admin
+        })
+        .await?;
+        SecurityEvent::by_person(person.member_id, kind, stamp.author(), stamp.client()).await
     }
 }
 
