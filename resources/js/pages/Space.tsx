@@ -13,6 +13,7 @@ import {
 import { CardFilters, CardList, type Filters } from '@/components/spaces/CardList';
 import { Board } from '@/components/spaces/Board';
 import { Tabs } from '@/components/ui/Tabs';
+import { ReferenceErrors, Refusals } from '@/components/notes/CardReference';
 import { NoteList } from '@/components/notes/NoteList';
 import { MovedNotice, PurgeDialog, TrashList, type Purging } from '@/components/notes/Trash';
 import { saved, saveNow, uuid } from '@/components/notes/saving';
@@ -26,7 +27,7 @@ import { PaneEmptyState, emptyStateText } from '@/components/ui/EmptyState';
 import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
 import { Panel } from '@/components/ui/Panel';
-import { useLocale } from '@/i18n/locale';
+import { fill, useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
 import { change, changeAndLand, problemOf, reread, send, takeWord, type Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -101,7 +102,12 @@ const SpaceView = createContext<[View, (view: View) => void] | null>(null);
 
 Space.layout = function SpaceLayout({ children }: { children: ReactNode }) {
     const view = useState<View>(null);
-    return <SpaceView value={view}>{children}</SpaceView>;
+    const { person, space } = usePage<Props>().props;
+    return (
+        <SpaceView value={view}>
+            <ReferenceErrors key={person?.id + ':' + space.id}>{children}</ReferenceErrors>
+        </SpaceView>
+    );
 };
 
 export default function Space() {
@@ -157,6 +163,11 @@ export default function Space() {
               : panel === 'deleting' && space.can_keep
                 ? 'delete'
                 : null;
+    const failures = useContext(Refusals)?.failures;
+    const rejected =
+        failures &&
+        space.on_list &&
+        notes.find((row) => row.number !== note?.number && row.card.value && failures[row.number]);
     const alert = problem && (
         <Message problem className="mb-3">
             {copy[problem]}
@@ -345,6 +356,14 @@ export default function Space() {
                     onLeave={leave}
                 />
             </div>
+            {rejected && (
+                <Message problem className="mx-7 mt-4 flex-none max-md:mx-4">
+                    <Button variant="link" size="sm" onClick={() => openNote(rejected.number)}>
+                        {fill(copy.noteNumber, { n: String(rejected.number) })}
+                    </Button>
+                    {failures[rejected.number].error}
+                </Message>
+            )}
             {!docked && !leaving && !purging && alert && (
                 <div ref={alertBox} className="mx-7 mt-4 flex-none max-md:mx-4">
                     {alert}

@@ -1,8 +1,48 @@
+import { createContext, useContext, useState, type ReactNode } from 'react';
+import type { Card } from '@/types';
 import { useLocale } from '@/i18n/locale';
 import { Icon } from '@/components/ui/Icon';
 import { cn } from '@/lib/cn';
 
 export type ReferenceEdit = { text: string; error?: string };
+
+type Attempt = ReferenceEdit & { base: Card };
+type Failures = Record<number, Attempt>;
+
+export const Refusals = createContext<{
+    failures: Failures;
+    record: (number: number, failure: Attempt | null) => void;
+} | null>(null);
+
+export function ReferenceErrors({ children }: { children: ReactNode }) {
+    const [failures, setFailures] = useState<Failures>({});
+    function record(number: number, failure: Attempt | null) {
+        setFailures((current) => {
+            if (!failure && !current[number]) return current;
+            const next = { ...current };
+            if (failure) next[number] = failure;
+            else delete next[number];
+            return next;
+        });
+    }
+    return <Refusals value={{ failures, record }}>{children}</Refusals>;
+}
+
+export function useReferenceEdit(number: number) {
+    const errors = useContext(Refusals);
+    const [local, setLocal] = useState<Attempt | null>(null);
+    const failure = errors?.failures[number];
+    function update(next: Attempt | null) {
+        if (errors && next?.error && next.base.value) {
+            errors.record(number, next);
+            setLocal(null);
+        } else {
+            if (failure) errors?.record(number, null);
+            setLocal(next);
+        }
+    }
+    return [local ?? failure ?? null, update] as const;
+}
 
 interface Props {
     value: string | null;

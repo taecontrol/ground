@@ -12,7 +12,7 @@ import { fill, useLocale } from '@/i18n/locale';
 import { refresh } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { Assignee, Card, CardRevision, CardState, CardValues, ShownNote } from '@/types';
-import { CardReference, type ReferenceEdit } from './CardReference';
+import { CardReference, useReferenceEdit } from './CardReference';
 import { CardStateIcon } from './CardStateIcon';
 import { dueDate } from './CardHistory';
 import { uuid } from './saving';
@@ -254,7 +254,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
     const { copy, locale } = useLocale();
     const root = useRef<HTMLDivElement>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
-    const [reference, setReference] = useState<(ReferenceEdit & { base: Card }) | null>(null);
+    const [reference, setReference] = useReferenceEdit(note.number);
     const [missing, setMissing] = useState(false);
     const [held, setHeld] = useState<Card | null>(null);
     const [added, setAdded] = useState<CardState[]>([]);
@@ -312,8 +312,17 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                       ? '#card-date'
                       : status;
         const reply = await saveCard(note.number, edit);
-        if (!root.current) return;
         const result = reply.body;
+        if (!root.current) {
+            if (change.kind === 'reference' && !reply.ok) {
+                setReference({
+                    base: reference?.base ?? card,
+                    text: change.external_reference,
+                    error: result?.reference_in_use ? copy.referenceTaken : copy.cardFailed,
+                });
+            }
+            return;
+        }
         if (result?.reference_in_use && (change.kind === 'reference' || change.kind === 'create')) {
             focus('#card-reference', () => {
                 setPending(false);

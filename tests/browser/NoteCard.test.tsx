@@ -1,6 +1,9 @@
+import { http } from '@inertiajs/react';
+import { act } from 'react';
+import { ReferenceErrors } from '@/components/notes/CardReference';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { expect, test } from 'vite-plus/test';
+import { expect, test, vi } from 'vite-plus/test';
 import { NoteCard } from '@/components/notes/NoteCard';
 import { LocaleProvider } from '@/i18n/locale';
 import type { Assignee } from '@/types';
@@ -117,6 +120,53 @@ test('replacing the add action with the state name field keeps the picker open',
         );
         expect(document.activeElement).toBe(state);
     } finally {
+        root.unmount();
+        container.remove();
+    }
+});
+
+test('a duplicate reference rejected after closing the note is still editable on return', async () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    const person = { id: 1, name: 'Ana Sol' };
+    const note = {
+        number: 12,
+        can_write: true,
+        card: { version: 1, value: { state: 2, assignee: person, due: null, external_reference: null } },
+        states: [{ id: 2, en: 'Doing', es: 'En curso', finished: false }],
+        assignees: [person],
+        assignee_has_access: true,
+    };
+    const show = (open: boolean) =>
+        flushSync(() =>
+            root.render(
+                <LocaleProvider initial="en">
+                    <ReferenceErrors>
+                        {open && <NoteCard space="operations" note={note} history={() => {}} />}
+                    </ReferenceErrors>
+                </LocaleProvider>,
+            ),
+        );
+    const reply = Promise.withResolvers<never>();
+    const request = vi.spyOn(http.getClient(), 'request').mockReturnValueOnce(reply.promise);
+    try {
+        show(true);
+        const input = () => container.querySelector<HTMLInputElement>('#card-reference')!;
+        flushSync(() => {
+            input().focus();
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input(), 'order-28');
+            input().dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        input().blur();
+        show(false);
+        await act(async () => {
+            reply.reject({ response: { status: 409, data: JSON.stringify({ reference_in_use: true }) } });
+        });
+        show(true);
+        expect(input().value).toBe('order-28');
+        expect(input().getAttribute('aria-invalid')).toBe('true');
+    } finally {
+        request.mockRestore();
         root.unmount();
         container.remove();
     }
