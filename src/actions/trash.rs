@@ -6,7 +6,7 @@ use serde::Serialize;
 
 use crate::access::{NoteOperation, NotePermit, Refusal, SpaceRule, Stamp};
 use crate::actions::attachments;
-use crate::models::{Change, Member, MemberKind, Note, SpaceEvent, SpaceEventKind};
+use crate::models::{Change, MemberKind, Note, SpaceEvent, SpaceEventKind};
 
 #[derive(Serialize)]
 pub struct Mover {
@@ -115,36 +115,36 @@ impl NoteOperation for PurgeNote {
     }
 }
 
+fn trashed(space: Uuid) -> db::Builder {
+    db::table("notes").filter(col("notes.space_id").eq(space) & col("notes.trashed_at").is_not_null())
+}
+
 pub async fn count(space: Uuid) -> laravel::Result<u64> {
-    Note::query()
-        .filter(Note::space_id.eq(space) & Note::trashed_at.is_not_null())
-        .count()
-        .await
+    trashed(space).count().await
 }
 
 pub async fn list(space: Uuid) -> laravel::Result<Vec<Trashed>> {
-    let notes = Note::query()
-        .filter(Note::space_id.eq(space) & Note::trashed_at.is_not_null())
-        .order_by(Note::trashed_at.desc())
-        .order_by(Note::number.desc())
-        .get()
+    let rows = trashed(space)
+        .join("members", col("members.id").eq(col("notes.trashed_by")))
+        .select([
+            "notes.number",
+            "notes.title",
+            "notes.trashed_at",
+            "members.name",
+            "members.kind",
+        ])
+        .order_by(col("notes.trashed_at").desc())
+        .order_by(col("notes.number").desc())
+        .get::<(i64, String, Timestamp, String, MemberKind)>()
         .await?;
-    let movers: Vec<i64> = notes.iter().filter_map(|note| note.trashed_by).collect();
-    let movers = Member::query().filter(Member::id.is_in(movers)).get().await?;
 
-    Ok(notes
+    Ok(rows
         .into_iter()
-        .filter_map(|note| {
-            let mover = movers.iter().find(|member| Some(member.id) == note.trashed_by)?;
-            Some(Trashed {
-                number: note.number,
-                title: note.title,
-                by: Mover {
-                    name: mover.name.clone(),
-                    kind: mover.kind,
-                },
-                at: note.trashed_at?,
-            })
+        .map(|(number, title, at, name, kind)| Trashed {
+            number,
+            title,
+            by: Mover { name, kind },
+            at,
         })
         .collect())
 }
