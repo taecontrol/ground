@@ -1,9 +1,10 @@
 import { Mark, Node, type JSONContent } from '@tiptap/core';
 import { MarkdownManager } from '@tiptap/markdown';
 import { EditorContent, useEditor } from '@tiptap/react';
-import { useLayoutEffect, useMemo } from 'react';
+import { useLayoutEffect, useMemo, useRef } from 'react';
 import { useLocale } from '@/i18n/locale';
-import { Citations, titlesOf } from './citations';
+import type { NoteCitation, ShownNote } from '@/types';
+import { Citations, redrawCitations, titlesOf } from './citations';
 import { hunks, noteExtensions } from './editor';
 import type { Snapshot } from './NoteHistory';
 import { noteText } from './noteText';
@@ -42,7 +43,8 @@ function plain(node: JSONContent) {
         node.type === 'paragraph' &&
         node.content?.length === 1 &&
         node.content[0].type === 'text' &&
-        !node.content[0].marks?.length
+        !node.content[0].marks?.length &&
+        !node.content[0].text?.includes('#')
     );
 }
 
@@ -62,10 +64,11 @@ function compare(a: JSONContent[], b: JSONContent[]): JSONContent[] {
     });
 }
 
-function Body({ before, after }: { before: Snapshot; after: Snapshot }) {
+function Body({ before, after, citations }: { before: Snapshot; after: Snapshot; citations: NoteCitation[] }) {
     const { copy } = useLocale();
+    const titles = useRef(titlesOf([]));
+    titles.current = titlesOf(before === after ? citations : [...before.citations, ...citations]);
     const options = useMemo(() => {
-        const titles = titlesOf([...before.citations, ...after.citations]);
         const extensions = noteExtensions(false, copy);
         const parser = new MarkdownManager({ extensions });
         const a = parser.parse(before.body).content ?? [];
@@ -87,7 +90,7 @@ function Body({ before, after }: { before: Snapshot; after: Snapshot }) {
                 ...extensions,
                 ...annotations,
                 Citations.configure({
-                    titles: () => titles,
+                    titles: () => titles.current,
                     untitled: () => copy.untitled,
                     onOpen: (number) => window.location.assign(`/notes/${number}`),
                 }),
@@ -100,6 +103,9 @@ function Body({ before, after }: { before: Snapshot; after: Snapshot }) {
     }, [before, after, copy]);
     const editor = useEditor(options, [options]);
     useLayoutEffect(() => {
+        if (editor) redrawCitations(editor.view);
+    }, [editor, citations]);
+    useLayoutEffect(() => {
         if (!editor) return;
         for (const box of editor.view.dom.querySelectorAll<HTMLInputElement>('input[type=checkbox]'))
             box.disabled = true;
@@ -111,13 +117,15 @@ interface Props {
     selected: Snapshot;
     other: Snapshot;
     current: Snapshot;
+    live: ShownNote;
     label: (item: Snapshot) => string;
 }
 
-export function Comparison({ selected, other, current, label }: Props) {
+export function Comparison({ selected, other, current, live, label }: Props) {
     const { copy } = useLocale();
     const [before, after] = selected.text_version < other.text_version ? [selected, other] : [other, selected];
     const single = selected === other;
+    const latest = after === current && live.text_version >= current.text_version ? live.citations : after.citations;
     const tags = changes(before.tags, after.tags, (tag) => tag);
     return (
         <article className="mx-auto w-full max-w-[826px] px-11 pt-8 pb-20 wrap-anywhere motion-safe:animate-[dock_180ms_ease-out_both] @max-[680px]:px-6 @max-[580px]:px-5 @max-[580px]:pt-5 [&_:is(ins,del)]:rounded-[5px] [&_:is(ins,del)]:box-decoration-clone [&_:is(ins,del)]:px-1 [&_:is(ins,del)]:py-px [&_[data-block]]:block [&_[data-block]]:p-2 [&_del]:bg-blush [&_del]:text-red [&_del+ins]:ml-1 [&_ins]:bg-sky [&_ins]:text-deep [&_ins]:decoration-blue [&_ins]:underline-offset-[3px]">
@@ -157,7 +165,7 @@ export function Comparison({ selected, other, current, label }: Props) {
                 ])}
             </div>
             <div className="mt-5 border-t border-rule pt-5">
-                <Body before={before} after={after} />
+                <Body before={before} after={after} citations={latest} />
             </div>
         </article>
     );

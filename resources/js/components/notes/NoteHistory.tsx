@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -27,15 +28,43 @@ interface Props {
 
 function useVersion(url: string | null) {
     const [result, setResult] = useState<{ url: string; text: Snapshot | null } | null>(null);
+    const version = result?.url === url ? result.text : undefined;
+    const hasCitations = useEffectEvent(() => Boolean(version?.citations.length));
     useEffect(() => {
-        if (!url) return;
-        const controller = new AbortController();
-        void send<Snapshot>('get', url, undefined, {}, controller.signal).then((reply) => {
-            if (!controller.signal.aborted) setResult({ url, text: reply.ok ? reply.body : null });
+        if (!url) {
+            setResult(null);
+            return;
+        }
+        let controller: AbortController;
+        function read(path: string) {
+            controller?.abort();
+            controller = new AbortController();
+            const { signal } = controller;
+            void send<Snapshot>('get', path, undefined, {}, signal).then((reply) => {
+                if (signal.aborted) return;
+                const text = reply.ok ? reply.body : null;
+                setResult((last) => {
+                    if (
+                        last?.url === path &&
+                        last.text &&
+                        text &&
+                        JSON.stringify(last.text.citations) === JSON.stringify(text.citations)
+                    )
+                        return last;
+                    return { url: path, text };
+                });
+            });
+        }
+        read(url);
+        const off = router.on('success', () => {
+            if (hasCitations()) read(url);
         });
-        return () => controller.abort();
+        return () => {
+            off();
+            controller.abort();
+        };
     }, [url]);
-    return result?.url === url ? result.text : undefined;
+    return version;
 }
 
 function Unavailable({ retry }: { retry: () => void }) {
@@ -280,6 +309,7 @@ export function NoteHistory({ note, onClose }: Props) {
                         selected={target}
                         other={other}
                         current={current}
+                        live={note}
                         label={stamp}
                     />
                 ) : (
