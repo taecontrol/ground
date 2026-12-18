@@ -266,7 +266,7 @@ async fn history_shows_only_the_last_save_of_each_session_to_any_reader(app: App
     let acme = acme(&app).await?;
     let (number, opening) = create(&app, &acme.marta, &acme.billing, "Terms", "Draft").await;
     let url = format!("/notes/{number}/versions");
-    let get = async |path: &str| app.get(path.to_owned()).with_cookies_from(&acme.li).await;
+    let get = async |path: &str| app.get(path).with_cookies_from(&acme.li).await;
 
     save(&app, &acme.marta, number, opening, Uuid::new_v4(), 1, "Net 30  \n")
         .await

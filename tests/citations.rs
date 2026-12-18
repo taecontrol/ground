@@ -252,6 +252,15 @@ async fn losing_a_space_hides_its_titles_and_citers_from_the_next_read(app: Appl
     )
     .await;
     let rollout = create(&app, &acme.marta, &acme.billing, "Rollout", &format!("See #{margins}.")).await;
+    save(&app, &acme.marta, rollout, 1, &format!("Check #{margins}.")).await;
+    let previous = async || {
+        let response = app
+            .get(format!("/notes/{rollout}/versions/1"))
+            .with_cookies_from(&acme.li)
+            .await;
+        response.assert_ok();
+        citations(&response.json())
+    };
     app.post(format!("/spaces/{}/people", acme.partners))
         .with_cookies_from(&acme.marta)
         .json(json!({ "person": acme.li_person.member_id }))
@@ -266,6 +275,7 @@ async fn losing_a_space_hides_its_titles_and_citers_from_the_next_read(app: Appl
         citers(&shown(&app, &acme.li, refunds).await),
         vec![(margins, "Partners".to_owned())]
     );
+    assert_eq!(previous().await, vec![(margins, Some("Partner margins".to_owned()))]);
     assert_eq!(citable(&app, &acme.li, "partner").await, vec![margins]);
 
     app.delete(format!("/spaces/{}/people/{}", acme.partners, acme.li_person.member_id))
@@ -274,6 +284,7 @@ async fn losing_a_space_hides_its_titles_and_citers_from_the_next_read(app: Appl
         .assert_successful();
 
     assert_eq!(citations(&shown(&app, &acme.li, rollout).await), vec![(margins, None)]);
+    assert_eq!(previous().await, vec![(margins, None)]);
     assert!(citers(&shown(&app, &acme.li, refunds).await).is_empty());
     assert!(citable(&app, &acme.li, "partner").await.is_empty());
 
