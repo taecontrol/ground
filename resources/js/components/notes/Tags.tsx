@@ -106,7 +106,7 @@ export function Tags({ tags, choices, onChange, children }: Props) {
                     ref={addButton}
                     variant="ghost"
                     size="sm"
-                    className="min-h-7 gap-1 px-2 py-1 font-medium hover:text-blue max-md:min-h-9"
+                    className="gap-1 px-2 hover:text-blue"
                     onClick={() => setAdding(true)}
                 >
                     <Icon name="add" className="size-4" />

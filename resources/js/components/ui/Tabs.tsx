@@ -54,7 +54,7 @@ export function Tabs<Id extends string>({ label, tabs, selected, controls, onSel
                     className={cn(
                         pressable,
                         segmented
-                            ? 'h-10 gap-1.5 rounded-small px-3 text-[15px] font-medium text-sub hover:text-blue aria-selected:bg-white aria-selected:font-semibold aria-selected:text-blue aria-selected:shadow-sm max-md:px-2.5 max-md:text-[14px] max-[365px]:px-2'
+                            ? 'h-[30px] gap-[5px] rounded-small px-2.5 text-[14px] font-medium text-sub hover:text-blue aria-selected:bg-white aria-selected:font-semibold aria-selected:text-blue aria-selected:shadow-sm max-md:h-10 max-md:px-[9px] max-[365px]:px-2'
                             : [
                                   'relative h-[46px] rounded-none text-[15px] font-medium text-sub hover:text-blue',
                                   'max-md:text-[14px] max-[375px]:text-[13px]',
@@ -66,7 +66,7 @@ export function Tabs<Id extends string>({ label, tabs, selected, controls, onSel
                     onClick={() => choose(tab.id)}
                     onKeyDown={(event) => move(event, index)}
                 >
-                    {tab.icon && <Icon name={tab.icon} className="size-[18px] max-md:hidden" />}
+                    {tab.icon && <Icon name={tab.icon} className="size-4 max-md:hidden" />}
                     {tab.label}
                 </button>
             ))}

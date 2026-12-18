@@ -260,13 +260,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
                                 {fill(copy.linkExpires, { time: clock(link.expires_at) })}
                             </time>
                         </div>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            className="max-md:w-full"
-                            pendingAnnouncement={copy.cancelLink}
-                            onClick={cancelLink}
-                        >
+                        <Button variant="link" size="sm" pendingAnnouncement={copy.cancelLink} onClick={cancelLink}>
                             {copy.cancelLink}
                         </Button>
                     </li>

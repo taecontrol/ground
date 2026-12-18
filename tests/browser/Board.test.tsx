@@ -16,6 +16,7 @@ async function onBoard(check: (container: HTMLDivElement) => Promise<void>) {
         visibility: 'open',
         on_list: true,
         people: [person],
+        assignees: [person, { id: 3, name: 'Atlas', kind: 'agent' }],
         agents: [],
         states: [
             { id: 1, en: 'To do', es: 'Por hacer', finished: false },
@@ -159,6 +160,48 @@ test('the board shows moves before the server answers and restores the previous 
                 await expect.poll(position).toEqual(before);
                 expect(container.querySelector('[role=alert]')).toBeTruthy();
             }
+        } finally {
+            request.mockRestore();
+        }
+    });
+});
+
+test('a board draft moves between columns and retries an unanswered create with the same identity', async () => {
+    await onBoard(async (container) => {
+        const click = (selector: string) =>
+            flushSync(() => container.querySelector<HTMLButtonElement>(selector)!.click());
+        const title = () => container.querySelector<HTMLInputElement>('input[aria-label="Card title"]')!;
+        const request = vi.spyOn(http.getClient(), 'request');
+        try {
+            click('[aria-label="New card in To do"]');
+            expect(document.activeElement).toBe(title());
+            click('form button[type="submit"]');
+            expect(title().getAttribute('aria-invalid')).toBe('true');
+            flushSync(() => title().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+            await expect.poll(() => document.activeElement?.getAttribute('aria-label')).toBe('New card in To do');
+            expect(request).not.toHaveBeenCalled();
+            click('[aria-label="New card in To do"]');
+            flushSync(() => {
+                title().setRangeText('Restock');
+                title().dispatchEvent(new Event('input', { bubbles: true }));
+            });
+            click('[aria-label="New card in Doing"]');
+            expect(title().value).toBe('Restock');
+            const pending = Promise.withResolvers<never>();
+            request.mockReturnValueOnce(pending.promise).mockRejectedValue(new Error('Offline'));
+            click('form button[type="submit"]');
+            expect(container.querySelector('[data-column="2"] article')?.textContent).toContain('Restock');
+            pending.reject(new Error('Offline'));
+            await expect.poll(() => title()?.value).toBe('Restock');
+            expect(container.querySelector('[role=alert]')).toBeTruthy();
+            const creates = () => request.mock.calls.filter(([config]) => config.method === 'post');
+            const original = creates()[0][0].data;
+            expect(original).toMatchObject({ title: 'Restock', card: { state: 2, assignee: 1, due: null } });
+            const attempts = creates().length;
+            click('form button[type="submit"]');
+            await expect.poll(() => creates().length).toBeGreaterThan(attempts);
+            await expect.poll(() => title()?.value).toBe('Restock');
+            for (const [config] of creates()) expect(config.data).toEqual(original);
         } finally {
             request.mockRestore();
         }

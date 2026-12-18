@@ -150,10 +150,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                         <Button
                             variant="primary"
                             size="sm"
-                            className={cn(
-                                'text-[15px] whitespace-nowrap',
-                                !wide && admin && 'min-h-11 flex-auto gap-1.5 px-2',
-                            )}
+                            className="whitespace-nowrap"
                             disabled={busy}
                             onClick={() => {
                                 report(null);
@@ -166,12 +163,9 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                         {admin && (
                             <>
                                 <Button
-                                    variant="outline"
+                                    variant="link"
                                     size="sm"
-                                    className={cn(
-                                        'text-[15px] whitespace-nowrap',
-                                        !wide && 'min-h-11 flex-auto gap-1.5 px-2',
-                                    )}
+                                    className="whitespace-nowrap"
                                     onClick={() => open({ kind: 'invite' })}
                                 >
                                     <Icon name="addPerson" />

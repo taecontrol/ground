@@ -1,5 +1,6 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 import { CardAssignee } from '@/components/notes/CardAssignee';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
 import { saveCard, type CardRow } from '@/components/notes/cards';
@@ -12,11 +13,14 @@ import { fill, useLocale } from '@/i18n/locale';
 import { problemOf, reread, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { dueDate } from '@/lib/dates';
-import type { CardState, ShownSpace } from '@/types';
+import type { Assignee, CardState, ShownSpace, SharedProps } from '@/types';
+import { NewCard, type CardDraft } from './NewCard';
 import { useBoardDrag } from './useBoardDrag';
 
 interface Props {
     space: ShownSpace;
+    draft: CardDraft | null;
+    setDraft: (draft: CardDraft | null) => void;
     cards: CardRow[];
     openNote: (number: number) => void;
     expanded: number[];
@@ -47,11 +51,12 @@ function reordered(ids: number[], from: number, to: number) {
     return order;
 }
 
-export function Board({ space, cards, openNote, poll, expanded, setExpanded }: Props) {
+export function Board({ space, draft, setDraft, cards, openNote, poll, expanded, setExpanded }: Props) {
     const { locale, copy } = useLocale();
     const { states, on_list: editable } = space;
     const [action, setAction] = useState<Move | Saving | Conflict | null>(null);
-    const pending = !poll.polling;
+    const viewer = usePage<SharedProps>().props.person;
+    const pending = !poll.polling || draft?.status === 'saving';
     const [error, setError] = useState('');
     const [announcement, announce] = useState('');
     const root = useRef<HTMLDivElement>(null);
@@ -145,6 +150,66 @@ export function Board({ space, cards, openNote, poll, expanded, setExpanded }: P
         focus(column || problem ? item.state : destination, column ? undefined : item.number);
     }
 
+    function startCard(state: number) {
+        if (draft) {
+            setDraft({ ...draft, state });
+            return;
+        }
+        const assignee = space.assignees.find((p) => p.id === viewer?.id);
+        if (assignee) setDraft({ state, title: '', due: null, assignee, request: uuid(), status: 'editing' });
+    }
+
+    function closeDraft(state: number, saved = false) {
+        flushSync(() => {
+            if (saved) poll.start();
+            setDraft(null);
+        });
+        root.current?.querySelector<HTMLElement>(`[data-column="${state}"] [data-add]`)?.focus({ preventScroll: true });
+    }
+
+    async function create(draft: CardDraft) {
+        if (pending) return;
+        poll.stop();
+        router.cancelAll({ sync: false });
+        setError('');
+        setDraft({ ...draft, status: 'saving' });
+        const { request, state, assignee, due, title } = draft;
+        const reply = await send<{ number: number }>(
+            'post',
+            `/spaces/${space.id}/notes`,
+            {
+                request,
+                opening: request,
+                title: title.trim(),
+                body: '',
+                tags: [],
+                card: { state, assignee: assignee.id, due },
+            },
+            {},
+            AbortSignal.timeout(15000),
+        );
+        router.clearHistory();
+        const fresh = (root.current || window.location.pathname === `/spaces/${space.id}`) && (await reread());
+        if (reply.ok && reply.body?.number) {
+            closeDraft(state, true);
+            if (fresh) announce(copy.cardCreated);
+            else setError(copy.unconfirmed);
+        } else {
+            poll.start();
+            const unknown =
+                !reply.status ||
+                reply.status >= 500 ||
+                reply.status === 408 ||
+                reply.status === 404 ||
+                reply.ok ||
+                draft.status === 'createCardUnknown';
+            setDraft({
+                ...draft,
+                status: unknown ? 'createCardUnknown' : reply.status === 422 ? 'cardInvalid' : 'createCardFailed',
+            });
+        }
+    }
+
     function close() {
         setAction(null);
         if (action?.kind === 'conflict') {
@@ -157,6 +222,8 @@ export function Board({ space, cards, openNote, poll, expanded, setExpanded }: P
     function renderColumn(state: CardState) {
         const id = state.id;
         const rows = columns.get(id)!;
+        const composing = editable && draft?.state === id;
+        const label = fill(copy.newCardIn, { state: state[locale] });
         const hidden = state.finished && !expanded.includes(id);
         const column: ColumnMove = { kind: 'column', state: id, seen: ids };
         const controls = action?.kind === 'column' && action.state === id;
@@ -176,14 +243,16 @@ export function Board({ space, cards, openNote, poll, expanded, setExpanded }: P
                     <h2
                         id={`column-${id}`}
                         className={cn(
-                            'flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 font-semibold',
+                            'flex min-h-9 min-w-0 flex-1 items-center gap-2 px-2 font-semibold max-md:min-h-11',
                             editable && 'cursor-grab select-none',
                         )}
                         onPointerDown={(e) => editable && e.pointerType !== 'touch' && start(e, column)}
                     >
                         <CardStateIcon state={state} />
                         <span className="wrap-anywhere">{state[locale]}</span>
-                        <span className="text-[14px] font-normal text-sub">{rows.length}</span>
+                        <span className="text-[14px] font-normal text-sub">
+                            {rows.length + Number(composing && draft.status === 'saving')}
+                        </span>
                     </h2>
                     {editable && (
                         <div
@@ -202,10 +271,20 @@ export function Board({ space, cards, openNote, poll, expanded, setExpanded }: P
                                 icon="grip"
                                 label={fill(copy.moveColumn, { state: state[locale] })}
                                 aria-expanded={controls}
-                                className="size-10 cursor-grab touch-none hover:bg-hover aria-expanded:bg-hover max-md:size-11"
+                                className="size-[34px] cursor-grab touch-none hover:bg-hover aria-expanded:bg-hover max-md:size-11"
                                 onPointerDown={(e) => start(e, column)}
                                 onClick={() => setAction(controls ? null : column)}
                             />
+                            {!state.finished && !composing && draft?.status !== 'createCardUnknown' && (
+                                <IconButton
+                                    icon="add"
+                                    data-add=""
+                                    label={label}
+                                    hint
+                                    className="size-[30px] hover:bg-selected hover:text-blue focus-visible:bg-selected focus-visible:text-blue max-md:size-11"
+                                    onClick={() => startCard(id)}
+                                />
+                            )}
                             {controls && (
                                 <div className="flex w-full justify-end">
                                     {[-1, 1].map((by) => {
@@ -229,16 +308,31 @@ export function Board({ space, cards, openNote, poll, expanded, setExpanded }: P
                         </div>
                     )}
                 </header>
+                {composing &&
+                    (draft.status === 'saving' ? (
+                        <article aria-busy="true" className="rounded-button border border-rule bg-white p-3.5">
+                            {cardContent(draft.title.trim(), draft.assignee, draft.due, false)}
+                        </article>
+                    ) : (
+                        <NewCard
+                            label={label}
+                            draft={draft}
+                            people={space.assignees}
+                            change={setDraft}
+                            cancel={() => closeDraft(id)}
+                            submit={() => void create(draft)}
+                        />
+                    ))}
                 {state.finished && rows.length > 0 && (
                     <Button
-                        variant="outline"
+                        variant="link"
                         size="sm"
                         className={cn(
-                            'text-blue',
+                            'ml-1 self-start',
                             hidden &&
                                 drag?.item.kind === 'card' &&
                                 drag.destination === id &&
-                                'border-dashed border-blue bg-sky',
+                                'border border-dashed border-blue bg-sky',
                         )}
                         aria-expanded={!hidden}
                         onClick={() => setExpanded(hidden ? [...expanded, id] : expanded.filter((v) => v !== id))}
@@ -263,6 +357,22 @@ export function Board({ space, cards, openNote, poll, expanded, setExpanded }: P
                         return renderCard(row);
                     })}
             </section>
+        );
+    }
+
+    function cardContent(title: string, assignee: Assignee, due: string | null, lostAccess: boolean) {
+        return (
+            <>
+                <span className={cn('block leading-5 font-semibold wrap-anywhere', editable && 'pr-8')}>{title}</span>
+                <span className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-sub">
+                    <CardAssignee assignee={assignee} lostAccess={lostAccess} view="board" />
+                    {due && (
+                        <time className="ml-auto" dateTime={due}>
+                            {dueDate(due, locale)}
+                        </time>
+                    )}
+                </span>
+            </>
         );
     }
 
@@ -294,17 +404,7 @@ export function Board({ space, cards, openNote, poll, expanded, setExpanded }: P
                     onPointerDown={(e) => editable && e.pointerType !== 'touch' && start(e, card)}
                     onClick={() => openNote(row.number)}
                 >
-                    <span className={cn('block leading-5 font-semibold wrap-anywhere', editable && 'pr-8')}>
-                        {title}
-                    </span>
-                    <span className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-sub">
-                        <CardAssignee assignee={assignee} lostAccess={!row.assignee_has_access} view="board" />
-                        {due && (
-                            <time className="ml-auto" dateTime={due}>
-                                {dueDate(due, locale)}
-                            </time>
-                        )}
-                    </span>
+                    {cardContent(title, assignee, due, !row.assignee_has_access)}
                 </button>
                 {editable && (
                     <IconButton
@@ -333,9 +433,6 @@ export function Board({ space, cards, openNote, poll, expanded, setExpanded }: P
                 <Message problem className="mx-6 mb-3 max-md:mx-3">
                     {error}
                 </Message>
-            )}
-            {editable && cards.length === 0 && (
-                <p className="mx-7 mb-3 text-[15px] text-sub max-md:mx-4">{copy.emptyBoard}</p>
             )}
             <div
                 {...bindings}
@@ -371,7 +468,7 @@ export function Board({ space, cards, openNote, poll, expanded, setExpanded }: P
             {(action?.kind === 'card' || action?.kind === 'conflict') && editable && (
                 <Dialog title={action.title} onClose={close} align="start">
                     {action.kind === 'conflict' && <p role="alert">{action.message}</p>}
-                    <DialogActions>
+                    <DialogActions className={action.kind === 'card' ? 'items-stretch' : undefined}>
                         {action.kind === 'card' &&
                             states
                                 .filter((s) => s.id !== action.state)

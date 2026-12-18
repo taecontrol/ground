@@ -108,6 +108,7 @@ export type SpacePanel =
     | 'trash';
 
 export interface ShownSpace extends ListedSpace {
+    assignees: Assignee[];
     states: CardState[];
     is_admin: boolean;
     on_list: boolean;

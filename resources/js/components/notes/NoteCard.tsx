@@ -2,6 +2,7 @@ import { useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { StateEditor, type SavedState } from '@/components/spaces/States';
 import { Button } from '@/components/ui/Button';
+import { DateInput } from '@/components/ui/DateInput';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuAction, MenuEntry } from '@/components/ui/Menu';
@@ -19,23 +20,6 @@ import { uuid } from './saving';
 
 type Draft = Omit<CardValues, 'assignee'> & { assignee: Assignee | null };
 type Issue = { edit: Edit; conflict: CardRevision | null; invalid: boolean };
-
-function Calendar() {
-    return (
-        <svg
-            className="size-6 text-sub"
-            viewBox="0 0 24 24"
-            aria-hidden
-            fill="none"
-            stroke="currentColor"
-            strokeLinecap="round"
-            strokeWidth="1.7"
-        >
-            <rect x="4" y="5.5" width="16" height="14.5" rx="3" />
-            <path d="M8 3.5v4m8-4v4m-12 3h16" />
-        </svg>
-    );
-}
 
 const value = 'flex items-center gap-2 text-[15px] font-medium text-ink';
 const staticValue = 'min-h-10 px-2.5 max-md:min-h-11';
@@ -180,7 +164,7 @@ function Due({
     const { copy, locale } = useLocale();
     const dateValue = (
         <>
-            <Calendar />
+            <Icon name="calendar" className="size-6 text-sub" />
             <span className={cn(!due && 'text-sub')}>{due ? dueDate(due, locale) : copy.noDate}</span>
         </>
     );
@@ -197,14 +181,11 @@ function Due({
                                 'relative rounded-button hover:bg-tint has-focus-visible:outline-3 has-focus-visible:outline-focus',
                             )}
                         >
-                            <input
+                            <DateInput
                                 key={due ?? ''}
-                                type="date"
                                 id="card-date"
                                 aria-label={copy.cardDue}
-                                className="peer absolute inset-0 h-full w-full cursor-pointer rounded-button px-2.5 opacity-0 focus-visible:opacity-100 focus-visible:outline-none [&::-webkit-calendar-picker-indicator]:absolute [&::-webkit-calendar-picker-indicator]:inset-0 [&::-webkit-calendar-picker-indicator]:size-full [&::-webkit-calendar-picker-indicator]:cursor-pointer [&::-webkit-calendar-picker-indicator]:opacity-0"
-                                min="0001-01-01"
-                                max="9999-12-31"
+                                className="rounded-button px-2.5"
                                 defaultValue={due ?? ''}
                                 onKeyDown={(e) => {
                                     if (

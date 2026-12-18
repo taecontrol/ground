@@ -1,5 +1,5 @@
 import { Field, FieldControl, FieldDescription, FieldLabel } from '@ui-sdk/react/field';
-import type { ReactNode } from 'react';
+import { useId, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
 const controls = {
@@ -112,5 +112,25 @@ export function TextField({
                 </FieldDescription>
             )}
         </Field>
+    );
+}
+
+export function InlineTextField({ error, ...props }: ComponentProps<'input'> & { error: string | null }) {
+    const id = useId();
+    return (
+        <>
+            <input
+                type="text"
+                aria-invalid={!!error}
+                aria-describedby={error ? id : undefined}
+                className="block min-h-[30px] w-full border-b border-rule text-[16px] leading-5 font-semibold caret-blue placeholder:text-sub focus:border-blue focus:outline-none aria-invalid:border-red"
+                {...props}
+            />
+            {error && (
+                <p id={id} role="alert" className="mt-1.5 text-red">
+                    {error}
+                </p>
+            )}
+        </>
     );
 }

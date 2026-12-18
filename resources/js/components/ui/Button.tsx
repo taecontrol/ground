@@ -9,20 +9,21 @@ export const pressable =
 const variants = {
     outsideOutline:
         'border-sky bg-transparent text-white enabled:hover:bg-field disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
-    primary: 'border-transparent bg-blue text-white hover:bg-field',
-    secondary: 'border-rule bg-tint text-ink hover:bg-canvas',
+    primary: 'bg-blue text-white hover:bg-field',
+    secondary: 'bg-transparent text-ink hover:bg-hover',
+    soft: 'bg-sky font-semibold text-deep hover:bg-selected',
     outline: 'border-rule bg-white text-ink hover:bg-tint',
-    danger: 'border-transparent bg-red text-white hover:bg-red hover:brightness-90',
-    ghost: 'border-transparent bg-transparent text-sub hover:bg-tint',
+    danger: 'bg-red text-white hover:bg-red hover:brightness-90',
+    ghost: 'bg-transparent text-sub hover:bg-tint',
     plain: 'justify-start border-0 bg-white text-ink hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
     outside:
         'border-0 px-3.5 py-0 text-[16px] text-sky enabled:hover:bg-field enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
-    link: 'border-0 px-3.5 py-0 text-blue hover:bg-tint',
+    link: 'text-blue hover:bg-hover',
 };
 
 const sizes = {
-    sm: 'min-h-10 px-[13px] py-2 text-[14px]',
-    md: 'min-h-11 px-[17px] py-2.5 text-[15px]',
+    sm: 'min-h-[30px]',
+    md: 'min-h-[34px]',
 };
 
 interface Props extends Omit<ButtonProps, 'className' | 'children' | 'render'> {
@@ -35,7 +36,21 @@ interface Props extends Omit<ButtonProps, 'className' | 'children' | 'render'> {
 }
 
 export function Button({ variant = 'secondary', size = 'md', href, over, className, children, ...props }: Props) {
-    const classes = cn(pressable, 'border aria-busy:opacity-75', sizes[size], variants[variant], className);
+    const compact =
+        variant !== 'outside' && variant !== 'outsideOutline' && variant !== 'outline' && variant !== 'plain';
+    const classes = cn(
+        pressable,
+        'aria-busy:opacity-75',
+        compact
+            ? [
+                  sizes[size],
+                  'gap-[5px] rounded-small px-[9px] text-[14px] leading-[1.3] font-medium [&>svg]:size-4',
+                  'max-md:relative max-md:my-[5px] max-md:min-h-[34px] max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-[5px]',
+              ]
+            : 'min-h-11 border px-[17px] py-2.5 text-[15px]',
+        variants[variant],
+        className,
+    );
 
     if (href !== undefined) {
         return (
