@@ -15,7 +15,7 @@ import { Message } from '@/components/ui/Message';
 import { Panel } from '@/components/ui/Panel';
 import { useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
-import { change, changeAndLand, problemOf, reread, send, type Problem } from '@/lib/api';
+import { change, changeAndLand, problemOf, reread, send, takeWord, type Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { closePanels, showSpace, stepBack } from '@/lib/overlay';
 import { usePhoneWidth } from '@/lib/viewport';
@@ -83,7 +83,10 @@ function focusSoon(selector: string) {
 export default function Space() {
     const { space, panel, community, notes, note, creating } = usePage<Props>().props;
     const { copy } = useLocale();
-    const [problem, setProblem] = useState<Problem | null>(null);
+    const [problem, setProblem] = useState<Problem | null>(() => {
+        const word = takeWord();
+        return word && 'problem' in word ? word.problem : null;
+    });
     const alertBox = useRef<HTMLDivElement>(null);
     const [left, setLeft] = useState(false);
     const [moved, setMoved] = useState<number | null>(null);
@@ -175,7 +178,7 @@ export default function Space() {
     }
 
     async function trashNote(number: number) {
-        await saveNow(space.id);
+        await saveNow(space.id, number);
         if (!saved(number)) {
             setProblem('actionFailed');
             return;
@@ -188,7 +191,9 @@ export default function Space() {
         }
         setProblem(null);
         setMoved(number);
-        showSpace(base, null);
+        if (window.location.pathname === `/notes/${number}`) {
+            showSpace(base, null);
+        }
     }
 
     async function undo(number: number) {
@@ -205,14 +210,7 @@ export default function Space() {
     }
 
     async function purge(entry: Purging) {
-        const failed = await changeAndLand('delete', `${base}/trash/${entry.number}`, `${base}/trash`);
-        setProblem(failed);
-        if (!failed) {
-            setPurging(null);
-            if (moved === entry.number) {
-                setMoved(null);
-            }
-        }
+        setProblem(await changeAndLand('delete', `${base}/trash/${entry.number}`, `${base}/trash`, 'land'));
     }
 
     function keepPurging(entry: Purging) {

@@ -157,7 +157,7 @@ export function TrashedBand({
                 <p className="min-w-[min(100%,240px)] flex-1 text-[15px] leading-[1.45] text-ink">
                     {fill(copy.trashedOn, { name: mover.name, date: day(at, locale) })}
                 </p>
-                <div className="flex flex-none flex-wrap gap-1.5">
+                <div className="flex max-w-full flex-wrap gap-1.5">
                     <Button
                         variant="primary"
                         size="sm"
