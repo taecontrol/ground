@@ -38,6 +38,12 @@ function told(line: HistoryLine, copy: Copy, community: string): string {
             return fill(copy.historyGuideSet, values);
         case 'guide_cleared':
             return fill(copy.historyGuideCleared, values);
+        case 'note_trashed':
+            return fill(copy.historyNoteTrashed, values);
+        case 'note_restored':
+            return fill(copy.historyNoteRestored, values);
+        case 'note_purged':
+            return fill(copy.historyNotePurged, values);
     }
 }
 

@@ -52,7 +52,7 @@ pub async fn resolve(readable: db::Builder, body: &str) -> laravel::Result<Vec<C
         return Ok(Vec::new());
     }
     let titles: HashMap<i64, String> = db::table("notes")
-        .filter(col("number").is_in(&numbers) & col("space_id").is_in(readable))
+        .filter(col("number").is_in(&numbers) & col("space_id").is_in(readable) & col("trashed_at").is_null())
         .select(["number", "title"])
         .get::<(i64, String)>()
         .await?
@@ -73,7 +73,10 @@ pub async fn citers(readable: db::Builder, number: i64) -> laravel::Result<Vec<C
         .join("notes as note", col("note.id").eq(col("citation.note_id")))
         .join("spaces as space", col("space.id").eq(col("note.space_id")))
         .filter(
-            col("citation.number").eq(number) & col("note.number").ne(number) & col("note.space_id").is_in(readable),
+            col("citation.number").eq(number)
+                & col("note.number").ne(number)
+                & col("note.space_id").is_in(readable)
+                & col("note.trashed_at").is_null(),
         )
         .order_by(col("note.text_at").desc())
         .order_by(col("note.number").desc())
@@ -104,7 +107,7 @@ impl Operation for FindCitable {
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Vec<Citable>> {
         let readable = db::table("notes as note")
             .join("spaces as space", col("space.id").eq(col("note.space_id")))
-            .filter(col("note.space_id").is_in(permit.readable_spaces()))
+            .filter(col("note.space_id").is_in(permit.readable_spaces()) & col("note.trashed_at").is_null())
             .order_by(col("note.text_at").desc())
             .order_by(col("note.number").desc())
             .select(["note.number", "note.title", "space.id", "space.name"]);

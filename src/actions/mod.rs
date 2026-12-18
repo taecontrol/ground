@@ -10,3 +10,4 @@ pub mod security_history;
 pub mod sessions;
 pub mod setup;
 pub mod spaces;
+pub mod trash;

@@ -7,6 +7,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::access::{Operation, Permit, Reached, Refusal, Rule, SpaceOperation, SpacePermit, SpaceRule, Stamp};
+use crate::actions::trash;
 use crate::models::{
     Change, Member, Note, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, SpacePurge, Visibility,
 };
@@ -228,6 +229,7 @@ pub enum Panel {
     Closing,
     Deleting,
     Leaving,
+    Trash,
 }
 
 #[derive(Serialize)]
@@ -264,6 +266,8 @@ pub struct Shown {
     pub people: Vec<OnList>,
     pub candidates: Option<Vec<OnList>>,
     pub history: Option<Vec<HistoryLine>>,
+    pub trash_count: Option<u64>,
+    pub trash: Option<Vec<trash::Trashed>>,
 }
 
 pub struct ShowSpace {
@@ -322,6 +326,17 @@ impl SpaceOperation for ShowSpace {
             None
         };
 
+        let trash_count = if on_list {
+            Some(trash::count(permit.space().id).await?)
+        } else {
+            None
+        };
+        let trash = if on_list && self.panel == Some(Panel::Trash) {
+            Some(trash::list(permit.space().id).await?)
+        } else {
+            None
+        };
+
         Ok(Shown {
             space: Listed::of(permit.space()),
             is_admin: permit.actor().is_admin,
@@ -330,6 +345,8 @@ impl SpaceOperation for ShowSpace {
             people,
             candidates,
             history,
+            trash_count,
+            trash,
         })
     }
 }
@@ -410,7 +427,7 @@ impl SpaceOperation for SetGuide {
 
 async fn note_in(space: &Space, number: i64) -> laravel::Result<()> {
     let found = Note::query()
-        .filter(Note::number.eq(number) & Note::space_id.eq(space.id))
+        .filter(Note::number.eq(number) & Note::space_id.eq(space.id) & Note::trashed_at.is_null())
         .exists()
         .await?;
     if found { Ok(()) } else { Err(Refusal::NotFound.into()) }

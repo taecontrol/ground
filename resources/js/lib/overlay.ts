@@ -22,15 +22,21 @@ const PANEL_PATHS: Record<SpacePanel, string> = {
     closing: 'settings/members-only',
     deleting: 'settings/delete',
     leaving: 'leave',
+    trash: 'trash',
 };
 
-export function showSpace(base: string, panel: SpacePanel | null, shown?: () => void): void {
+export function showSpace(
+    base: string,
+    panel: SpacePanel | null,
+    shown?: () => void,
+    known: (props: Record<string, unknown>) => Record<string, unknown> = () => ({}),
+): void {
     router.cancelAll({ async: false });
     router.push({
         url: panel ? `${base}/${PANEL_PATHS[panel]}` : base,
         preserveScroll: true,
         preserveState: true,
-        props: (props) => ({ ...props, panel, note: null, creating: undefined }),
+        props: (props) => ({ ...props, ...known(props), panel, note: null, creating: undefined }),
         onSuccess: () => {
             shown?.();
             router.reload({ only: ['space', 'notes', 'panel'], async: true });

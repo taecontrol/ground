@@ -15,6 +15,7 @@ interface Props {
     onHistory: () => void;
     onJoin: () => void;
     onLeave: () => void;
+    onTrash: () => void;
 }
 
 const faces = ['bg-selected text-deep', 'bg-sky text-blue', 'bg-canvas text-ink max-md:hidden'];
@@ -78,7 +79,15 @@ export function SpaceHeader({ space, panel, last, onPeople, ...menu }: Props) {
     );
 }
 
-function SpaceMenu({ space, last, onSettings, onHistory, onJoin, onLeave }: Omit<Props, 'panel' | 'onPeople'>) {
+function SpaceMenu({
+    space,
+    last,
+    onSettings,
+    onHistory,
+    onJoin,
+    onLeave,
+    onTrash,
+}: Omit<Props, 'panel' | 'onPeople'>) {
     const { copy } = useLocale();
 
     return (
@@ -93,6 +102,16 @@ function SpaceMenu({ space, last, onSettings, onHistory, onJoin, onLeave }: Omit
                     <MenuAction icon="history" onClick={choose(onHistory)}>
                         {copy.spaceHistory}
                     </MenuAction>
+                    {space.trash_count !== null && (
+                        <MenuAction icon="trash" onClick={choose(onTrash)}>
+                            <span className="flex min-w-0 flex-1 items-baseline justify-between gap-2">
+                                {copy.trash}
+                                {space.trash_count > 0 && (
+                                    <span className="text-[14px] font-medium text-sub">{space.trash_count}</span>
+                                )}
+                            </span>
+                        </MenuAction>
+                    )}
                     <MenuDivider />
                     {last ? (
                         <p className="px-3 py-2 text-[14px]">{copy.lastMember}</p>

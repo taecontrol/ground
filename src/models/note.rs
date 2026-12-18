@@ -21,6 +21,8 @@ pub struct Note {
     pub text_client: Client,
     pub text_at: Timestamp,
     pub text_opening: Option<Uuid>,
+    pub trashed_at: Option<Timestamp>,
+    pub trashed_by: Option<i64>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }

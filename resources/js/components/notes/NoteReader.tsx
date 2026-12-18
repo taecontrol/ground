@@ -3,7 +3,7 @@ import { EditorContent } from '@tiptap/react';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
-import { Menu, MenuAction } from '@/components/ui/Menu';
+import { Menu, MenuAction, MenuDivider } from '@/components/ui/Menu';
 import { fill, useLocale } from '@/i18n/locale';
 import { send } from '@/lib/api';
 import { cn } from '@/lib/cn';
@@ -17,6 +17,7 @@ import { begin, edit, hear, listening, readyForHistory, release, resume, useSess
 import { slashStore } from './slash';
 import { Tags } from './Tags';
 import { noteText } from './noteText';
+import { InTrashMark, TrashedBand, type Purging } from './Trash';
 
 export { NoteHistory } from './NoteHistory';
 
@@ -28,6 +29,9 @@ interface Props {
     joinPrompt: ReactNode;
     guide: boolean;
     onGuide?: (number: number, on: boolean) => void;
+    onTrash?: (number: number) => void;
+    onRestore?: (number: number) => void;
+    onPurge?: (entry: Purging) => void;
     onOpenNote: (number: number) => void;
     onClose: () => void;
     onHistory: (number: number) => void;
@@ -56,6 +60,9 @@ export function NoteReader({
     joinPrompt,
     guide,
     onGuide,
+    onTrash,
+    onRestore,
+    onPurge,
     onOpenNote,
     onClose,
     onHistory,
@@ -81,6 +88,7 @@ export function NoteReader({
     const titleField = useRef<HTMLTextAreaElement>(null);
     const header = useRef<HTMLDivElement>(null);
     const number = session?.number ?? note?.number ?? null;
+    const trashed = note?.trashed ?? null;
     const last = session?.last;
     const [heard, setHeard] = useState<Basis | null>(null);
     const slashOpen = useSyncExternalStore(slashStore.subscribe, () => slashStore.get().open);
@@ -171,6 +179,7 @@ export function NoteReader({
                     by: last.by,
                     at: last.at,
                     can_write: true,
+                    trashed: null,
                     citations: last.citations,
                     cited_by: [],
                 } satisfies ShownNote,
@@ -249,13 +258,14 @@ export function NoteReader({
                 <span className="font-semibold text-ink">
                     {number === null ? copy.newNote : fill(copy.noteNumber, { n: String(number) })}
                 </span>
-                {guide && <GuideMark />}
+                {guide && !trashed && <GuideMark />}
+                {trashed && <InTrashMark />}
                 <div className="ml-auto flex items-center gap-0.5">
                     <span role="status" className="mr-1 text-[13px]">
                         {status}
                     </span>
                     <CitedIn citers={note?.cited_by ?? []} here={space} onOpen={onOpenNote} />
-                    {number !== null && (
+                    {number !== null && !trashed && (
                         <Menu id="note-menu" label={copy.noteMenu}>
                             {(choose) => (
                                 <>
@@ -274,6 +284,12 @@ export function NoteReader({
                                             onClick={choose(() => onGuide(number, !guide))}
                                         >
                                             {guide ? copy.clearGuide : copy.setGuide}
+                                        </MenuAction>
+                                    )}
+                                    {onTrash && <MenuDivider />}
+                                    {onTrash && (
+                                        <MenuAction icon="trash" onClick={choose(() => onTrash(number))}>
+                                            {copy.moveToTrash}
                                         </MenuAction>
                                     )}
                                 </>
@@ -315,6 +331,15 @@ export function NoteReader({
                             {fill(copy.alsoChanged, { names: session.also.map((writer) => writer.name).join(', ') })}
                         </span>
                     </span>
+                )}
+                {trashed && note && onRestore && onPurge && (
+                    <TrashedBand
+                        number={note.number}
+                        mover={trashed.by}
+                        at={trashed.at}
+                        onRestore={() => onRestore(note.number)}
+                        onPurge={() => onPurge({ number: note.number, title: note.title })}
+                    />
                 )}
             </div>
             <div data-note-scroll="" className="min-h-0 flex-1 scroll-pt-20 overflow-y-auto">
