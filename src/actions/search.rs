@@ -262,7 +262,7 @@ fn positions(text: &str) -> impl Iterator<Item = (usize, &str)> {
     words(text).map(|word| (text.substr_range(word).unwrap().start, word))
 }
 
-fn fold(text: &str) -> String {
+pub(super) fn fold(text: &str) -> String {
     text.nfd()
         .filter(|c| !is_combining_mark(*c))
         .flat_map(char::to_lowercase)

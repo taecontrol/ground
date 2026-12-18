@@ -2,6 +2,10 @@ type Json = Record<string, unknown>;
 
 export const NAME_LIMIT = 60;
 
+export function passkeyNameInput(value: string) {
+    return value.replace(/\p{Cc}+/gu, ' ');
+}
+
 export function nameProblem(value: string): 'keyNameRequired' | 'keyNameLimit' | null {
     const name = value.trim();
     if (!name) {

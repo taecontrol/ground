@@ -6,6 +6,7 @@ use laravel::stream::TryStreamExt;
 use serde::Serialize;
 
 use crate::access::{Operation, Permit, Rule};
+use crate::actions::search::fold;
 use crate::models::{Note, cited_in};
 
 const MOST_FOUND: usize = 20;
@@ -150,21 +151,5 @@ impl Operation for FindCitable {
 fn words(text: &str) -> Vec<&str> {
     text.split(|c: char| !c.is_alphanumeric())
         .filter(|word| !word.is_empty())
-        .collect()
-}
-
-fn fold(text: &str) -> String {
-    text.chars()
-        .flat_map(char::to_lowercase)
-        .map(|c| match c {
-            'á' | 'à' | 'ä' | 'â' | 'ã' => 'a',
-            'é' | 'è' | 'ë' | 'ê' => 'e',
-            'í' | 'ì' | 'ï' | 'î' => 'i',
-            'ó' | 'ò' | 'ö' | 'ô' | 'õ' => 'o',
-            'ú' | 'ù' | 'ü' | 'û' => 'u',
-            'ñ' => 'n',
-            'ç' => 'c',
-            other => other,
-        })
         .collect()
 }

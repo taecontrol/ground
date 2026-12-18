@@ -287,6 +287,10 @@ async fn the_picker_finds_readable_notes_by_title_words_or_number(app: Applicati
     assert!(citable(&app, &acme.li, ":").await.is_empty());
     assert_eq!(citable(&app, &acme.li, "").await, vec![returns, queue, refunds]);
 
+    let terms = create(&app, &acme.marta, &acme.billing, "Facturacio\u{301}n mensual", "").await;
+    assert_eq!(citable(&app, &acme.li, "facturacion").await, vec![terms]);
+    assert_eq!(citable(&app, &acme.li, "poli%CC%81tica").await, vec![refunds]);
+
     Ok(())
 }
 

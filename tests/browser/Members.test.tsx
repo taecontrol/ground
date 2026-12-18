@@ -41,13 +41,15 @@ test("an admin can open the agent from an owner found by email without seeing th
     flushSync(() => {
         search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     });
-    await expect.poll(() => container.querySelector('section[aria-label="Li Wei"]')).toBeTruthy();
+    await expect.poll(() => document.activeElement?.getAttribute('aria-label')).toBe('Li Wei');
     const owned = [...container.querySelectorAll<HTMLButtonElement>('section[aria-label="Li Wei"] button')].find((b) =>
         b.textContent?.includes('Atlas'),
     )!;
+    owned.focus();
     flushSync(() => owned.click());
     const profile = container.querySelector('section[aria-label="Atlas"]');
     expect(profile).toBeTruthy();
+    await expect.poll(() => document.activeElement === profile).toBe(true);
     expect(profile?.textContent).toContain('Li Wei paused this agent.');
     expect(profile?.textContent).toContain('Unblock');
     expect(profile?.querySelector('select')).toBeNull();
