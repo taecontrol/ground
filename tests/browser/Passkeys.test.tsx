@@ -1,6 +1,7 @@
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { afterEach, expect, test, vi } from 'vite-plus/test';
+import { afterEach, expect, onTestFinished, test, vi } from 'vite-plus/test';
+import { page } from 'vite-plus/test/browser';
 import { Passkeys } from '@/components/passkeys/Passkeys';
 import { LocaleProvider } from '@/i18n/locale';
 import * as api from '@/lib/api';
@@ -85,13 +86,20 @@ test('a confirmed rename leaves later edits ready to save', async () => {
 });
 
 test('a lost cancellation response is settled by the current pairing link', async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    await page.viewport(1366, 900);
     const link = { id: 5, name: 'Tablet', expires_at: '2026-12-01T10:15:00Z' };
     using view = account({ ...ring, link });
     refresh.mockResolvedValueOnce(ring);
     send.mockResolvedValue(lost);
+    view.click('Rename Laptop');
+    view.type('Work laptop');
     const cancel = view.click('Cancel link');
     await expect.poll(() => cancel.getAttribute('aria-busy')).not.toBe('true');
     expect(view.alert()).toBeNull();
+    expect(view.field()?.value).toBe('Work laptop');
+    await expect.poll(() => document.activeElement?.id).toBe('add-key');
 });
 
 test('an unsuccessful pairing link request keeps the chosen device name for retry', async () => {

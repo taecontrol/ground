@@ -75,7 +75,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
 
     useLayoutEffect(() => {
         if (focus) {
-            const target = editing ? null : document.getElementById(focus);
+            const target = editing && focus.startsWith('name-') ? null : document.getElementById(focus);
             target?.focus({ preventScroll: true });
             target?.scrollIntoView({ block: 'nearest' });
             setFocus(null);
