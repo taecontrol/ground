@@ -9,12 +9,6 @@ use laravel::testing::prelude::*;
 
 const PAIRING_HEADER: &str = "x-ground-pairing";
 
-fn base64_url(bytes: &[u8]) -> String {
-    use base64::Engine;
-
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
-}
-
 async fn grant_by_reference(reference: &str) -> laravel::Result<EnrolmentGrant> {
     Ok(EnrolmentGrant::query()
         .filter(EnrolmentGrant::reference.eq(reference))
@@ -140,7 +134,7 @@ async fn the_reference_alone_grants_nothing_until_the_operator_approves(app: App
         .assert_json_path("publicKey.user.displayName", "Ana Morales");
     assert_eq!(
         options.json()["publicKey"]["user"]["id"],
-        json!(base64_url(ana.webauthn_user_handle.as_bytes()))
+        json!(support::base64_url(ana.webauthn_user_handle.as_bytes()))
     );
     assert!(
         options.json()["publicKey"]
@@ -405,15 +399,11 @@ async fn a_duplicate_passkey_from_another_person_rolls_back_recovery(app: Applic
     let ana = support::community().await?;
     let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
     support::passkey(&ana, Some("Ana laptop"), "ana-laptop").await?;
-    let mut marta_key = support::passkey(&marta, Some("Marta laptop"), "marta-laptop").await?;
-    update!(marta_key {
-        credential_id: base64::Engine::decode(
-            &base64::engine::general_purpose::URL_SAFE_NO_PAD,
-            registration()["rawId"].as_str().unwrap()
-        )
-        .unwrap(),
-    })
-    .await?;
+    let credential_id = base64::Engine::decode(
+        &base64::engine::general_purpose::URL_SAFE_NO_PAD,
+        registration()["rawId"].as_str().unwrap(),
+    )?;
+    support::passkey(&marta, Some("Marta laptop"), credential_id).await?;
 
     let req = recovery::request().await?;
     recovery::approve("ana@acme.example", &req.reference).await?;
@@ -610,7 +600,7 @@ async fn finish(app: &Application, request: &recovery::NewRequest) -> TestRespon
         "crossOrigin": false,
     });
     let mut response = registration();
-    response["response"]["clientDataJSON"] = json!(base64_url(client.to_string().as_bytes()));
+    response["response"]["clientDataJSON"] = json!(support::base64_url(client.to_string().as_bytes()));
     app.post("/recover")
         .cookie(recovery::COOKIE, &request.secret)
         .with_cookies_from(&options)

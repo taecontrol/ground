@@ -7,7 +7,6 @@ use app::actions::sessions::{self, Through};
 use app::models::{Passkey, SecurityEventKind, WebauthnCeremony};
 use app::services::Addition;
 use laravel::db::{self, col};
-use laravel::model::update;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
 
@@ -366,11 +365,11 @@ async fn adding_a_passkey_needs_a_fresh_confirmation(app: Application) -> larave
     options.assert_ok();
     assert_eq!(
         options.json()["publicKey"]["user"]["id"],
-        json!(base64_url(ana.webauthn_user_handle.as_bytes()))
+        json!(support::base64_url(ana.webauthn_user_handle.as_bytes()))
     );
     assert_eq!(
         options.json()["publicKey"]["excludeCredentials"][0]["id"],
-        json!(base64_url(support::credential().cred_id()))
+        json!(support::base64_url(b"first"))
     );
 
     app.travel(5.minutes());
@@ -448,18 +447,14 @@ async fn a_passkey_that_already_exists_is_refused_and_spends_nothing(app: Applic
     let ana = support::community().await?;
     let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
     let first = support::passkey(&ana, None, "first").await?;
-    let mut hers = support::passkey(&marta, Some("Phone"), "phone").await?;
-    update!(hers {
-        credential_id: support::credential().cred_id().to_vec(),
-    })
-    .await?;
+    let hers = support::passkey(&marta, Some("Phone"), "phone").await?;
     support::sign_in(&app, &ana).await;
     let confirmed = support::confirmed(&ana, &first).await?;
 
     let refused = access::execute(
         support::evidence(&ana, Some(&confirmed)).await?,
         AddPasskey {
-            credential: support::credential(),
+            credential: hers.credential.0,
             addition: addition(ana.member_id),
         },
     )
@@ -488,7 +483,7 @@ async fn a_confirmation_needs_a_passkey_that_answers_the_challenge(app: Applicat
     options.assert_ok();
     assert_eq!(
         options.json()["publicKey"]["allowCredentials"][0]["id"],
-        json!(base64_url(support::credential().cred_id()))
+        json!(support::base64_url(b"first"))
     );
     assert_eq!(options.json()["publicKey"]["userVerification"], "required");
 
@@ -538,10 +533,4 @@ async fn a_session_starts_only_from_a_passkey_the_person_still_has(app: Applicat
     assert_eq!(support::events(&ana, SecurityEventKind::SignedIn).await?.len(), 1);
 
     Ok(())
-}
-
-fn base64_url(bytes: &[u8]) -> String {
-    use base64::Engine;
-
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }

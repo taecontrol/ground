@@ -4,7 +4,6 @@ use app::actions::pairing::{self, Redemption};
 use app::actions::passkeys::PasskeyRefused;
 use app::models::{PairingLink, Passkey, Person, SecurityEventKind};
 use app::services::Pairing;
-use laravel::model::update;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 
@@ -104,11 +103,11 @@ async fn the_new_device_sees_whose_passkey_it_creates(app: Application) -> larav
     options.assert_ok();
     assert_eq!(
         options.json()["publicKey"]["user"]["id"],
-        json!(base64_url(ana.webauthn_user_handle.as_bytes()))
+        json!(support::base64_url(ana.webauthn_user_handle.as_bytes()))
     );
     assert_eq!(
         options.json()["publicKey"]["excludeCredentials"][0]["id"],
-        json!(base64_url(support::credential().cred_id()))
+        json!(support::base64_url(b"first"))
     );
     app.post("/pair/passkey-options").await.assert_not_found();
 
@@ -281,13 +280,9 @@ async fn a_pairing_link_only_answers_to_its_own_secret(app: Application) -> lara
 #[laravel::test]
 async fn a_passkey_that_already_exists_leaves_the_pairing_link_pending(app: Application) -> laravel::Result<()> {
     let Linked { ana, token, link, .. } = linked(&app).await?;
-    let mut first = Passkey::query().first().await?.expect("the first passkey");
-    update!(first {
-        credential_id: support::credential().cred_id().to_vec(),
-    })
-    .await?;
+    let first = Passkey::query().first().await?.expect("the first passkey");
 
-    let refused = redeem(&token, link.id).await;
+    let refused = pairing::redeem(&token, &Pairing { link_id: link.id }, &first.credential.0).await;
 
     assert!(refused.is_err_and(|error| error.downcast_ref::<PasskeyRefused>().is_some()));
     app.assert_database_count("passkeys", 1).await;
@@ -295,10 +290,4 @@ async fn a_passkey_that_already_exists_leaves_the_pairing_link_pending(app: Appl
     assert!(support::events(&ana, SecurityEventKind::PasskeyAdded).await?.is_empty());
 
     Ok(())
-}
-
-fn base64_url(bytes: &[u8]) -> String {
-    use base64::Engine;
-
-    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }
