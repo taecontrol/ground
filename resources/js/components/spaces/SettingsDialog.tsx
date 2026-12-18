@@ -57,9 +57,8 @@ export function SettingsDialog({ space, review, community, onClose }: Props) {
         const unsolved = problemOf(reply, await reread());
         setProblem(unsolved);
         if (!unsolved || unsolved === 'unanswered') {
-            setDraft(null);
+            setDraft((current) => (current === draft ? null : current));
         }
-        document.querySelector<HTMLElement>('dialog h2')?.focus({ preventScroll: true });
     }
 
     async function leaveWith(word: Word | null) {

@@ -1,6 +1,15 @@
 import { cn } from '@/lib/cn';
 import { Icon, type IconName } from './Icon';
 
+const graphemes = new Intl.Segmenter();
+
+function initials(name: string) {
+    return name
+        .split(/\s+/, 2)
+        .map((part) => graphemes.segment(part).containing(0)?.segment)
+        .join('');
+}
+
 type Props = ({ name: string; icon?: undefined } | { icon: IconName; name?: undefined }) & {
     className?: string;
     iconClassName?: string;
@@ -16,15 +25,7 @@ export function Avatar({ name, icon, className, iconClassName }: Props) {
             )}
             aria-hidden={icon ? undefined : 'true'}
         >
-            {icon ? (
-                <Icon name={icon} className={iconClassName} />
-            ) : (
-                name
-                    .split(/\s+/)
-                    .slice(0, 2)
-                    .map((part) => part[0])
-                    .join('')
-            )}
+            {icon ? <Icon name={icon} className={iconClassName} /> : initials(name)}
         </span>
     );
 }
@@ -60,11 +61,7 @@ export function MemberAvatar({
                     colors[id % 6],
                 )}
             >
-                {m.name
-                    .split(/\s+/)
-                    .slice(0, 2)
-                    .map((n) => n[0])
-                    .join('')}
+                {initials(m.name)}
             </span>
         );
     return (
