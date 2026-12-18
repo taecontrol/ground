@@ -172,17 +172,21 @@ async fn a_live_link_refuses_the_email_of_a_current_person(app: Application) -> 
 #[laravel::test]
 async fn each_address_can_try_only_so_many_accounts_on_one_link(app: Application) -> laravel::Result<()> {
     let admin = support::community().await?;
-    let token = support::link(&app, &support::sign_in(&app, &admin).await).await;
-    let attempt = || {
+    let session = support::sign_in(&app, &admin).await;
+    let token = support::link(&app, &session).await;
+    let attempt = |link: &str| {
         app.post("/invite/passkey-options")
-            .header(HEADER, &token)
+            .header(HEADER, link)
             .json(json!({ "name": "Someone", "email": "ana@acme.example" }))
     };
 
     for _ in 0..10 {
-        attempt().await.assert_status(409);
+        attempt(&token).await.assert_status(409);
     }
-    attempt().await.assert_status(429);
+    attempt(&token).await.assert_status(429);
+    attempt(&token).with_ip([203, 0, 113, 7]).await.assert_status(409);
+    let other = support::link(&app, &session).await;
+    attempt(&other).await.assert_status(409);
 
     Ok(())
 }
