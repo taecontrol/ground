@@ -146,11 +146,9 @@ async fn a_pairing_link_creates_one_passkey_and_then_stops_working(app: Applicat
 
 #[laravel::test]
 async fn a_pairing_link_stops_working_after_fifteen_minutes(app: Application) -> laravel::Result<()> {
+    app.freeze_second();
     let Linked {
-        ana,
-        session,
-        token,
-        link,
+        session, token, link, ..
     } = linked(&app).await?;
 
     app.travel(15.minutes());
@@ -163,11 +161,10 @@ async fn a_pairing_link_stops_working_after_fifteen_minutes(app: Application) ->
     app.post("/pair").header(HEADER, &token).await.assert_not_found();
     assert!(matches!(redeem(&token, link.id).await?, Redemption::Gone));
     app.get("/account")
-        .with_cookies_from(&support::sign_in(&app, &ana).await)
+        .with_cookies_from(&session)
         .await
         .assert_inertia()
         .equals("link", json!(null));
-    drop(session);
     app.assert_database_count("passkeys", 1).await;
 
     Ok(())
