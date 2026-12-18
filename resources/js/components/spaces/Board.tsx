@@ -26,8 +26,9 @@ interface Props {
 }
 
 type CardMove = { kind: 'card'; title: string; number: number; version: number; state: number };
-type ColumnMove = { kind: 'column'; title: string; state: number; seen: number[] };
+type ColumnMove = { kind: 'column'; state: number; seen: number[] };
 type Move = CardMove | ColumnMove;
+type Saving = { kind: 'saving'; item: Move; destination: number };
 type Conflict = {
     kind: 'conflict';
     title: string;
@@ -36,6 +37,9 @@ type Conflict = {
     retry?: CardMove;
     destination: number;
 };
+
+const columnSize = 'min-w-[250px] flex-1 rounded-field p-2 max-md:min-w-[77vw]';
+const liftedShadow = 'shadow-[0_10px_28px_#17203526,0_2px_6px_#17203514]';
 
 function reordered(ids: number[], from: number, to: number) {
     const order = ids.slice();
@@ -47,14 +51,31 @@ function reordered(ids: number[], from: number, to: number) {
 export function Board({ space, notes, openNote, poll, expanded, setExpanded }: Props) {
     const { locale, copy } = useLocale();
     const { states, on_list: editable } = space;
-    const [action, setAction] = useState<Move | Conflict | null>(null);
+    const [action, setAction] = useState<Move | Saving | Conflict | null>(null);
     const pending = !poll.polling;
     const [error, setError] = useState('');
     const [announcement, announce] = useState('');
     const root = useRef<HTMLDivElement>(null);
-    const { drag, bindings, start } = useBoardDrag<Move>(move);
+    const ids = states.map((state) => state.id);
+    const { drag, layer, bindings, start } = useBoardDrag<Move>(ids, move, (item) =>
+        focus(item.state, item.kind === 'card' ? item.number : undefined),
+    );
+    const preview = drag ?? (action?.kind === 'saving' ? action : null);
+    const order =
+        preview?.item.kind === 'column' &&
+        preview.item.seen.length === ids.length &&
+        preview.item.seen.every((id, i) => id === ids[i])
+            ? reordered(ids, preview.item.state, preview.destination)
+            : ids;
     const columns = new Map<number, NoteRow[]>(states.map((s) => [s.id, []]));
-    for (const row of notes) if (row.card.value) columns.get(row.card.value.state)?.push(row);
+    for (const row of notes) {
+        if (!row.card.value) continue;
+        const moving =
+            preview?.item.kind === 'card' &&
+            preview.item.number === row.number &&
+            preview.item.version === row.card.version;
+        columns.get(moving ? preview.destination : row.card.value.state)?.push(row);
+    }
     const name = (id: number) => states.find((s) => s.id === id)![locale];
 
     function focus(id: number, number?: number) {
@@ -63,7 +84,7 @@ export function Board({ space, notes, openNote, poll, expanded, setExpanded }: P
             const header = root.current?.querySelector<HTMLElement>(`[data-column="${id}"] header button`);
             const control = target || header;
             control?.focus({ preventScroll: true });
-            control?.closest('article,header')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+            control?.closest('article,header')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         });
     }
 
@@ -73,7 +94,7 @@ export function Board({ space, notes, openNote, poll, expanded, setExpanded }: P
         const stateName = name(destination);
         poll.stop();
         router.cancelAll({ sync: false });
-        setAction(null);
+        setAction({ kind: 'saving', item, destination });
         setError('');
         const reply = column
             ? await send<never>(
@@ -96,6 +117,7 @@ export function Board({ space, notes, openNote, poll, expanded, setExpanded }: P
         const fresh = await reread();
         poll.start();
         if (!root.current) return;
+        setAction(null);
         const result = reply.body;
         if (fresh && !column && result?.conflict) {
             const { value, version } = result.current;
@@ -138,47 +160,88 @@ export function Board({ space, notes, openNote, poll, expanded, setExpanded }: P
         const id = state.id;
         const rows = columns.get(id)!;
         const hidden = state.finished && !expanded.includes(id);
-        const column: ColumnMove = { kind: 'column', title: state[locale], state: id, seen: states.map((s) => s.id) };
-        const target = drag?.over === id && drag.item.state !== id;
+        const column: ColumnMove = { kind: 'column', state: id, seen: ids };
+        const controls = action?.kind === 'column' && action.state === id;
+        const moving = drag?.item.kind === 'column' && drag.item.state === id;
         return (
             <section
                 key={id}
                 data-column={id}
                 aria-labelledby={`column-${id}`}
                 className={cn(
-                    'flex min-w-[250px] flex-1 flex-col gap-2 rounded-field bg-tint p-2 max-md:min-w-[77vw]',
-                    target && 'bg-sky outline-2 -outline-offset-2 outline-blue',
-                    drag?.item.kind === 'column' && drag.item.state === id && 'opacity-50',
+                    columnSize,
+                    'flex flex-col gap-2 bg-tint',
+                    moving && ['h-full overflow-hidden', liftedShadow],
                 )}
             >
-                <header className="flex items-center">
+                <header className="flex flex-wrap items-center">
                     <h2
                         id={`column-${id}`}
                         className={cn(
                             'flex min-h-11 min-w-0 flex-1 items-center gap-2 px-2 font-semibold',
                             editable && 'cursor-grab select-none',
                         )}
-                        onPointerDown={(e) => editable && e.pointerType === 'mouse' && start(e, column)}
+                        onPointerDown={(e) => editable && e.pointerType !== 'touch' && start(e, column)}
                     >
                         <CardStateIcon state={state} />
                         <span className="wrap-anywhere">{state[locale]}</span>
                         <span className="text-[14px] font-normal text-sub">{rows.length}</span>
                     </h2>
                     {editable && (
-                        <IconButton
-                            icon="more"
-                            label={fill(copy.moveColumn, { state: state[locale] })}
-                            className="size-10 touch-none hover:bg-hover max-md:size-11"
-                            onPointerDown={(e) => start(e, column)}
-                            onClick={() => setAction(column)}
-                        />
+                        <div
+                            className="contents"
+                            onBlur={(event) => {
+                                if (controls && !event.currentTarget.contains(event.relatedTarget)) setAction(null);
+                            }}
+                            onKeyDown={(event) => {
+                                if (event.key === 'Escape' && controls) {
+                                    setAction(null);
+                                    focus(id);
+                                }
+                            }}
+                        >
+                            <IconButton
+                                icon="grip"
+                                label={fill(copy.moveColumn, { state: state[locale] })}
+                                aria-expanded={controls}
+                                className="size-10 cursor-grab touch-none hover:bg-hover aria-expanded:bg-hover max-md:size-11"
+                                onPointerDown={(e) => start(e, column)}
+                                onClick={() => setAction(controls ? null : column)}
+                            />
+                            {controls && (
+                                <div className="flex w-full justify-end">
+                                    {[-1, 1].map((by) => {
+                                        const destination = ids[ids.indexOf(id) + by];
+                                        return (
+                                            destination && (
+                                                <IconButton
+                                                    key={by}
+                                                    icon="back"
+                                                    iconClassName={by === 1 ? 'rotate-180' : ''}
+                                                    label={by === 1 ? copy.moveRight : copy.moveLeft}
+                                                    hint
+                                                    className="size-10 hover:bg-hover max-md:size-11"
+                                                    onClick={() => move(column, destination)}
+                                                />
+                                            )
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
                     )}
                 </header>
                 {state.finished && rows.length > 0 && (
                     <Button
                         variant="outline"
                         size="sm"
-                        className="text-blue"
+                        className={cn(
+                            'text-blue',
+                            hidden &&
+                                drag?.item.kind === 'card' &&
+                                drag.destination === id &&
+                                'border-dashed border-blue bg-sky',
+                        )}
                         aria-expanded={!hidden}
                         onClick={() => setExpanded(hidden ? [...expanded, id] : expanded.filter((v) => v !== id))}
                     >
@@ -187,73 +250,86 @@ export function Board({ space, notes, openNote, poll, expanded, setExpanded }: P
                 )}
                 {!hidden &&
                     rows.map((row) => {
-                        const { assignee, due } = row.card.value!;
-                        const title = row.title.trim() || copy.untitled;
-                        const card: CardMove = {
-                            kind: 'card',
-                            title,
-                            state: id,
-                            number: row.number,
-                            version: row.card.version,
-                        };
-                        return (
-                            <article
-                                key={row.number}
-                                data-card={row.number}
-                                className={cn(
-                                    'relative rounded-button border border-rule bg-white hover:border-blue',
-                                    drag?.item.kind === 'card' && drag.item.number === row.number && 'opacity-50',
-                                )}
-                            >
-                                <button
-                                    type="button"
-                                    className={cn(
-                                        'block w-full rounded-button p-3.5 text-left hover:text-blue',
-                                        editable && 'cursor-grab select-none',
-                                    )}
-                                    onPointerDown={(e) => editable && e.pointerType === 'mouse' && start(e, card)}
-                                    onClick={() => openNote(row.number)}
-                                >
-                                    <span
-                                        className={cn(
-                                            'block leading-5 font-semibold wrap-anywhere',
-                                            editable && 'pr-8',
-                                        )}
-                                    >
-                                        {title}
-                                    </span>
-                                    <span className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-sub">
-                                        <Avatar
-                                            name={assignee.name}
-                                            className="size-6 text-[11px] max-md:size-6 max-md:text-[11px]"
-                                        />
-                                        <span className="min-w-0 flex-1 wrap-anywhere">
-                                            {assignee.name} <AgentBadge writer={assignee} />
-                                            {!row.assignee_has_access && ' · ' + copy.noAccess}
-                                        </span>
-                                        {due && (
-                                            <time className="ml-auto" dateTime={due}>
-                                                {dueDate(due, locale)}
-                                            </time>
-                                        )}
-                                    </span>
-                                </button>
-                                {editable && (
-                                    <IconButton
-                                        icon="more"
-                                        data-move=""
-                                        className="absolute top-1 right-1 size-10 touch-none max-md:size-11"
-                                        label={fill(copy.moveCard, { title })}
-                                        onPointerDown={(e) => start(e, card)}
-                                        onClick={() => setAction(card)}
-                                    />
-                                )}
-                            </article>
-                        );
+                        if (drag?.item.kind === 'card' && drag.item.number === row.number) {
+                            return (
+                                <div
+                                    key={row.number}
+                                    aria-hidden
+                                    className="rounded-button border border-dashed border-blue bg-sky"
+                                    ref={(node) => {
+                                        if (node) node.style.height = drag.box.height + 'px';
+                                    }}
+                                />
+                            );
+                        }
+                        return renderCard(row);
                     })}
             </section>
         );
     }
+
+    function renderCard(row: NoteRow, floating = false) {
+        const { state, assignee, due } = row.card.value!;
+        const title = row.title.trim() || copy.untitled;
+        const card: CardMove = {
+            kind: 'card',
+            title,
+            state,
+            number: row.number,
+            version: row.card.version,
+        };
+        return (
+            <article
+                key={row.number}
+                data-card={row.number}
+                className={cn(
+                    'relative rounded-button border border-rule bg-white hover:border-blue',
+                    floating && ['border-transparent', liftedShadow],
+                )}
+            >
+                <button
+                    type="button"
+                    className={cn(
+                        'block w-full rounded-button p-3.5 text-left hover:text-blue',
+                        editable && 'cursor-grab select-none',
+                    )}
+                    onPointerDown={(e) => editable && e.pointerType !== 'touch' && start(e, card)}
+                    onClick={() => openNote(row.number)}
+                >
+                    <span className={cn('block leading-5 font-semibold wrap-anywhere', editable && 'pr-8')}>
+                        {title}
+                    </span>
+                    <span className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-sub">
+                        <Avatar name={assignee.name} className="size-6 text-[11px] max-md:size-6 max-md:text-[11px]" />
+                        <span className="min-w-0 flex-1 wrap-anywhere">
+                            {assignee.name} <AgentBadge writer={assignee} />
+                            {!row.assignee_has_access && ' · ' + copy.noAccess}
+                        </span>
+                        {due && (
+                            <time className="ml-auto" dateTime={due}>
+                                {dueDate(due, locale)}
+                            </time>
+                        )}
+                    </span>
+                </button>
+                {editable && (
+                    <IconButton
+                        icon="more"
+                        data-move=""
+                        className="absolute top-1 right-1 size-10 touch-none max-md:size-11"
+                        label={fill(copy.moveCard, { title })}
+                        onPointerDown={(e) => start(e, card)}
+                        onClick={() => setAction(card)}
+                    />
+                )}
+            </article>
+        );
+    }
+
+    const floating = drag?.item;
+    const lifted =
+        floating?.kind === 'card' ? notes.find((row) => row.number === floating.number && row.card.value) : null;
+    const liftedColumn = floating?.kind === 'column' ? states.find((s) => s.id === floating.state) : null;
 
     return (
         <div ref={root} aria-busy={pending} className="flex min-h-0 flex-1 flex-col">
@@ -273,21 +349,33 @@ export function Board({ space, notes, openNote, poll, expanded, setExpanded }: P
                 inert={pending}
                 className="mx-6 mb-4 flex min-h-0 flex-1 items-start gap-4 overflow-auto overscroll-contain max-md:mx-3"
             >
-                <div className="flex min-h-full w-full shrink-0 gap-4">{states.map(renderColumn)}</div>
-            </div>
-            {drag && (
                 <div
-                    aria-hidden
-                    className="pointer-events-none fixed top-0 left-0 z-10 max-w-60 truncate rounded-button border border-blue bg-white px-4 py-3 font-semibold shadow-lg"
-                    ref={(node) => {
-                        if (node)
-                            node.style.translate = `${Math.min(drag.x + 10, window.innerWidth - node.offsetWidth - 8)}px ${Math.min(drag.y + 10, window.innerHeight - node.offsetHeight - 8)}px`;
-                    }}
+                    className={cn(
+                        'flex min-h-full w-full shrink-0 gap-4',
+                        drag && 'cursor-grabbing select-none [&_*]:pointer-events-none',
+                    )}
                 >
-                    {drag.item.title}
+                    {order.map((id) =>
+                        liftedColumn?.id === id ? (
+                            <div
+                                key={id}
+                                aria-hidden
+                                className={cn(
+                                    columnSize,
+                                    'bg-sky outline-1 -outline-offset-1 outline-blue outline-dashed',
+                                )}
+                            />
+                        ) : (
+                            renderColumn(states.find((state) => state.id === id)!)
+                        ),
+                    )}
                 </div>
-            )}
-            {action && editable && (
+            </div>
+            <div ref={layer} aria-hidden inert hidden={!drag} className="pointer-events-none fixed top-0 left-0 z-10">
+                {lifted && renderCard(lifted, true)}
+                {liftedColumn && renderColumn(liftedColumn)}
+            </div>
+            {(action?.kind === 'card' || action?.kind === 'conflict') && editable && (
                 <Dialog title={action.title} onClose={close} align="start">
                     {action.kind === 'conflict' && <p role="alert">{action.message}</p>}
                     <DialogActions>
@@ -300,17 +388,6 @@ export function Board({ space, notes, openNote, poll, expanded, setExpanded }: P
                                         {fill(copy.moveTo, { state: s[locale] })}
                                     </Button>
                                 ))}
-                        {action.kind === 'column' &&
-                            [-1, 1].map((by) => {
-                                const destination = action.seen[action.seen.indexOf(action.state) + by];
-                                return (
-                                    destination && (
-                                        <Button key={by} variant="plain" onClick={() => move(action, destination)}>
-                                            {by === 1 ? copy.moveRight : copy.moveLeft}
-                                        </Button>
-                                    )
-                                );
-                            })}
                         {action.kind === 'conflict' && (
                             <>
                                 <Button variant="primary" onClick={close}>
