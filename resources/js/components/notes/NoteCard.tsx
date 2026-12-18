@@ -85,6 +85,7 @@ function Choice({
     options,
     render,
     choose,
+    onOpenChange,
     extra,
 }: {
     id: string;
@@ -94,6 +95,7 @@ function Choice({
     options: Option[];
     render: (option: Option) => ReactNode;
     choose?: (id: number) => void;
+    onOpenChange: (open: boolean) => void;
     extra?: ReactNode;
 }) {
     return (
@@ -103,6 +105,7 @@ function Choice({
                 {choose ? (
                     <Menu
                         id={id}
+                        onOpenChange={onOpenChange}
                         label={[label, selection.name, description].filter(Boolean).join(', ')}
                         trigger={
                             <>
@@ -117,7 +120,7 @@ function Choice({
                                     <MenuEntry
                                         key={option.id}
                                         onClick={close(() => {
-                                            if (option.id !== selection.id) choose(option.id);
+                                            choose(option.id);
                                         })}
                                     >
                                         <span className={cn(value, 'min-h-7 wrap-anywhere')}>
@@ -140,7 +143,15 @@ function Choice({
     );
 }
 
-function Due({ due, changeDue }: { due: string | null; changeDue?: (day: string | null) => void }) {
+function Due({
+    due,
+    changeDue,
+    onTyping,
+}: {
+    due: string | null;
+    changeDue?: (day: string | null, focus?: boolean) => void;
+    onTyping: (active: boolean) => void;
+}) {
     const typing = useRef(false);
     const { copy, locale } = useLocale();
     const dateValue = (
@@ -151,7 +162,6 @@ function Due({ due, changeDue }: { due: string | null; changeDue?: (day: string 
     );
     return (
         <>
-            {' '}
             <dt className="text-sub">{copy.cardDue}</dt>
             <dd className="flex flex-wrap items-center">
                 {changeDue ? (
@@ -176,20 +186,24 @@ function Due({ due, changeDue }: { due: string | null; changeDue?: (day: string 
                                     if (
                                         /^[0-9]$/.test(e.key) ||
                                         ['Backspace', 'Delete', 'ArrowUp', 'ArrowDown'].includes(e.key)
-                                    )
+                                    ) {
+                                        if (!typing.current) onTyping(true);
                                         typing.current = true;
+                                    }
                                     if (e.key === 'Enter' && typing.current) {
                                         e.preventDefault();
                                         e.currentTarget.blur();
                                     }
                                 }}
                                 onPointerDown={() => {
+                                    if (typing.current) onTyping(false);
                                     typing.current = false;
                                 }}
                                 onBlur={(e) => {
                                     if (!typing.current) return;
                                     typing.current = false;
-                                    if (e.target.validity.valid) changeDue(e.target.value || null);
+                                    onTyping(false);
+                                    if (e.target.validity.valid) changeDue(e.target.value || null, false);
                                     else e.target.value = due ?? '';
                                 }}
                                 onChange={(e) => {
@@ -226,7 +240,9 @@ const who = '[aria-controls="card-who"]';
 const status = '[aria-controls="card-state"]';
 const create = '#create-card';
 
-export function NoteCard({ note, history }: { note: ShownNote; history: () => void }) {
+type CardNote = Pick<ShownNote, 'number' | 'can_write' | 'card' | 'states' | 'assignees' | 'assignee_has_access'>;
+
+export function NoteCard({ note, history }: { note: CardNote; history: () => void }) {
     const { copy, locale } = useLocale();
     const root = useRef<HTMLDivElement>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
@@ -247,11 +263,11 @@ export function NoteCard({ note, history }: { note: ShownNote; history: () => vo
         data?.assignee &&
         (note.can_write ? !assignees.some((p) => p.id === data.assignee?.id) : !note.assignee_has_access);
 
-    function focus(selector: string, action: () => void) {
+    function focus(selector: string | null, action: () => void) {
         const here = root.current;
         const move = here?.contains(document.activeElement) || document.activeElement === document.body;
         flushSync(action);
-        if (move) here?.querySelector<HTMLElement>(selector)?.focus();
+        if (move && selector) here?.querySelector<HTMLElement>(selector)?.focus();
     }
 
     function reset() {
@@ -261,7 +277,7 @@ export function NoteCard({ note, history }: { note: ShownNote; history: () => vo
         setMissing(false);
     }
 
-    async function save(edit: Edit) {
+    async function save(edit: Edit, returnFocus = true) {
         setPending(true);
         setIssue(null);
         const { change } = edit;
@@ -278,7 +294,7 @@ export function NoteCard({ note, history }: { note: ShownNote; history: () => vo
         if (!root.current) return;
         const result = reply.body;
         if (result?.current && (reply.ok || result.conflict)) {
-            focus(result.conflict ? '[aria-describedby="card-conflict"]' : target, () => {
+            focus(result.conflict ? '[aria-describedby="card-conflict"]' : returnFocus ? target : null, () => {
                 reset();
                 setPending(false);
                 if (!result.superseded) setSaved(result.current);
@@ -289,6 +305,7 @@ export function NoteCard({ note, history }: { note: ShownNote; history: () => vo
             });
         } else {
             focus('#card-error', () => {
+                if (reply.status !== 422 || !draft) reset();
                 setPending(false);
                 setIssue({ edit, conflict: null, invalid: reply.status === 422 });
             });
@@ -296,14 +313,18 @@ export function NoteCard({ note, history }: { note: ShownNote; history: () => vo
         void refresh(['note', 'space']);
     }
 
-    function submit(change: Change) {
-        void save({ change, seen_card: card.version, request: uuid() });
+    function submit(change: Change, returnFocus = true) {
+        void save({ change, seen_card: card.version, request: uuid() }, returnFocus);
     }
 
-    function changeDue(due: string | null) {
+    function changeDue(due: string | null, returnFocus = true) {
         if (!data || due === data.due) return;
         if (draft) setDraft({ ...draft, due });
-        else submit(due ? { kind: 'date', due } : { kind: 'clear_date' });
+        else submit(due ? { kind: 'date', due } : { kind: 'clear_date' }, returnFocus);
+    }
+
+    function editing(active: boolean) {
+        if (!draft) setHeld(active ? latest : null);
     }
 
     function start() {
@@ -343,17 +364,8 @@ export function NoteCard({ note, history }: { note: ShownNote; history: () => vo
         return copy.applyCard;
     }
     return (
-        <div
-            ref={root}
-            aria-busy={pending}
-            onFocusCapture={() => {
-                if (!held && note.can_write) setHeld(latest);
-            }}
-            onBlurCapture={(event) => {
-                if (!event.currentTarget.contains(event.relatedTarget) && !draft && !issue && !pending) setHeld(null);
-            }}
-        >
-            {!data && !issue && note.can_write && (
+        <div ref={root} aria-busy={pending}>
+            {!data && !issue && !pending && note.can_write && (
                 <Button id="create-card" variant="link" size="sm" className="mt-2 -ml-2.5 px-2.5" onClick={start}>
                     <Icon name="add" />
                     {copy.turnIntoCard}
@@ -365,6 +377,7 @@ export function NoteCard({ note, history }: { note: ShownNote; history: () => vo
                         {data && (
                             <dl className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-5 max-md:gap-x-2">
                                 <Choice
+                                    onOpenChange={editing}
                                     id="card-state"
                                     label={copy.cardState}
                                     selection={state(data.state)}
@@ -386,7 +399,7 @@ export function NoteCard({ note, history }: { note: ShownNote; history: () => vo
                                     extra={
                                         !draft &&
                                         editable && (
-                                            <Menu id="card-actions" label={copy.cardOptions}>
+                                            <Menu onOpenChange={editing} id="card-actions" label={copy.cardOptions}>
                                                 {(choose) => (
                                                     <>
                                                         <MenuAction icon="history" onClick={choose(history)}>
@@ -405,6 +418,7 @@ export function NoteCard({ note, history }: { note: ShownNote; history: () => vo
                                     }
                                 />
                                 <Choice
+                                    onOpenChange={editing}
                                     id="card-who"
                                     label={copy.cardAssignee}
                                     selection={data.assignee ?? { id: 0, name: copy.chooseAssignee }}
@@ -449,7 +463,11 @@ export function NoteCard({ note, history }: { note: ShownNote; history: () => vo
                                         {copy.needAssignee}
                                     </dd>
                                 )}
-                                <Due due={due ?? null} changeDue={editable ? changeDue : undefined} />
+                                <Due
+                                    onTyping={editing}
+                                    due={due ?? null}
+                                    changeDue={editable ? changeDue : undefined}
+                                />
                             </dl>
                         )}
                         {draft && editable && (
@@ -520,13 +538,15 @@ export function NoteCard({ note, history }: { note: ShownNote; history: () => vo
                                             {copy.retryCard}
                                         </Button>
                                     )}
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={() => focus(latest.value ? status : create, reset)}
-                                    >
-                                        {copy.cancel}
-                                    </Button>
+                                    {!draft && (
+                                        <Button
+                                            variant="ghost"
+                                            size="sm"
+                                            onClick={() => focus(latest.value ? status : create, reset)}
+                                        >
+                                            {copy.cancel}
+                                        </Button>
+                                    )}
                                 </div>
                             ))}
                     </div>
