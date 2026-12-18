@@ -10,6 +10,7 @@ import {
     useRef,
     useState,
 } from 'react';
+import { CardFilters, CardList, type Filters } from '@/components/spaces/CardList';
 import { Board } from '@/components/spaces/Board';
 import { Tabs } from '@/components/ui/Tabs';
 import { NoteList } from '@/components/notes/NoteList';
@@ -92,11 +93,14 @@ function focusSoon(selector: string) {
     window.requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }));
 }
 
-type BoardView = { space: string; expanded: number[] } | null;
-const SpaceView = createContext<[BoardView, (view: BoardView) => void] | null>(null);
+type View =
+    | { space: string; tab: 'board'; expanded: number[] }
+    | { space: string; tab: 'list'; filters: Filters }
+    | null;
+const SpaceView = createContext<[View, (view: View) => void] | null>(null);
 
 Space.layout = function SpaceLayout({ children }: { children: ReactNode }) {
-    const view = useState<BoardView>(null);
+    const view = useState<View>(null);
     return <SpaceView value={view}>{children}</SpaceView>;
 };
 
@@ -119,10 +123,13 @@ export default function Space() {
         setProblem('unanswered');
     });
     const [view, setView] = useContext(SpaceView)!;
-    const board = view?.space === space.id;
-    function selectView(tab: 'notes' | 'board') {
-        if (tab === 'notes') setView(null);
-        else if (!board) setView({ space: space.id, expanded: [] });
+    const current = view?.space === space.id ? view : null;
+    const tab = current?.tab ?? 'notes';
+    function selectView(next: 'notes' | 'board' | 'list') {
+        if (next === tab) return;
+        if (next === 'notes') setView(null);
+        else if (next === 'board') setView({ space: space.id, tab: next, expanded: [] });
+        else setView({ space: space.id, tab: next, filters: {} });
     }
 
     const poll = usePoll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' });
@@ -179,7 +186,7 @@ export default function Space() {
     async function join() {
         if (await act('post', `${base}/membership`)) {
             setLeft(false);
-            focusSoon(board ? '#board' : '[data-slot=empty-title]');
+            focusSoon(current ? '#' + tab : '[data-slot=empty-title]');
         }
     }
 
@@ -276,11 +283,12 @@ export default function Space() {
             return;
         }
         showSpace(base, null, () => {
-            if (board) {
+            if (current) {
                 window.requestAnimationFrame(() =>
                     (
-                        document.querySelector<HTMLElement>(`[data-card="${number}"] button`) ??
-                        document.getElementById('board')
+                        document.querySelector<HTMLElement>(
+                            tab === 'board' ? `[data-card="${number}"] button` : `[data-row="${number}"]`,
+                        ) ?? document.getElementById(tab)
                     )?.focus(),
                 );
             } else focusSoon(number ? `[data-row="${number}"]` : '[data-new]');
@@ -348,36 +356,58 @@ export default function Space() {
                 </div>
             )}
             <div className="flex min-h-0 flex-1 max-md:min-h-80">
-                <div className={cn('flex min-h-0 min-w-0 flex-col', reading ? 'contents' : 'flex-1')}>
+                <div className={cn('flex min-h-0 min-w-0 flex-col', reading ? 'contents' : '@container flex-1')}>
                     {!reading && (
-                        <div className="flex flex-none items-center justify-between gap-3 px-7 py-3 max-md:px-4">
-                            <div className="w-40 min-w-0">
-                                <Tabs
-                                    label={space.name}
-                                    controls="space-view"
-                                    tabs={[
-                                        { id: 'notes', label: copy.notes },
-                                        { id: 'board', label: copy.board },
-                                    ]}
-                                    selected={board ? 'board' : 'notes'}
-                                    onSelect={selectView}
+                        <div className="flex flex-none flex-wrap items-center gap-x-4 px-7 py-3 max-md:px-4 @max-[900px]:gap-x-2 @max-[900px]:py-2">
+                            <Tabs
+                                segmented
+                                label={space.name}
+                                controls="space-view"
+                                tabs={[
+                                    { id: 'notes', label: copy.notes, icon: 'notes' },
+                                    { id: 'board', label: copy.board, icon: 'board' },
+                                    { id: 'list', label: copy.list, icon: 'list' },
+                                ]}
+                                selected={tab}
+                                onSelect={selectView}
+                            />
+                            {current?.tab === 'list' && (
+                                <CardFilters
+                                    notes={notes}
+                                    states={space.states}
+                                    filters={current.filters}
+                                    setFilters={(filters) => setView({ ...current, filters })}
                                 />
-                            </div>
-                            {(notes.length > 0 || board) && action}
+                            )}
+                            {(notes.length > 0 || current) && (
+                                <div className="ml-auto max-[365px]:[&_button]:px-2 max-[365px]:[&_svg]:hidden">
+                                    {action}
+                                </div>
+                            )}
                         </div>
                     )}
                     <div
                         className={reading ? 'contents' : 'flex min-h-0 flex-1 flex-col'}
                         id="space-view"
                         role={reading ? undefined : 'tabpanel'}
-                        aria-labelledby={reading ? undefined : board ? 'board' : 'notes'}
+                        aria-labelledby={reading ? undefined : tab}
                     >
-                        {board && !reading ? (
+                        {current?.tab === 'list' && !reading ? (
+                            <>
+                                {notice}
+                                <CardList
+                                    notes={notes}
+                                    states={space.states}
+                                    filters={current.filters}
+                                    openNote={openNote}
+                                />
+                            </>
+                        ) : current?.tab === 'board' && !reading ? (
                             <>
                                 {notice}
                                 <Board
-                                    expanded={view.expanded}
-                                    setExpanded={(expanded) => setView({ space: space.id, expanded })}
+                                    expanded={current.expanded}
+                                    setExpanded={(expanded) => setView({ ...current, expanded })}
                                     key={space.id + String(member)}
                                     space={space}
                                     notes={notes}
@@ -442,7 +472,7 @@ export default function Space() {
                             onRestore: restore,
                             onPurge: setPurging,
                             onOpenNote: openNote,
-                            backLabel: board ? copy.board : copy.notes,
+                            backLabel: copy[tab],
                             onClose: closeNote,
                             onHistory: (number, cards = false) => setHistory({ number, cards }),
                             onProblem: setProblem,
