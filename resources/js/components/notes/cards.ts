@@ -1,6 +1,6 @@
 import { router } from '@inertiajs/react';
 import { send } from '@/lib/api';
-import type { Card, CardRevision } from '@/types';
+import type { Card, CardRevision, CardState } from '@/types';
 
 export type Change =
     | { kind: 'create'; state: number; assignee: number; due: string | null }
@@ -9,7 +9,7 @@ export type Change =
     | { kind: 'assignee'; assignee: number }
     | { kind: 'date'; due: string };
 export type Edit = { request: string; seen_card: number; change: Change };
-type Answer = { current: Card; superseded: boolean; conflict: CardRevision | null };
+type Answer = { states: CardState[]; current: Card; superseded: boolean; conflict: CardRevision | null };
 
 export async function saveCard(number: number, edit: Edit) {
     const reply = await send<Answer>('put', `/notes/${number}/card`, edit, {}, AbortSignal.timeout(15000));

@@ -117,7 +117,11 @@ export function dismiss(number: number, id: string) {
 
 export async function remove(number: number, file: NoteFile): Promise<Problem | null> {
     put(number, { removing: [...shelf(number).removing, file.id] });
-    const reply = await change('delete', `/notes/${number}/attachments/${file.id}`, undefined, ['note', 'notes']);
+    const reply = await change('delete', `/notes/${number}/attachments/${file.id}`, undefined, [
+        'note',
+        'notes',
+        'space',
+    ]);
     const now = shelf(number);
     put(number, {
         removing: now.removing.filter((id) => id !== file.id),
@@ -146,7 +150,7 @@ async function deliver(number: number, { id, file }: Upload) {
         put(number, { landed: { ...shelf(number).landed, [kept.id]: id } });
         putUpload(number, id, { sent: 1 });
         router.clearHistory();
-        await refresh(['note', 'notes']);
+        await refresh(['note', 'notes', 'space']);
         put(number, {
             uploads: shelf(number).uploads.filter((upload) => upload.id !== id),
             said: { what: 'fileAttached', name: kept.name },

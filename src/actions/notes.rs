@@ -234,6 +234,7 @@ pub struct Snapshot {
 
 #[derive(Serialize)]
 pub struct History {
+    states: Vec<crate::models::State>,
     cards: Vec<cards::Revision>,
     current: Snapshot,
     earlier: Vec<Edition>,
@@ -268,6 +269,7 @@ impl NoteOperation for ListVersions {
 
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<History> {
         let note = permit.note();
+        let states = permit.space().states.0.clone();
         let cards = cards::history(note, 1).await?;
         let rows = db::table("note_versions")
             .filter(col("id").is_in(archived_texts(note)) & col("text_version").is_in(completed_sessions(note)))
@@ -299,6 +301,7 @@ impl NoteOperation for ListVersions {
         };
 
         Ok(History {
+            states,
             current,
             earlier,
             cards,

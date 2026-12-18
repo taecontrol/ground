@@ -4,7 +4,7 @@ use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 
-use crate::models::Client;
+use crate::models::{Client, State};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
 #[serde(rename_all = "snake_case")]
@@ -27,6 +27,8 @@ pub enum SpaceEventKind {
     NoteRestored,
     NotePurged,
     ColumnsReordered,
+    StateAdded,
+    StateEdited,
 }
 
 #[model]
@@ -46,6 +48,7 @@ pub struct SpaceEvent {
 #[serde(untagged)]
 pub enum Change {
     Text { from: Option<String>, to: Option<String> },
+    State { from: Option<State>, to: State },
     Columns { from: Vec<i32>, to: Vec<i32> },
 }
 

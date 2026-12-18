@@ -208,7 +208,7 @@ export function NoteReader({
         if (!last) {
             return;
         }
-        const reloadList = () => router.reload({ only: ['notes'], async: true });
+        const reloadList = () => router.reload({ only: ['space', 'notes'], async: true });
         if (shownNumber.current === last.number) {
             reloadList();
             return;
@@ -241,7 +241,7 @@ export function NoteReader({
                     files: [],
                 } satisfies ShownNote,
             }),
-            onSuccess: () => router.reload({ only: ['notes', 'note'], async: true }),
+            onSuccess: () => router.reload({ only: ['space', 'notes', 'note'], async: true }),
         });
     }, [last, space]);
 
@@ -504,6 +504,7 @@ export function NoteReader({
                         )}
                         {note && note.states.length > 0 && (
                             <NoteCard
+                                space={space}
                                 note={note}
                                 history={async () => {
                                     if (await readyForHistory(opening)) onHistory(note.number, true);

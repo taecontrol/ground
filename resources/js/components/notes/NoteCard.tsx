@@ -1,6 +1,7 @@
 import { saveCard, type Change, type Edit } from './cards';
 import { useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
+import { StateEditor, type SavedState } from '@/components/spaces/States';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -10,7 +11,7 @@ import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { refresh } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import type { Assignee, Card, CardRevision, CardValues, ShownNote } from '@/types';
+import type { Assignee, Card, CardRevision, CardState, CardValues, ShownNote } from '@/types';
 import { CardStateIcon } from './CardStateIcon';
 import { dueDate } from './CardHistory';
 import { uuid } from './saving';
@@ -53,6 +54,7 @@ function Choice({
     render,
     choose,
     onOpenChange,
+    addState,
     extra,
 }: {
     id: string;
@@ -63,8 +65,11 @@ function Choice({
     render: (option: Option) => ReactNode;
     choose?: (id: number) => void;
     onOpenChange: (open: boolean) => void;
+    addState?: { space: string; created: (result: SavedState) => void };
     extra?: ReactNode;
 }) {
+    const { copy } = useLocale();
+    const [adding, setAdding] = useState(false);
     return (
         <>
             <dt className="text-sub">{label}</dt>
@@ -72,33 +77,68 @@ function Choice({
                 {choose ? (
                     <Menu
                         id={id}
-                        onOpenChange={onOpenChange}
+                        floating={!!addState}
+                        footer={
+                            addState && adding
+                                ? (close) => (
+                                      <div className="flex-none border-t border-rule">
+                                          <StateEditor
+                                              space={addState.space}
+                                              picker
+                                              onCancel={close(() => {})}
+                                              onSave={(saved) => close(() => addState.created(saved))()}
+                                          />
+                                      </div>
+                                  )
+                                : undefined
+                        }
+                        onOpenChange={(open) => {
+                            if (!open) setAdding(false);
+                            onOpenChange(open);
+                        }}
                         label={[label, selection.name, description].filter(Boolean).join(', ')}
                         trigger={
                             <>
-                                <span className={cn(value, 'min-w-0 text-left')}>{render(selection)}</span>
+                                <span className={cn(value, 'min-w-0 text-left wrap-anywhere')}>
+                                    {render(selection)}
+                                </span>
                                 <Icon name="expand" className="size-4 shrink-0" />
                             </>
                         }
                     >
                         {(close) => (
-                            <div className="max-h-[min(320px,40dvh)] overflow-auto">
-                                {options.map((option) => (
-                                    <MenuEntry
-                                        key={option.id}
-                                        onClick={close(() => {
-                                            choose(option.id);
-                                        })}
-                                    >
-                                        <span className={cn(value, 'min-h-7 wrap-anywhere')}>
-                                            {render(option)}
-                                            {option.id === selection.id && (
-                                                <Icon name="check" className="ml-auto shrink-0 text-blue" />
-                                            )}
-                                        </span>
-                                    </MenuEntry>
-                                ))}
-                            </div>
+                            <>
+                                <div
+                                    className={
+                                        addState
+                                            ? 'min-h-12 overflow-y-auto overscroll-contain'
+                                            : 'max-h-[min(320px,40dvh)] overflow-auto'
+                                    }
+                                >
+                                    {options.map((option) => (
+                                        <MenuEntry
+                                            key={option.id}
+                                            onClick={close(() => {
+                                                choose(option.id);
+                                            })}
+                                        >
+                                            <span className={cn(value, 'min-h-7 wrap-anywhere')}>
+                                                {render(option)}
+                                                {option.id === selection.id && (
+                                                    <Icon name="check" className="ml-auto shrink-0 text-blue" />
+                                                )}
+                                            </span>
+                                        </MenuEntry>
+                                    ))}
+                                </div>
+                                {addState && !adding && (
+                                    <div className="flex-none border-t border-rule">
+                                        <MenuAction icon="add" onClick={() => setAdding(true)}>
+                                            {copy.addState}
+                                        </MenuAction>
+                                    </div>
+                                )}
+                            </>
                         )}
                     </Menu>
                 ) : (
@@ -209,12 +249,14 @@ const create = '#create-card';
 
 type CardNote = Pick<ShownNote, 'number' | 'can_write' | 'card' | 'states' | 'assignees' | 'assignee_has_access'>;
 
-export function NoteCard({ note, history }: { note: CardNote; history: () => void }) {
+export function NoteCard({ space, note, history }: { space: string; note: CardNote; history: () => void }) {
     const { copy, locale } = useLocale();
     const root = useRef<HTMLDivElement>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
     const [missing, setMissing] = useState(false);
     const [held, setHeld] = useState<Card | null>(null);
+    const [added, setAdded] = useState<CardState[]>([]);
+    const states = added.length > note.states.length ? added : note.states;
     const [saved, setSaved] = useState<Card | null>(null);
     const [pending, setPending] = useState(false);
     const [problem, setIssue] = useState<Issue | null>(null);
@@ -223,7 +265,7 @@ export function NoteCard({ note, history }: { note: CardNote; history: () => voi
     const card = note.can_write && held ? held : latest;
     const data = note.can_write && draft ? draft : card.value;
     const editable = note.can_write && !issue?.conflict;
-    const options = note.states.map((s) => ({ id: s.id, name: s[locale] }));
+    const options = states.map((s) => ({ id: s.id, name: s[locale] }));
     const state = (id: number) => options.find((s) => s.id === id)!;
     const assignees = note.assignees;
     const lost =
@@ -263,6 +305,7 @@ export function NoteCard({ note, history }: { note: CardNote; history: () => voi
             focus(result.conflict ? '[aria-describedby="card-conflict"]' : returnFocus ? target : null, () => {
                 reset();
                 setPending(false);
+                setAdded(result.states);
                 if (!result.superseded) setSaved(result.current);
                 if (result.conflict) {
                     setHeld(result.current);
@@ -297,9 +340,7 @@ export function NoteCard({ note, history }: { note: CardNote; history: () => voi
         focus(who, () => {
             setHeld(latest);
             const initial =
-                note.states.find((s) => s.id === 1 && !s.finished) ??
-                note.states.find((s) => !s.finished) ??
-                note.states[0];
+                states.find((s) => s.id === 1 && !s.finished) ?? states.find((s) => !s.finished) ?? states[0];
             setDraft({ state: initial.id, assignee: null, due: null });
         });
     }
@@ -316,9 +357,7 @@ export function NoteCard({ note, history }: { note: CardNote; history: () => voi
 
     const due = data?.due;
     const finished =
-        card.value &&
-        note.states.find((s) => s.id === card.value?.state)?.finished &&
-        issue?.edit.change.kind === 'state';
+        card.value && states.find((s) => s.id === card.value?.state)?.finished && issue?.edit.change.kind === 'state';
     const conflict = issue?.conflict;
     const intent = issue?.edit.change;
     function applyLabel() {
@@ -349,12 +388,20 @@ export function NoteCard({ note, history }: { note: CardNote; history: () => voi
                                 <Choice
                                     onOpenChange={editing}
                                     id="card-state"
+                                    addState={{
+                                        space,
+                                        created: ({ id, states }) => {
+                                            setAdded(states);
+                                            if (draft) setDraft({ ...draft, state: id });
+                                            else submit({ kind: 'state', state: id });
+                                        },
+                                    }}
                                     label={copy.cardState}
                                     selection={state(data.state)}
                                     options={options}
                                     render={(option) => (
                                         <>
-                                            <CardStateIcon state={note.states.find((s) => s.id === option.id)!} />
+                                            <CardStateIcon state={states.find((s) => s.id === option.id)!} />
                                             {option.name}
                                         </>
                                     )}

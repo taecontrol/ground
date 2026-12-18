@@ -9,6 +9,7 @@ import { fill, useLocale } from '@/i18n/locale';
 import { land, problemOf, reread, send, type Problem, type Word } from '@/lib/api';
 import { showSpace, stepBack } from '@/lib/overlay';
 import type { ShownSpace, SpacePanel } from '@/types';
+import { States } from './States';
 import { Access } from './Access';
 
 export type Review = 'open' | 'close' | 'delete';
@@ -24,6 +25,7 @@ interface Props {
 
 export function SettingsDialog({ space, review, community, onClose }: Props) {
     const { copy } = useLocale();
+    const [managing, setManaging] = useState(false);
     const [draft, setDraft] = useState<{ name: string; purpose: string } | null>(null);
     const name = draft?.name ?? space.name;
     const purpose = draft?.purpose ?? space.purpose ?? '';
@@ -90,6 +92,12 @@ export function SettingsDialog({ space, review, community, onClose }: Props) {
         }
     }
 
+    if (managing && space.on_list)
+        return (
+            <Dialog title={copy.states} align="start" width="form" onBack={() => setManaging(false)} onClose={onClose}>
+                <States space={space} />
+            </Dialog>
+        );
     if (review) {
         const reviews = {
             open: { title: fill(copy.openTitle, values), effect: fill(copy.openReview, values), action: copy.openTo },
@@ -177,6 +185,14 @@ export function SettingsDialog({ space, review, community, onClose }: Props) {
                     <strong className={dialogSubjectName}>{space.name}</strong>
                     <p className={dialogDetail}>{copy.joinToChange}</p>
                 </DialogSubject>
+            )}
+            {space.on_list && (
+                <div className="mt-5 border-t border-rule pt-2">
+                    <Button variant="plain" className="w-full justify-between px-1" onClick={() => setManaging(true)}>
+                        {copy.states}
+                        <Icon name="next" />
+                    </Button>
+                </div>
             )}
             <div className="mt-5 border-t border-rule pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -919,3 +919,70 @@ async fn the_board_lists_live_cards_and_reordering_columns_preserves_each_card(
         .has_count("notes", 0);
     Ok(())
 }
+
+#[laravel::test]
+async fn space_states_have_stable_ids_even_when_names_match(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let base = format!("/spaces/{}", a.billing);
+    let url = format!("{base}/states");
+    let add = json!({"change":{"kind":"add","request":Uuid::new_v4(),"name":"Inspection","finished":false}});
+    app.put(&url)
+        .with_cookies_from(&a.li)
+        .json(add.clone())
+        .await
+        .assert_forbidden();
+    let change = |input: serde_json::Value| app.put(&url).with_cookies_from(&a.marta).json(input);
+    for _ in 0..2 {
+        let reply = change(add.clone()).await;
+        reply.assert_ok();
+        assert_eq!(reply.json()["id"], 4);
+    }
+    let mut other = add.clone();
+    other["change"]["name"] = json!("Duplicate request");
+    change(other).await.assert_status(409);
+    for name in ["  ".to_owned(), "x".repeat(81)] {
+        change(json!({"change":{"kind":"add","request":Uuid::new_v4(),"name":name,"finished":false}}))
+            .await
+            .assert_unprocessable();
+    }
+    let second =
+        change(json!({"change":{"kind":"add","request":Uuid::new_v4(),"name":"Inspection","finished":false}})).await;
+    second.assert_ok();
+    let seen = &second.json()["states"][3];
+    let edit = json!({"change":{"kind":"edit","seen":seen,"name":"Inspected","finished":true}});
+    for _ in 0..2 {
+        change(edit.clone()).await.assert_ok();
+    }
+    change(json!({"change":{"kind":"edit","seen":seen,"name":"Obsolete","finished":false}}))
+        .await
+        .assert_status(409);
+    app.get(format!("{base}/history"))
+        .with_cookies_from(&a.li)
+        .await
+        .assert_inertia()
+        .has_count("space.history", 4)
+        .equals("space.history.0.kind", "state_edited")
+        .equals("space.history.0.actor", "Marta Ruiz")
+        .equals("space.history.0.from.en", "Inspection")
+        .equals("space.history.0.to.en", "Inspected")
+        .equals("space.history.0.to.finished", true)
+        .equals("space.history.1.kind", "state_added")
+        .equals("space.states.3.es", "Inspected")
+        .equals("space.states.4.id", 5)
+        .equals("space.states.4.finished", false);
+    let (n, _) = create(&app, &a.marta, &a.billing, "Delivery", "Look again").await;
+    card(&app, &a.marta, n, 0, assign(a.li_person.member_id))
+        .await
+        .assert_ok();
+    card(&app, &a.marta, n, 1, json!({"kind":"state","state":4}))
+        .await
+        .assert_ok();
+    let conflict = card(&app, &a.marta, n, 1, json!({"kind":"state","state":2})).await;
+    conflict.assert_status(409);
+    assert_eq!(conflict.json()["current"]["value"]["state"], 4);
+    assert_eq!(conflict.json()["states"][3]["en"], "Inspected");
+    let history = app.get(format!("/notes/{n}/versions")).with_cookies_from(&a.li).await;
+    history.assert_ok();
+    assert_eq!(history.json()["states"][3]["finished"], true);
+    Ok(())
+}

@@ -162,6 +162,7 @@ pub struct UpdateCard {
 
 #[derive(Serialize)]
 pub struct Answer {
+    states: Vec<crate::models::State>,
     current: Card,
     superseded: bool,
     pub conflict: Option<Revision>,
@@ -176,6 +177,7 @@ impl NoteOperation for UpdateCard {
     }
 
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<Answer> {
+        let states = permit.space().states.0.clone();
         let note = permit.note();
         let stamp = permit.stamp();
         let key_digest = digest(&("card", stamp.author(), note.id, self.request));
@@ -189,6 +191,7 @@ impl NoteOperation for UpdateCard {
                 .ok_or_else(|| laravel::abort(500))?
                 .card;
             return Ok(Answer {
+                states,
                 current,
                 superseded: note.card_version > version,
                 conflict: None,
@@ -210,6 +213,7 @@ impl NoteOperation for UpdateCard {
             if let Some(i) = clash {
                 let current = Card::of(note, &members(note.assignee).await?);
                 return Ok(Answer {
+                    states,
                     current,
                     superseded: false,
                     conflict: Some(versions.swap_remove(i)),
@@ -265,6 +269,7 @@ impl NoteOperation for UpdateCard {
         .await?;
         let current = Card::of(&note, &members(note.assignee).await?);
         Ok(Answer {
+            states,
             current,
             superseded: false,
             conflict: None,

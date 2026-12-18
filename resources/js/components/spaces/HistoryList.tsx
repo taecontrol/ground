@@ -1,11 +1,24 @@
 import { Avatar } from '@/components/ui/Avatar';
 import { fill, useLocale } from '@/i18n/locale';
 import { day } from '@/lib/dates';
-import type { CardState, HistoryLine } from '@/types';
+import type { CardState, HistoryLine, Locale } from '@/types';
 import type { Copy } from '@/i18n/en';
 
-function told(line: HistoryLine, copy: Copy, community: string, stateName: (id: number) => string): string {
+function told(
+    line: HistoryLine,
+    copy: Copy,
+    community: string,
+    locale: Locale,
+    stateName: (id: number) => string,
+): string {
     if (line.kind === 'columns_reordered') return fill(copy.reordered, { order: line.to.map(stateName).join(' → ') });
+    if (line.kind === 'state_added' || line.kind === 'state_edited') {
+        const label = (state: CardState) =>
+            fill(state.finished ? copy.finishedState : copy.activeState, { name: state[locale] });
+        return line.from
+            ? fill(copy.editedState, { from: label(line.from), to: label(line.to) })
+            : fill(copy.addedState, { to: label(line.to) });
+    }
     const values = { community, name: line.subject ?? '', from: line.from ?? '', to: line.to ?? '' };
 
     switch (line.kind) {
@@ -76,6 +89,7 @@ export function HistoryList({
                                 line,
                                 copy,
                                 community,
+                                locale,
                                 (id) => states.find((s) => s.id === id)?.[locale] ?? String(id),
                             )}
                             <div className="mt-1 text-[13px] text-sub">{day(line.at, locale)}</div>
