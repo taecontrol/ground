@@ -281,7 +281,7 @@ async fn a_link_stops_working_seven_days_after_it_was_made(app: Application) -> 
 }
 
 #[laravel::test]
-async fn two_links_cannot_join_with_one_email(app: Application) -> laravel::Result<()> {
+async fn redeeming_a_link_rechecks_the_email_without_regard_to_case(app: Application) -> laravel::Result<()> {
     let admin = support::community().await?;
     let session = support::sign_in(&app, &admin).await;
     let taken = support::link(&app, &session).await;
