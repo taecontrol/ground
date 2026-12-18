@@ -56,9 +56,10 @@ test('a failed rename keeps the draft until the account confirms the new name', 
     using view = account();
     send.mockResolvedValue(lost);
     view.click('Rename Laptop');
-    view.type('Work laptop');
+    view.type('Work\tlaptop');
     view.click('Save');
     await expect.poll(view.alert).toBeTruthy();
+    expect(send).toHaveBeenCalledWith('put', '/account/passkeys/7', { name: 'Work laptop' });
     expect(view.field()?.value).toBe('Work laptop');
     refresh.mockResolvedValueOnce({ ...ring, passkeys: [{ ...key, name: 'Work laptop' }] });
     view.click('Save');
@@ -103,8 +104,9 @@ test('an unsuccessful pairing link request keeps the chosen device name for retr
     view.click('Use a passkey');
     await expect.poll(() => document.body.textContent).toContain('On another device');
     view.click('On another device');
-    view.type('Tablet');
+    view.type('Study\ttablet');
     view.click('Create link');
     await expect.poll(view.alert).toBeTruthy();
-    expect(view.field()?.value).toBe('Tablet');
+    expect(send).toHaveBeenCalledWith('post', '/account/pairing-links', { name: 'Study tablet' });
+    expect(view.field()?.value).toBe('Study tablet');
 });

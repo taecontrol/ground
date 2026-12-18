@@ -18,7 +18,7 @@ import { fill, useLocale } from '@/i18n/locale';
 import { send } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { clock } from '@/lib/dates';
-import { createPasskey, getPasskey } from '@/lib/passkeys';
+import { createPasskey, getPasskey, passkeyNameInput } from '@/lib/passkeys';
 import type { NewPairingLink } from '@/types';
 import { Back, NameField } from './NameField';
 
@@ -176,7 +176,7 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onStep
                         <NameField
                             value={name}
                             action={stage === 'here' ? copy.next : copy.createPairingLink}
-                            onChange={setName}
+                            onChange={(value) => setName(passkeyNameInput(value))}
                             onSave={stage === 'here' ? () => go('create') : createLink}
                             onBack={() => go('where')}
                         />

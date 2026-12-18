@@ -12,6 +12,7 @@ import { fill, useLocale } from '@/i18n/locale';
 import { refresh, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { clock, day } from '@/lib/dates';
+import { passkeyNameInput } from '@/lib/passkeys';
 import { useKeepFocusedFieldVisible } from '@/lib/viewport';
 import type { Keyring, ListedPasskey, NewPairingLink } from '@/types';
 import { AddPasskey } from './AddPasskey';
@@ -210,7 +211,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
                                 <RenamePasskey
                                     passkey={passkey}
                                     value={editing.value}
-                                    onChange={(value) => setEditing({ id: passkey.id, value })}
+                                    onChange={(value) => setEditing({ id: passkey.id, value: passkeyNameInput(value) })}
                                     onDone={(name) => rename(passkey.id, name)}
                                 >
                                     {message}
