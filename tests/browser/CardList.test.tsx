@@ -18,7 +18,15 @@ test('list filters intersect by id and tag, even when two states have the same n
         title: 'Card ' + number,
         tags: [tag],
         assignee_has_access: true,
-        card: { version: 1, value: { state, assignee: { id, name: 'Ana' }, due: null, external_reference: null } },
+        card: {
+            version: 1,
+            value: {
+                state,
+                assignee: { id, name: 'Ana', kind: id === 2 ? 'agent' : 'person' },
+                due: null,
+                external_reference: null,
+            },
+        },
     })) as NoteRow[];
     function List() {
         const [filters, setFilters] = useState<Filters>({});
@@ -46,6 +54,8 @@ test('list filters intersect by id and tag, even when two states have the same n
         };
         const visible = () => [...container.querySelectorAll<HTMLElement>('[data-row]')].map((row) => row.dataset.row);
         expect(visible()).toEqual(['0', '1', '2', '3']);
+        expect(container.querySelector('[data-row="2"]')?.textContent).toContain('Agent');
+        expect(container.querySelector('[data-row="1"]')?.textContent).not.toContain('Agent');
         choose('State', '2');
         expect(visible()).toEqual(['1', '2', '3']);
         choose('Assignee', '1');

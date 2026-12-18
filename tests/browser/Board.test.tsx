@@ -9,13 +9,14 @@ import Space from '@/pages/Space';
 test('swiping across board titles does not pick up work, and Back restores the board', async () => {
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);
-    const person = { id: 1, name: 'Ana Sol' };
+    const person = { id: 1, name: 'Ana Sol', kind: 'person' };
     const space = {
         id: 'operations',
         name: 'Operations',
         visibility: 'open',
         on_list: true,
         people: [person],
+        agents: [],
         states: [{ id: 1, en: 'To do', es: 'Por hacer', finished: false }],
     };
     const note = {

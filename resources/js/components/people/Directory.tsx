@@ -3,12 +3,10 @@ import { Button, pressable } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { cn } from '@/lib/cn';
-
 import { AgentBadge } from '@/components/notes/Attribution';
 import { MemberAvatar } from '@/components/ui/Avatar';
 import { Message } from '@/components/ui/Message';
-import { Profile, MemberDialog, type Member, type Action } from '@/components/people/Profile';
-
+import { Profile, MemberDialog, type Member, type Action } from './Profile';
 import { fill, useLocale } from '@/i18n/locale';
 import { change, type Problem } from '@/lib/api';
 import type { Listing } from '@/types';
@@ -24,16 +22,19 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
     const [action, open] = useState<Action | null>(null);
     const [busy, setBusy] = useState(false);
     const [problem, report] = useState<Problem | 'linkLost' | null>(null);
+    const [query, setQuery] = useState('');
+    const owners = new Map(listing.people.map((p) => [p.id, p.name]));
     const members: Member[] = [
         ...listing.people.map((p) => ({ ...p, agent: false as const })),
         ...listing.agents.map((a) => ({
             ...a,
             agent: true as const,
-            owner: listing.people.find((p) => p.id === a.owner_id)?.name ?? '',
+            owner: owners.get(a.owner_id) ?? '',
         })),
     ];
     members.sort((a, b) => a.name.localeCompare(b.name, locale));
     function select(m: Member | null) {
+        if (m && !results.includes(m)) setQuery('');
         setSelected(m?.id ?? null);
     }
     async function mutate(method: 'post' | 'put' | 'delete', url: string, data?: unknown) {
@@ -44,12 +45,15 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
         setBusy(false);
         report(reply.problem);
         open(null);
+        if (!reply.problem && action?.kind === 'rename') {
+            setQuery('');
+            setSelected(action.member.id);
+        }
         if (!reply.problem && reply.body?.id) {
             setQuery('');
             setSelected(reply.body.id);
         }
     }
-    const [query, setQuery] = useState('');
     const shell = useRef<HTMLDivElement>(null);
     const search = useRef<HTMLInputElement>(null);
     const list = useRef<HTMLDivElement>(null);
@@ -77,7 +81,8 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
         return () => document.removeEventListener('keydown', shortcut);
     }, []);
 
-    const results = members.filter((m) => normalize([m.name, m.owner, m.email].join(' ')).includes(normalize(query)));
+    const term = normalize(query);
+    const results = members.filter((m) => normalize([m.name, m.owner, m.email].join(' ')).includes(term));
     const selected = results.find((m) => m.id === selectedId) ?? (wide ? results[0] : undefined);
     const active = selected ? results.indexOf(selected) : -1;
     const row = (i: number) => list.current?.querySelectorAll('button')[i];

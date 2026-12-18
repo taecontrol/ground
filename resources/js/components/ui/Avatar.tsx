@@ -69,12 +69,12 @@ export function MemberAvatar({
         );
     return (
         <svg aria-hidden viewBox="0 0 40 40" className={cn(sizeClass, 'shrink-0')} fill="none">
-            <rect width="40" height="40" fill={['#10267f', '#2146ed', '#172035'][id % 3]} />
+            <rect width="40" height="40" className={['fill-deep', 'fill-blue', 'fill-ink'][id % 3]} />
             <g transform={['rotate(-30 20 20)', 'rotate(0 20 20)', 'rotate(28 20 20)'][id % 3]}>
                 {[0, 1, 2].map((i) => (
                     <path
                         key={i}
-                        fill={['#e2edff', '#adffd6', '#ffdb79'][id % 3]}
+                        className={['fill-sky', 'fill-mint', 'fill-amber'][id % 3]}
                         fillOpacity={[0.52, 0.78, 1][i]}
                         transform={'translate(0 ' + i * -5 + ')'}
                         d="M7 25 20 18 33 25 20 32Z"

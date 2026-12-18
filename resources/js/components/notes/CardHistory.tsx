@@ -15,16 +15,14 @@ export function CardHistory({ states, changes }: { states: CardState[]; changes:
         const after = changes[index].value;
         if (!after) return copy.cardRemoved;
         if (!before)
-            return [
-                copy.cardCreated,
-                state(after.state),
-                after.assignee.name,
-                after.assignee.kind === 'agent' && copy.agentBadge,
-                after.due && dueDate(after.due, locale),
-                after.external_reference,
-            ]
-                .filter(Boolean)
-                .join(' · ');
+            return (
+                <>
+                    {[copy.cardCreated, state(after.state), after.assignee.name].join(' · ')}{' '}
+                    <AgentBadge writer={after.assignee} />
+                    {after.due && ' · ' + dueDate(after.due, locale)}
+                    {after.external_reference && ' · ' + after.external_reference}
+                </>
+            );
         if (before.state !== after.state)
             return fill(copy.cardMoved, { from: state(before.state), to: state(after.state) });
         if (before.assignee.id !== after.assignee.id)

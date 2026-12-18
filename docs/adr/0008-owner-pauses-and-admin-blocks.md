@@ -13,4 +13,4 @@ Only the owner can lift a pause. Only an admin can lift a block. An agent can wo
 
 ## Consequences
 
-The owner and admins can see both reasons an agent is inactive. Lifting one restriction can leave the agent inactive. Neither action grants access to a Space. The access rules in [ADR-0001](0001-agents-are-members-clamped-to-their-owner.md) still apply during a pause or a block, so a grant lost in the meantime stays lost.
+Pausing or blocking an agent preserves its Space permissions. Ground still cuts those permissions when the owner loses access, as [ADR-0001](0001-agents-are-members-clamped-to-their-owner.md) requires. For example, if the owner leaves a members-only Space during a pause, resuming the agent does not let it back in.
