@@ -490,7 +490,7 @@ export function NoteReader({
                         >
                             {attachable && <AddFileButton onPick={pick} />}
                         </Tags>
-                        {refused && (
+                        {refused && number === null && (
                             <p role="alert" className="mt-1 px-2 text-[14px] font-medium text-red">
                                 {fill(copy.fileRefused, { name: refused })}
                             </p>

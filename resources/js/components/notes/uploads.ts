@@ -57,14 +57,18 @@ function putUpload(number: number, id: string, change: Partial<Upload>) {
     });
 }
 
+router.on('navigate', (event) => {
+    const person = (event.detail.page.props as Partial<SharedProps>).person?.id ?? null;
+    if (person !== owner) {
+        shelves.clear();
+    }
+});
+
 export function useShelf(number: number | null): Shelf {
     const person = usePage<SharedProps>().props.person?.id ?? null;
 
     useLayoutEffect(() => {
-        if (owner !== person) {
-            shelves.clear();
-            owner = person;
-        }
+        owner = person;
     }, [person]);
 
     return useSyncExternalStore(
@@ -72,7 +76,7 @@ export function useShelf(number: number | null): Shelf {
             listeners.add(listener);
             return () => listeners.delete(listener);
         },
-        () => (number === null || owner !== person ? EMPTY : shelf(number)),
+        () => (number === null ? EMPTY : shelf(number)),
     );
 }
 
