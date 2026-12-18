@@ -41,6 +41,13 @@ async fn a_person_sees_only_their_own_passkeys(app: Application) -> laravel::Res
         .missing("passkeys.1.credential")
         .missing("passkeys.1.credential_id")
         .equals("link", json!(null));
+    seen.assert_inertia()
+        .reload_only(&["passkeys", "link", "history"])
+        .await
+        .has_count("passkeys", 2)
+        .equals("link", json!(null))
+        .has("history")
+        .missing("standing");
     seen.assert_dont_see("Marta's phone");
 
     Ok(())
