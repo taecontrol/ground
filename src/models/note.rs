@@ -1,7 +1,7 @@
 use laravel::db::Json;
 use laravel::model::model;
 use laravel::str::Uuid;
-use laravel::time::Timestamp;
+use laravel::time::{Timestamp, civil::Date};
 
 use crate::models::Client;
 
@@ -21,6 +21,14 @@ pub struct Note {
     pub text_client: Client,
     pub text_at: Timestamp,
     pub text_opening: Option<Uuid>,
+    #[default]
+    pub card_version: i32,
+    pub state: Option<i32>,
+    pub assignee: Option<i64>,
+    pub due: Option<Date>,
+    pub card_by: Option<i64>,
+    pub card_client: Option<Client>,
+    pub card_at: Option<Timestamp>,
     pub trashed_at: Option<Timestamp>,
     pub trashed_by: Option<i64>,
     pub created_at: Timestamp,
@@ -40,6 +48,14 @@ pub struct NoteVersion {
     pub text_client: Client,
     pub text_at: Timestamp,
     pub text_opening: Option<Uuid>,
+    #[default]
+    pub card_version: i32,
+    pub state: Option<i32>,
+    pub assignee: Option<i64>,
+    pub due: Option<Date>,
+    pub card_by: Option<i64>,
+    pub card_client: Option<Client>,
+    pub card_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
 }
@@ -52,6 +68,7 @@ pub struct Receipt {
     pub note_id: Option<Uuid>,
     pub text_version: i32,
     pub seen_text: i32,
+    pub card_version: Option<i32>,
     pub wrote: bool,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,

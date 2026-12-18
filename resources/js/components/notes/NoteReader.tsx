@@ -9,6 +9,7 @@ import { send } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { CitableNote, SavedNote, ShownNote } from '@/types';
 import { Byline, EditLine, GuideMark } from './Attribution';
+import { NoteCard } from './NoteCard';
 import { CitationPickerMenu, CitedIn } from './CitationMenus';
 import { bySpace, pickerStore, titlesOf, type Titles } from './citations';
 import { replaceText, useNoteEditor } from './editor';
@@ -34,7 +35,7 @@ interface Props {
     onPurge?: (entry: Purging) => void;
     onOpenNote: (number: number) => void;
     onClose: () => void;
-    onHistory: (number: number) => void;
+    onHistory: (number: number, cards?: boolean) => void;
     restored?: SavedNote;
 }
 
@@ -169,6 +170,10 @@ export function NoteReader({
                 ...props,
                 note: {
                     number: last.number,
+                    card: { version: 0, value: null },
+                    assignees: [],
+                    states: [],
+                    assignee_has_access: true,
                     space,
                     title: last.title,
                     body: last.body,
@@ -184,7 +189,7 @@ export function NoteReader({
                     cited_by: [],
                 } satisfies ShownNote,
             }),
-            onSuccess: reloadList,
+            onSuccess: () => router.reload({ only: ['notes', 'note'], async: true }),
         });
     }, [last, space]);
 
@@ -388,6 +393,14 @@ export function NoteReader({
                                 : undefined
                         }
                     />
+                    {note && note.states.length > 0 && (
+                        <NoteCard
+                            note={note}
+                            history={async () => {
+                                if (await readyForHistory(opening)) onHistory(note.number, true);
+                            }}
+                        />
+                    )}
                     <span role="status" className="sr-only">
                         {fresh && heard ? fill(copy.editedBy, { name: heard.by.name }) : ''}
                     </span>

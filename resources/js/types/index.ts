@@ -240,7 +240,23 @@ export interface NoteRow {
     guide: boolean;
 }
 
+export interface CardState {
+    id: number;
+    en: string;
+    es: string;
+    finished: boolean;
+}
+
+export type Assignee = { id: number; name: string };
+export type CardValues = { state: number; assignee: Assignee; due: string | null };
+export type Card = { version: number; value: CardValues | null };
+export type CardRevision = Card & { by: NoteWriter; at: string };
+
 export interface ShownNote {
+    card: Card;
+    states: CardState[];
+    assignees: Assignee[];
+    assignee_has_access: boolean;
     number: number;
     space: string;
     title: string;

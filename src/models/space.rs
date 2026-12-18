@@ -13,8 +13,18 @@ pub enum Visibility {
     MembersOnly,
 }
 
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct State {
+    pub id: i32,
+    pub en: String,
+    pub es: String,
+    pub finished: bool,
+}
+
 #[model]
 pub struct Space {
+    #[default]
+    pub states: laravel::db::Json<Vec<State>>,
     pub id: Uuid,
     pub name: String,
     pub purpose: Option<String>,
