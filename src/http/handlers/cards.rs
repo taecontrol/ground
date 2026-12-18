@@ -1,4 +1,5 @@
 use laravel::auth::Authenticated;
+use laravel::db;
 use laravel::prelude::*;
 use laravel::session::Session;
 use laravel::str::Uuid;
@@ -28,7 +29,14 @@ pub async fn update(
         seen_card: input.seen_card,
         change: serde_json::from_value(input.change).map_err(|_| laravel::abort(422))?,
     };
-    let answer = access::execute_on_note(Evidence::of(&person, &session), edit).await?;
+    let answer = match access::execute_on_note(Evidence::of(&person, &session), edit).await {
+        Err(error) if reference_in_use(&error) => {
+            return Ok(Json(serde_json::json!({"reference_in_use":true}))
+                .with_status(StatusCode::CONFLICT)
+                .with_header("cache-control", "private, no-store"));
+        }
+        result => result?,
+    };
     let status = if answer.conflict.is_some() {
         StatusCode::CONFLICT
     } else {
@@ -37,4 +45,11 @@ pub async fn update(
     Ok(Json(answer)
         .with_status(status)
         .with_header("cache-control", "private, no-store"))
+}
+
+fn reference_in_use(error: &laravel::Error) -> bool {
+    let Some(db::DatabaseError::Database(detail)) = error.downcast_ref::<db::DatabaseError>() else {
+        return false;
+    };
+    detail.constraint.as_deref() == Some("notes_space_external_reference_unique")
 }

@@ -15,12 +15,22 @@ export function CardHistory({ states, changes }: { states: CardState[]; changes:
         const after = changes[index].value;
         if (!after) return copy.cardRemoved;
         if (!before)
-            return [copy.cardCreated, state(after.state), after.assignee.name, after.due && dueDate(after.due, locale)]
+            return [
+                copy.cardCreated,
+                state(after.state),
+                after.assignee.name,
+                after.due && dueDate(after.due, locale),
+                after.external_reference,
+            ]
                 .filter(Boolean)
                 .join(' · ');
         if (before.state !== after.state)
             return fill(copy.cardMoved, { from: state(before.state), to: state(after.state) });
         if (before.assignee.id !== after.assignee.id) return fill(copy.cardAssigned, { name: after.assignee.name });
+        if (before.external_reference !== after.external_reference)
+            return after.external_reference
+                ? fill(copy.referenceSet, { reference: after.external_reference })
+                : copy.referenceCleared;
         return after.due ? fill(copy.cardDated, { date: dueDate(after.due, locale) }) : copy.dateCleared;
     }
     return (

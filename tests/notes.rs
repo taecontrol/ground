@@ -986,3 +986,96 @@ async fn space_states_have_stable_ids_even_when_names_match(app: Application) ->
     assert_eq!(history.json()["states"][3]["finished"], true);
     Ok(())
 }
+
+#[laravel::test]
+async fn a_reference_is_reserved_in_the_trash_and_released_only_by_purge_or_removal(
+    app: Application,
+) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let (one, _) = create(&app, &a.marta, &a.billing, "Review", "").await;
+    let (two, _) = create(&app, &a.marta, &a.billing, "Follow up", "").await;
+    let reference = "https://example.org/issues/42";
+    let mut create_card = assign(a.li_person.member_id);
+    create_card["external_reference"] = json!(format!(" {reference} "));
+    let assign_ref = async |number| card(&app, &a.marta, number, 0, create_card.clone()).await;
+    let assigned = assign_ref(one).await;
+    assigned.assert_ok();
+    assert_eq!(assigned.json()["current"]["value"]["external_reference"], reference);
+    let duplicate = assign_ref(two).await;
+    duplicate.assert_status(409);
+    assert_eq!(duplicate.json(), json!({"reference_in_use":true}));
+    let trash = format!("/spaces/{}/trash/{one}", a.billing);
+    for _ in 0..2 {
+        app.delete(format!("/notes/{one}"))
+            .with_cookies_from(&a.marta)
+            .await
+            .assert_successful();
+        assign_ref(two).await.assert_status(409);
+        app.put(&trash).with_cookies_from(&a.marta).await.assert_successful();
+        app.get(format!("/notes/{one}"))
+            .with_cookies_from(&a.li)
+            .await
+            .assert_inertia()
+            .equals("note.card.value.external_reference", reference);
+    }
+    card(&app, &a.marta, one, 1, json!({"kind":"remove"})).await.assert_ok();
+    assign_ref(two).await.assert_ok();
+    let history = app
+        .get(format!("/notes/{one}/versions"))
+        .with_cookies_from(&a.marta)
+        .await;
+    assert_eq!(history.json()["cards"][0]["value"]["external_reference"], reference);
+    assert!(history.json()["cards"][1]["value"].is_null());
+    app.delete(format!("/notes/{two}"))
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_successful();
+    app.delete(format!("/spaces/{}/trash/{two}", a.billing))
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_successful();
+    card(&app, &a.marta, one, 2, create_card).await.assert_ok();
+    Ok(())
+}
+
+#[laravel::test]
+async fn references_merge_independently_and_empty_values_are_not_reserved(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let (n, _) = create(&app, &a.marta, &a.billing, "Review", "").await;
+    let (other, _) = create(&app, &a.marta, &a.billing, "Invoice", "").await;
+    for number in [n, other] {
+        let mut create_card = assign(a.li_person.member_id);
+        create_card["external_reference"] = json!("   ");
+        let answer = card(&app, &a.marta, number, 0, create_card).await;
+        answer.assert_ok();
+        assert!(answer.json()["current"]["value"]["external_reference"].is_null());
+    }
+    let set = |value: &str| json!({"kind":"reference","external_reference":value});
+    card(&app, &a.li, n, 1, set("42")).await.assert_forbidden();
+    for value in ["x".repeat(2049), "a\u{2028}b".to_owned(), "a\u{2029}b".to_owned()] {
+        card(&app, &a.marta, n, 1, set(&value)).await.assert_unprocessable();
+    }
+    card(&app, &a.marta, n, 1, set("42")).await.assert_ok();
+    let merge = card(&app, &a.marta, n, 1, json!({"kind":"state","state":2})).await;
+    merge.assert_ok();
+    assert_eq!(merge.json()["current"]["value"]["external_reference"], "42");
+    card(&app, &a.marta, n, 1, set("43")).await.assert_status(409);
+    let sent = json!({"request":Uuid::new_v4(),"seen_card":3,"change":set("43")});
+    let retry = async || {
+        app.put(format!("/notes/{n}/card"))
+            .with_cookies_from(&a.marta)
+            .json(sent.clone())
+            .await
+    };
+    retry().await.assert_ok();
+    card(&app, &a.marta, n, 4, json!({"kind":"reference"}))
+        .await
+        .assert_unprocessable();
+    card(&app, &a.marta, n, 4, set("")).await.assert_ok();
+    let replay = retry().await;
+    replay.assert_ok();
+    assert_eq!(replay.json()["superseded"], true);
+    assert_eq!(replay.json()["current"]["value"]["external_reference"], "43");
+    card(&app, &a.marta, other, 1, set("43")).await.assert_ok();
+    Ok(())
+}

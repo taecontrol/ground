@@ -12,6 +12,7 @@ import { fill, useLocale } from '@/i18n/locale';
 import { refresh } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { Assignee, Card, CardRevision, CardState, CardValues, ShownNote } from '@/types';
+import { CardReference, useReferenceEdit } from './CardReference';
 import { CardStateIcon } from './CardStateIcon';
 import { dueDate } from './CardHistory';
 import { uuid } from './saving';
@@ -253,6 +254,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
     const { copy, locale } = useLocale();
     const root = useRef<HTMLDivElement>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
+    const [reference, setReference] = useReferenceEdit(note.number);
     const [missing, setMissing] = useState(false);
     const [held, setHeld] = useState<Card | null>(null);
     const [added, setAdded] = useState<CardState[]>([]);
@@ -262,7 +264,8 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
     const [problem, setIssue] = useState<Issue | null>(null);
     const issue = note.can_write ? problem : null;
     const latest = saved && saved.version > note.card.version ? saved : note.card;
-    const card = note.can_write && held ? held : latest;
+    const current = note.can_write && held ? held : latest;
+    const card = note.can_write && reference && !current.value ? reference.base : current;
     const data = note.can_write && draft ? draft : card.value;
     const editable = note.can_write && !issue?.conflict;
     const options = states.map((s) => ({ id: s.id, name: s[locale] }));
@@ -279,7 +282,15 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
         if (move && selector) here?.querySelector<HTMLElement>(selector)?.focus();
     }
 
-    function reset() {
+    function reset(savedChange?: Change) {
+        if (
+            !savedChange ||
+            savedChange.kind === 'reference' ||
+            savedChange.kind === 'create' ||
+            savedChange.kind === 'remove'
+        ) {
+            setReference(null);
+        }
         setHeld(null);
         setIssue(null);
         setDraft(null);
@@ -291,19 +302,39 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
         setIssue(null);
         const { change } = edit;
         const target =
-            change.kind === 'remove'
-                ? create
-                : change.kind === 'assignee'
-                  ? who
-                  : change.kind === 'date' || change.kind === 'clear_date'
-                    ? '#card-date'
-                    : status;
+            change.kind === 'reference'
+                ? '#card-reference'
+                : change.kind === 'remove'
+                  ? create
+                  : change.kind === 'assignee'
+                    ? who
+                    : change.kind === 'date' || change.kind === 'clear_date'
+                      ? '#card-date'
+                      : status;
         const reply = await saveCard(note.number, edit);
-        if (!root.current) return;
         const result = reply.body;
-        if (result?.current && (reply.ok || result.conflict)) {
+        if (!root.current) {
+            if (change.kind === 'reference' && !reply.ok) {
+                setReference({
+                    base: reference?.base ?? card,
+                    text: change.external_reference,
+                    error: result?.reference_in_use ? copy.referenceTaken : copy.cardFailed,
+                });
+            }
+            return;
+        }
+        if (result?.reference_in_use && (change.kind === 'reference' || change.kind === 'create')) {
+            focus('#card-reference', () => {
+                setPending(false);
+                setReference({
+                    base: reference?.base ?? card,
+                    text: change.external_reference ?? '',
+                    error: copy.referenceTaken,
+                });
+            });
+        } else if (result?.current && (reply.ok || result.conflict)) {
             focus(result.conflict ? '[aria-describedby="card-conflict"]' : returnFocus ? target : null, () => {
-                reset();
+                reset(reply.ok ? change : undefined);
                 setPending(false);
                 setAdded(result.states);
                 if (!result.superseded) setSaved(result.current);
@@ -322,8 +353,17 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
         void refresh(['note', 'space', 'notes']);
     }
 
-    function submit(change: Change, returnFocus = true) {
-        void save({ change, seen_card: card.version, request: uuid() }, returnFocus);
+    function submit(change: Change, returnFocus = true, base = card) {
+        void save({ change, seen_card: base.version, request: uuid() }, returnFocus);
+    }
+
+    function changeReference(text: string) {
+        if (draft) {
+            setDraft({ ...draft, external_reference: text || null });
+            setReference(null);
+        } else if (reference) {
+            submit({ kind: 'reference', external_reference: text }, false, reference.base);
+        }
     }
 
     function changeDue(due: string | null, returnFocus = true) {
@@ -341,7 +381,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
             setHeld(latest);
             const initial =
                 states.find((s) => s.id === 1 && !s.finished) ?? states.find((s) => !s.finished) ?? states[0];
-            setDraft({ state: initial.id, assignee: null, due: null });
+            setDraft({ state: initial.id, assignee: null, due: null, external_reference: null });
         });
     }
 
@@ -365,6 +405,10 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
         if (intent?.kind === 'state') return fill(copy.moveTo, { state: state(intent.state).name });
         if (intent?.kind === 'remove') return copy.turnIntoNote;
         if (intent?.kind === 'date') return fill(copy.setDue, { date: dueDate(intent.due, locale) });
+        if (intent?.kind === 'reference')
+            return intent.external_reference
+                ? fill(copy.useReference, { reference: intent.external_reference })
+                : copy.clearReference;
         if (intent?.kind === 'clear_date') return copy.clearDate;
         if (intent?.kind === 'assignee') {
             const person = assignees.find((p) => p.id === intent.assignee);
@@ -485,6 +529,12 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                                     due={due ?? null}
                                     changeDue={editable ? changeDue : undefined}
                                 />
+                                <CardReference
+                                    value={data.external_reference}
+                                    edit={editable ? reference : null}
+                                    onEdit={(next) => setReference(next && { ...next, base: reference?.base ?? card })}
+                                    onSave={editable ? changeReference : undefined}
+                                />
                             </dl>
                         )}
                         {draft && editable && (
@@ -493,6 +543,10 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                                     variant="primary"
                                     size="sm"
                                     onClick={() => {
+                                        if (reference?.error) {
+                                            root.current?.querySelector<HTMLInputElement>('#card-reference')?.focus();
+                                            return;
+                                        }
                                         if (!draft.assignee || lost) {
                                             focus(who, () => setMissing(true));
                                             return;
@@ -502,6 +556,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                                             state: draft.state,
                                             assignee: draft.assignee.id,
                                             due: draft.due,
+                                            external_reference: draft.external_reference,
                                         });
                                     }}
                                 >
@@ -526,7 +581,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                                             { name: conflict.by.name },
                                         )}
                                     </p>
-                                    <div className="flex flex-wrap gap-1">
+                                    <div className="flex flex-wrap gap-1 wrap-anywhere">
                                         <Button
                                             variant="primary"
                                             size="sm"
