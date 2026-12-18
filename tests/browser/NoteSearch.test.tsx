@@ -50,13 +50,15 @@ test('quick navigation waits for the current query and returns to the selected r
         flushSync(() =>
             root.render(
                 <LocaleProvider initial="en">
-                    <textarea defaultValue="Draft" />
+                    <div contentEditable />
                     <NoteSearch />
                 </LocaleProvider>,
             ),
         );
-        const draft = container.querySelector('textarea')!;
+        const draft = container.querySelector<HTMLElement>('[contenteditable]')!;
+        draft.textContent = 'Draft';
         draft.focus();
+        window.getSelection()!.collapse(draft.firstChild, 3);
         key('k', true);
         const input = container.querySelector<HTMLInputElement>('[role=combobox]')!;
         expect(document.activeElement).toBe(input);
@@ -77,6 +79,8 @@ test('quick navigation waits for the current query and returns to the selected r
         expect((document.activeElement as HTMLInputElement).value).toBe('inv');
         escape();
         expect(document.activeElement).toBe(draft);
+        expect(window.getSelection()?.anchorNode).toBe(draft.firstChild);
+        expect(window.getSelection()?.anchorOffset).toBe(3);
     } finally {
         root.unmount();
         container.remove();

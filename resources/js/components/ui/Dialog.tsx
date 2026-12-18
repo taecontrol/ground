@@ -54,9 +54,19 @@ export function Dialog({
 
     useLayoutEffect(() => {
         const node = dialog.current;
+        const previous = document.activeElement;
+        const selection =
+            search && previous instanceof HTMLElement && previous.isContentEditable ? window.getSelection() : null;
+        const range = selection?.rangeCount ? selection.getRangeAt(0).cloneRange() : null;
         node?.showModal();
-        return () => node?.close();
-    }, []);
+        return () => {
+            node?.close();
+            if (range && previous === document.activeElement && previous?.contains(range.commonAncestorContainer)) {
+                selection?.removeAllRanges();
+                selection?.addRange(range);
+            }
+        };
+    }, [search]);
 
     useLayoutEffect(() => {
         if (!search) dialog.current?.querySelector('h2')?.focus({ preventScroll: true });
