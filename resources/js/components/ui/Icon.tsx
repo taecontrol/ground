@@ -34,6 +34,7 @@ const paths = {
     ),
     expand: <path d="m6 9 6 6 6-6" />,
     arrows: <path d="m8 9 4-4 4 4m0 6-4 4-4-4" />,
+    grip: <path strokeLinecap="round" strokeWidth="3.2" d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" />,
     back: <path d="M20 12H4m7-7-7 7 7 7" />,
     info: (
         <>
