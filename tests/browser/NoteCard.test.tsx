@@ -64,7 +64,7 @@ function startCard() {
     return { container, state };
 }
 
-test('a focused state button keeps showing new card values between edits', () => {
+test('card updates preserve focus on the state button and an unfinished reference', () => {
     const { container, show, reference } = mountNote();
     show(card(1, mara));
     const state = container.querySelector<HTMLButtonElement>('button[aria-label="State, Doing"]')!;
@@ -73,11 +73,11 @@ test('a focused state button keeps showing new card values between edits', () =>
     expect(document.activeElement).toBe(state);
     expect(container.innerText).toContain(ana.name);
     expect(container.innerText).toContain('1 Apr 2027');
-    const field = reference();
-    enterReference(field, 'order-28');
+    enterReference(reference(), 'order-28');
     show(card(3, mara));
     expect(container.innerText).toContain(mara.name);
-    expect(field.value).toBe('order-28');
+    expect(reference()?.value).toBe('order-28');
+    expect(document.activeElement).toBe(reference());
     show(card(4, scout));
     const assignee = container.querySelector<HTMLButtonElement>('[aria-controls="card-who"]')!;
     expect(assignee.getAttribute('aria-label')).toBe('Assignee, Scout, Agent, No access');
