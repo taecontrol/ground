@@ -123,6 +123,12 @@ async fn a_person_off_the_list_reads_an_open_space_and_writes_only_after_joining
         .equals("space.name", "Billing")
         .equals("space.on_list", false)
         .has_count("space.people", 1);
+    app.get(format!("/spaces/{billing}/people/new"))
+        .with_cookies_from(&acme.other)
+        .await
+        .assert_inertia()
+        .equals("space.candidates", json!(null))
+        .has_count("space.people", 1);
     app.put(format!("/spaces/{billing}"))
         .with_cookies_from(&acme.other)
         .json(json!({ "name": "Mine now" }))

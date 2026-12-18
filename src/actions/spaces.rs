@@ -1,6 +1,6 @@
 pub mod states;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db::{self, col};
 use laravel::model::{create, update};
@@ -307,39 +307,31 @@ impl SpaceOperation for ShowSpace {
         let notes = notes::list(&permit).await?;
         let viewer = permit.actor().member_id;
         let on_list = permit.may(SpaceRule::Write);
-        let listed = |people: Vec<Person>| {
-            let mut people: Vec<OnList> = people
-                .into_iter()
-                .map(|person| OnList {
-                    id: person.member_id,
-                    name: person.name().to_owned(),
-                    is_you: person.member_id == viewer,
-                })
-                .collect();
-            people.sort_by_key(|person| person.name.to_lowercase());
-            people
-        };
-
-        let active = Person::query()
-            .with(Person::member)
-            .filter(Person::removed_at.is_null());
-        let people = listed(
+        let adding = on_list && self.panel == Some(Panel::Adding);
+        let active = db::table("people as person")
+            .join("members as member", col("member.id").eq(col("person.member_id")))
+            .filter(col("person.removed_at").is_null());
+        let active = if adding {
             active
-                .clone()
-                .filter(Person::member_id.is_in(permit.people().to_vec()))
-                .get()
-                .await?,
-        );
-        let candidates = if on_list && self.panel == Some(Panel::Adding) {
-            Some(listed(
-                active
-                    .filter(Person::member_id.is_not_in(permit.people().to_vec()))
-                    .get()
-                    .await?,
-            ))
         } else {
-            None
+            active.filter(col("person.member_id").is_in(permit.people().to_vec()))
         };
+        let mut people: Vec<_> = active
+            .select(["member.id", "member.name"])
+            .get::<(i64, String)>()
+            .await?
+            .into_iter()
+            .map(|(id, name)| OnList {
+                id,
+                name,
+                is_you: id == viewer,
+            })
+            .collect();
+        people.sort_by_key(|person| person.name.to_lowercase());
+        let candidates = adding.then(|| {
+            let listed: HashSet<_> = permit.people().iter().copied().collect();
+            people.extract_if(.., |person| !listed.contains(&person.id)).collect()
+        });
         let history = if self.panel == Some(Panel::History) {
             Some(history(permit.space().id).await?)
         } else {
