@@ -151,17 +151,13 @@ pub async fn redeem(token: &str, account: &JoinAccount, credential: &Credential)
                 }
             })?;
 
-            create!(Passkey {
-                person_id: person.member_id,
-                credential_id: credential.cred_id().to_vec(),
-                credential: db::Json(credential.clone()),
-            })
-            .await
-            .inspect_err(|error| {
-                if db::is_unique_violation(error) {
-                    refused = Some(Redemption::PasskeyRefused);
-                }
-            })?;
+            Passkey::register(person.member_id, credential, None)
+                .await
+                .inspect_err(|error| {
+                    if db::is_unique_violation(error) {
+                        refused = Some(Redemption::PasskeyRefused);
+                    }
+                })?;
 
             Ok(person)
         })

@@ -1,4 +1,4 @@
-use laravel::db::{self, Json};
+use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde::Serialize;
@@ -196,19 +196,9 @@ pub async fn complete(
             .delete()
             .await?;
 
-        let passkey = create!(Passkey {
-            person_id: person.member_id,
-            credential_id: credential.cred_id().to_vec(),
-            credential: Json(credential.clone()),
-        })
-        .await
-        .map_err(|error| {
-            if db::is_unique_violation(&error) {
-                PasskeyRefused.into()
-            } else {
-                error
-            }
-        })?;
+        let passkey = Passkey::register(person.member_id, credential, None)
+            .await
+            .map_err(PasskeyRefused::on_duplicate)?;
 
         pairing::cancel_by_console(person.member_id, now).await?;
 

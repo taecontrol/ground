@@ -1,4 +1,4 @@
-use laravel::db::{self, Json};
+use laravel::db;
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use laravel::str::Uuid;
@@ -192,12 +192,7 @@ pub async fn complete(
         })
         .await?;
 
-        create!(Passkey {
-            person_id: person.member_id,
-            credential_id: credential.cred_id().to_vec(),
-            credential: Json(credential.clone()),
-        })
-        .await?;
+        Passkey::register(person.member_id, credential, None).await?;
 
         update!(grant {
             used_at: laravel::now()

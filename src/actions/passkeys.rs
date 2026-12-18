@@ -1,6 +1,6 @@
 use laravel::db::{self, Json};
 use laravel::errors::Status;
-use laravel::model::{create, update};
+use laravel::model::update;
 use serde_json::json;
 use webauthn_rs::prelude::{AuthenticationResult, Passkey as Credential};
 
@@ -15,6 +15,16 @@ pub const NAME_LIMIT: usize = 60;
 #[error("The passkey was not created.")]
 #[status(422)]
 pub struct PasskeyRefused;
+
+impl PasskeyRefused {
+    pub(super) fn on_duplicate(error: laravel::Error) -> laravel::Error {
+        if db::is_unique_violation(&error) {
+            Self.into()
+        } else {
+            error
+        }
+    }
+}
 
 pub struct RenamePasskey {
     pub passkey: i64,
@@ -138,20 +148,9 @@ impl Operation for AddPasskey {
 }
 
 pub async fn enrol(credential: &Credential, name: &str, through: &str, stamp: Stamp) -> laravel::Result<Passkey> {
-    let passkey = create!(Passkey {
-        person_id: stamp.author(),
-        credential_id: credential.cred_id().to_vec(),
-        credential: Json(credential.clone()),
-        name: Some(name),
-    })
-    .await
-    .map_err(|error| {
-        if db::is_unique_violation(&error) {
-            PasskeyRefused.into()
-        } else {
-            error
-        }
-    })?;
+    let passkey = Passkey::register(stamp.author(), credential, Some(name))
+        .await
+        .map_err(PasskeyRefused::on_duplicate)?;
     SecurityEvent::by_person_about(
         stamp.author(),
         SecurityEventKind::PasskeyAdded,
