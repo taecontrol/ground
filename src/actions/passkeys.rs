@@ -9,8 +9,6 @@ use crate::actions::{pairing, sessions};
 use crate::models::{Passkey, Person, SecurityEvent, SecurityEventKind};
 use crate::services::{Addition, KeyOwner};
 
-pub const NAME_LIMIT: usize = 60;
-
 #[derive(Debug, thiserror::Error, Status)]
 #[error("The passkey was not created.")]
 #[status(422)]
