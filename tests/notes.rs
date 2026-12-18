@@ -223,34 +223,36 @@ async fn a_refused_create_spends_no_number(app: Application) -> laravel::Result<
 }
 
 #[laravel::test]
-async fn a_resent_create_returns_the_same_note_and_other_content_under_its_id_conflicts(
-    app: Application,
-) -> laravel::Result<()> {
+async fn a_create_can_be_retried_even_after_leaving_the_space(app: Application) -> laravel::Result<()> {
     let acme = acme(&app).await?;
     let sent = json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "Monthly.", "tags": [] });
-
-    let first = app
-        .post(format!("/spaces/{}/notes", acme.billing))
-        .with_cookies_from(&acme.marta)
-        .json(sent.clone())
-        .await;
+    let submit = |input| {
+        app.post(format!("/spaces/{}/notes", acme.billing))
+            .with_cookies_from(&acme.marta)
+            .json(input)
+    };
+    let first = submit(sent.clone()).await;
     first.assert_ok();
-    let again = app
-        .post(format!("/spaces/{}/notes", acme.billing))
-        .with_cookies_from(&acme.marta)
-        .json(sent.clone())
-        .await;
-    again.assert_ok();
-    assert_eq!(again.json()["number"], first.json()["number"]);
-
+    let number = first.json()["number"].as_i64().expect("the note has a number");
+    submit(sent.clone())
+        .await
+        .assert_ok()
+        .assert_json_path("number", number);
     let mut changed = sent.clone();
     changed["body"] = json!("Weekly.");
-    app.post(format!("/spaces/{}/notes", acme.billing))
-        .with_cookies_from(&acme.marta)
-        .json(changed)
-        .await
-        .assert_status(409);
+    submit(changed).await.assert_status(409);
+    app.assert_database_count("notes", 1).await;
+    assert_eq!(counter().await?, 1);
 
+    join(&app, &acme.li, &acme.billing).await;
+    app.delete(format!("/spaces/{}/membership", acme.billing))
+        .with_cookies_from(&acme.marta)
+        .await
+        .assert_successful();
+    submit(sent).await.assert_ok().assert_json_path("number", number);
+    submit(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "New", "body": "", "tags": [] }))
+        .await
+        .assert_forbidden();
     app.assert_database_count("notes", 1).await;
     assert_eq!(counter().await?, 1);
 
@@ -516,42 +518,6 @@ async fn a_resent_save_of_unchanged_text_answers_as_first_and_does_not_undo_a_la
 
     let note = note(number).await?;
     assert_eq!((note.text_version, note.body.as_str()), (2, "Net 45"));
-
-    Ok(())
-}
-
-#[laravel::test]
-async fn a_resent_create_still_returns_the_note_to_its_author_after_they_leave_the_space(
-    app: Application,
-) -> laravel::Result<()> {
-    let acme = acme(&app).await?;
-    let sent = json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "Monthly.", "tags": [] });
-    let first = app
-        .post(format!("/spaces/{}/notes", acme.billing))
-        .with_cookies_from(&acme.marta)
-        .json(sent.clone())
-        .await;
-    first.assert_ok();
-
-    join(&app, &acme.li, &acme.billing).await;
-    app.delete(format!("/spaces/{}/membership", acme.billing))
-        .with_cookies_from(&acme.marta)
-        .await
-        .assert_successful();
-    let again = app
-        .post(format!("/spaces/{}/notes", acme.billing))
-        .with_cookies_from(&acme.marta)
-        .json(sent)
-        .await;
-    again.assert_ok();
-    assert_eq!(again.json()["number"], first.json()["number"]);
-    app.post(format!("/spaces/{}/notes", acme.billing))
-        .with_cookies_from(&acme.marta)
-        .json(json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "New", "body": "", "tags": [] }))
-        .await
-        .assert_forbidden();
-
-    app.assert_database_count("notes", 1).await;
 
     Ok(())
 }
