@@ -63,6 +63,10 @@ impl<O> SpacePermit<O> {
     pub fn into_space(self) -> Space {
         self.reached.space
     }
+
+    pub fn readable_spaces(&self) -> db::Builder {
+        readable_by(&self.actor)
+    }
 }
 
 pub struct Reach {
@@ -88,6 +92,10 @@ impl Reach {
 }
 
 impl<O> Permit<O> {
+    pub fn readable_spaces(&self) -> db::Builder {
+        readable_by(self.actor())
+    }
+
     pub async fn reach(&self) -> laravel::Result<Reach> {
         let mut lists = lists(None).await?;
         let spaces = Space::query()
@@ -164,6 +172,20 @@ pub(super) fn admits(rule: SpaceRule, actor: &Person, reached: &Reached) -> Resu
     };
 
     if admitted { Ok(()) } else { Err(Refusal::NotFound) }
+}
+
+pub(super) fn readable_by(actor: &Person) -> db::Builder {
+    let on_list = db::table("space_members as entry")
+        .join("people as person", col("person.member_id").eq(col("entry.member_id")))
+        .filter(
+            col("entry.space_id").eq(col("readable.id"))
+                & col("entry.member_id").eq(actor.member_id)
+                & col("person.removed_at").is_null(),
+        );
+
+    db::table("spaces as readable")
+        .filter(col("readable.deleted_at").is_null() & (col("readable.visibility").eq("open") | db::exists(on_list)))
+        .select(["readable.id"])
 }
 
 pub(super) async fn lists(space: Option<Uuid>) -> laravel::Result<HashMap<Uuid, Vec<i64>>> {

@@ -93,7 +93,7 @@ Only people manage Spaces: their settings, member lists, guide notes, and column
 
 ## Notes
 
-The **note** is the only kind of record. It is Markdown with attachments and tags, and it has a stable number, unique in its community, such as note 142. A note has no prefix. A prefix for each Space would reveal members-only Spaces in citations, and one for each community could not be unique across communities. A note's link, which carries the community's address, tells communities apart. Notes cite each other in prose, such as "note 142" or "nota 142", and Ground renders the citation as a link and shows backlinks to readers who can see both notes. A citation to a note the reader cannot see stays visible as text and reveals no title.
+The **note** is the only kind of record. It is Markdown with attachments and tags, and it has a stable number, unique in its community, such as note 142. A note has no prefix. A prefix for each Space would reveal members-only Spaces in citations, and one for each community could not be unique across communities. A note's link, which carries the community's address, tells communities apart. Notes cite each other with `#` and the number, such as #142, as GitHub does. Ground shows a citation as a link with the cited note's title, and each note lists the notes that cite it, to readers who can see both notes. A citation to a note the reader cannot see stays plain text and reveals no title, exactly like a number that no note has. Inside code, `#142` is not a citation; elsewhere it is, even when it means something else, such as a pull request. Typing `#` in the web editor opens a search for the note to cite.
 
 Ground has no separate types for decisions, open questions, or agent memory, and no "replaces" link between notes. Each team writes its own conventions, such as how it records decisions or what an agent should remember, in an optional **guide note** that the Space points to. Agents read the guide before they write.
 
@@ -180,7 +180,7 @@ Any person who can read a Space can export it from the web app as a folder of Ma
 Version 1 imports, once:
 
 - The OS notes, with their tags, attachments, dates, and authors. Their old numbers stay as aliases, so existing citations resolve.
-- The OS tasks that are open, and the closed ones that a note cites, as cards. The import rewrites notes that cite an OS task in prose, such as "tarea 22 de OS", so they cite the new card. Other closed tasks stay in the OS export, outside Ground.
+- The OS tasks that are open, and the closed ones that a note cites, as cards. The import rewrites notes that cite an OS task in prose, such as "tarea 22 de OS", so they cite the new card as #N. Other closed tasks stay in the OS export, outside Ground.
 - The Nook memories. Ground replaces Nook's memory, and Nook keeps only secrets. Before Nook's memory is retired, someone asks real project questions in both, including one in another language, to check that agents find the same things.
 
 A migration counts as done only when the old store refuses new writes of what moved, and every agent instruction file points to Ground.

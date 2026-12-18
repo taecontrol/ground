@@ -30,6 +30,8 @@
 
 **Note**: the only kind of record: Markdown with attachments and tags, identified by a number unique in its community, such as note 142.
 
+**Citation**: `#` and a note's number in another note's text, such as #142. A reader who can read the cited note sees a link with its title, and the cited note lists the notes that cite it. Any other reader sees plain text.
+
 **Guide note**: an optional note where a Space writes its own conventions, such as how it records decisions. Agents read it before they write.
 
 **Card**: a note with a state, an assignee, an optional due date, and an optional external reference, shown on its Space's board.

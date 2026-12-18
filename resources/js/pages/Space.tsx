@@ -174,6 +174,12 @@ export default function Space() {
         });
     }
 
+    function openNote(number: number) {
+        if (number !== note?.number) {
+            router.visit(`/notes/${number}`, { preserveState: true, preserveScroll: true });
+        }
+    }
+
     function closeNote() {
         const number = note?.number;
         showSpace(base, null, () => focusSoon(number ? `[data-row="${number}"]` : '[data-new]'));
@@ -280,6 +286,7 @@ export default function Space() {
                             writable: note ? note.can_write : member,
                             guide: notes.some((row) => row.guide && row.number === note?.number),
                             onGuide: member ? guideBy : undefined,
+                            onOpenNote: openNote,
                             onClose: closeNote,
                             joinPrompt: !member && (
                                 <div className="mb-4 flex items-center justify-between gap-2 min-[1090px]:hidden">

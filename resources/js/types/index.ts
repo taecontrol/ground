@@ -226,6 +226,20 @@ export interface ShownNote {
     by: NoteWriter;
     at: string;
     can_write: boolean;
+    citations: NoteCitation[];
+    cited_by: CitableNote[];
+}
+
+export interface NoteCitation {
+    number: number;
+    title: string | null;
+}
+
+export interface CitableNote {
+    number: number;
+    title: string;
+    space: string;
+    space_name: string;
 }
 
 export interface SavedNote {
@@ -239,4 +253,5 @@ export interface SavedNote {
     new_version: boolean;
     superseded: boolean;
     also_changed_by: NoteWriter[];
+    citations: NoteCitation[];
 }

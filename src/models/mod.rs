@@ -1,3 +1,4 @@
+mod citation;
 mod client;
 mod community;
 mod enrolment_grant;
@@ -12,6 +13,7 @@ mod space;
 mod space_event;
 mod webauthn_ceremony;
 
+pub use citation::cited_in;
 pub use client::Client;
 pub use community::Community;
 pub use enrolment_grant::{EnrolmentGrant, GrantKind};

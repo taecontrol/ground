@@ -22,6 +22,7 @@ tokio = { version = "1", features = ["fs", "io-util", "macros"] }
 tracing = "0.1"
 webauthn-rs-proto = "0.6.3"
 webauthn-rs = { version = "0.6.3", features = ["conditional-ui", "danger-allow-state-serialisation"] }
+pulldown-cmark = { version = "0.13.6", default-features = false }
 
 [dev-dependencies]
 hmac = "0.13"
