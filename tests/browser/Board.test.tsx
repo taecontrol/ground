@@ -59,14 +59,19 @@ test('swiping across board titles does not pick up work, and Back restores the b
             expect.soft(container.innerText).toBe(before);
             pointer('pointercancel', 100);
         }
-        router.push({ url: '?panel=history', preserveState: true, props: (props) => ({ ...props, panel: 'history' }) });
-        await expect.poll(() => location.search).toBe('?panel=history');
         const historyOpen = () => [...container.querySelectorAll('h2')].some((h) => h.textContent === 'Space history');
-        await expect.poll(historyOpen).toBe(true);
-        history.back();
-        await expect.poll(() => location.search).toBe(new URL(page.url, location.origin).search);
-        await expect.poll(historyOpen).toBe(false);
-        expect(container.querySelector('#board')?.getAttribute('aria-selected')).toBe('true');
+        for (const tab of ['board', 'notes', 'board']) {
+            router.push({
+                url: '?panel=history',
+                preserveState: true,
+                props: (props) => ({ ...props, panel: 'history' }),
+            });
+            await expect.poll(historyOpen).toBe(true);
+            flushSync(() => container.querySelector<HTMLButtonElement>(`#${tab}`)!.click());
+            history.back();
+            await expect.poll(historyOpen).toBe(false);
+            expect(container.querySelector('[role=tab][aria-selected=true]')?.id).toBe(tab);
+        }
     } finally {
         root.unmount();
         container.remove();

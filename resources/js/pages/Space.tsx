@@ -1,5 +1,15 @@
-import { Head, router, usePage, usePoll, useRemember } from '@inertiajs/react';
-import { createElement, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
+import { Head, router, usePage, usePoll } from '@inertiajs/react';
+import {
+    createContext,
+    createElement,
+    type ReactNode,
+    useContext,
+    useEffect,
+    useEffectEvent,
+    useLayoutEffect,
+    useRef,
+    useState,
+} from 'react';
 import { Board } from '@/components/spaces/Board';
 import { Tabs } from '@/components/ui/Tabs';
 import { NoteList } from '@/components/notes/NoteList';
@@ -82,6 +92,14 @@ function focusSoon(selector: string) {
     window.requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }));
 }
 
+type BoardView = { space: string; expanded: number[] } | null;
+const SpaceView = createContext<[BoardView, (view: BoardView) => void] | null>(null);
+
+Space.layout = function SpaceLayout({ children }: { children: ReactNode }) {
+    const view = useState<BoardView>(null);
+    return <SpaceView value={view}>{children}</SpaceView>;
+};
+
 export default function Space() {
     const { space, panel, community, notes, note, creating } = usePage<Props>().props;
     const { copy } = useLocale();
@@ -100,7 +118,7 @@ export default function Space() {
         showSpace(base, null);
         setProblem('unanswered');
     });
-    const [view, setView] = useRemember<{ space: string; expanded: number[] } | null>(null, 'board');
+    const [view, setView] = useContext(SpaceView)!;
     const board = view?.space === space.id;
     function selectView(tab: 'notes' | 'board') {
         if (tab === 'notes') setView(null);
