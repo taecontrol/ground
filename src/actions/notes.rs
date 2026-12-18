@@ -430,7 +430,7 @@ impl SpaceOperation for CreateNote {
             let Some(note) = note else {
                 return Err(Refusal::NotFound.into());
             };
-            return answer(&note, &receipt, stamp.author(), permit.readable_spaces()).await;
+            return answer(note, &receipt, stamp.author(), permit.readable_spaces()).await;
         }
 
         if !permit.may(SpaceRule::Write) {
@@ -469,7 +469,7 @@ impl SpaceOperation for CreateNote {
         })
         .await?;
 
-        answer(&note, &receipt, stamp.author(), permit.readable_spaces()).await
+        answer(note, &receipt, stamp.author(), permit.readable_spaces()).await
     }
 }
 
@@ -500,7 +500,7 @@ impl NoteOperation for SaveNote {
         let input_digest = digest(&(&self.title, &self.body, &self.tags));
 
         if let Some(receipt) = receipt(&key_digest, &input_digest).await? {
-            return answer(&note, &receipt, stamp.author(), readable).await;
+            return answer(note, &receipt, stamp.author(), readable).await;
         }
 
         let wrote = note.title != self.title || note.body != self.body || note.tags.0 != self.tags;
@@ -540,7 +540,7 @@ impl NoteOperation for SaveNote {
         })
         .await?;
 
-        answer(&note, &receipt, stamp.author(), readable).await
+        answer(note, &receipt, stamp.author(), readable).await
     }
 }
 
@@ -625,14 +625,14 @@ struct Text {
     at: Timestamp,
 }
 
-impl From<&Note> for Text {
-    fn from(note: &Note) -> Self {
+impl From<Note> for Text {
+    fn from(note: Note) -> Self {
         Text {
             version: note.text_version,
             group: note.text_group,
-            title: note.title.clone(),
-            body: note.body.clone(),
-            tags: note.tags.0.clone(),
+            title: note.title,
+            body: note.body,
+            tags: note.tags.0,
             by: note.text_by,
             client: note.text_client,
             at: note.text_at,
@@ -655,53 +655,53 @@ impl From<NoteVersion> for Text {
     }
 }
 
-async fn texts(note: &Note, after: i32, through: i32) -> laravel::Result<Vec<Text>> {
-    let mut texts: Vec<Text> = NoteVersion::query()
-        .filter(
-            NoteVersion::id.is_in(archived_texts(note))
-                & NoteVersion::text_version.gt(after)
-                & NoteVersion::text_version.le(through),
-        )
-        .order_by(NoteVersion::text_version.asc())
-        .get()
-        .await?
-        .into_iter()
-        .map(Text::from)
-        .collect();
-    if (after + 1..=through).contains(&note.text_version) {
-        texts.push(Text::from(note));
-    }
-
-    Ok(texts)
-}
-
-async fn answer(note: &Note, receipt: &Receipt, author: i64, readable: db::Builder) -> laravel::Result<Saved> {
+async fn answer(note: Note, receipt: &Receipt, author: i64, readable: db::Builder) -> laravel::Result<Saved> {
+    let number = note.number;
     let version = receipt.text_version;
-    let mut texts = texts(note, receipt.seen_text.min(version - 1), version).await?;
-    let text = texts
-        .pop()
-        .filter(|text| text.version == version)
-        .ok_or_else(|| laravel::abort(500))?;
+    let superseded = note.text_version > version;
+    let earlier = if receipt.seen_text < version - 1 {
+        db::table("note_versions")
+            .filter(
+                col("note_id").eq(note.id)
+                    & col("text_version").gt(receipt.seen_text)
+                    & col("text_version").lt(version)
+                    & col("text_by").ne(author),
+            )
+            .select(["text_version", "text_by", "text_client"])
+            .distinct()
+            .order_by(col("text_version").asc())
+            .get::<(i32, i64, Client)>()
+            .await?
+    } else {
+        Vec::new()
+    };
+    let text = if note.text_version == version {
+        Text::from(note)
+    } else {
+        let saved = NoteVersion::query()
+            .filter(NoteVersion::note_id.eq(note.id) & NoteVersion::text_version.eq(version))
+            .first()
+            .await?
+            .ok_or_else(|| laravel::abort(500))?;
+        Text::from(saved)
+    };
 
+    let last = (text.by != author && version > receipt.seen_text).then_some((version, text.by, text.client));
     let mut others: Vec<(i64, Client)> = Vec::new();
-    for earlier in texts.iter().filter(|earlier| earlier.by != author) {
-        others.retain(|(member, _)| *member != earlier.by);
-        others.push((earlier.by, earlier.client));
-    }
-    if text.by != author && version > receipt.seen_text {
-        others.retain(|(member, _)| *member != text.by);
-        others.push((text.by, text.client));
+    for (_, by, client) in earlier.into_iter().chain(last) {
+        others.retain(|(member, _)| *member != by);
+        others.push((by, client));
     }
     let members = members(others.iter().map(|(member, _)| *member).chain([text.by])).await?;
     let citations = citations::resolve(readable, &text.body).await?;
 
     Ok(Saved {
-        number: note.number,
-        text_version: version,
+        number,
+        text_version: text.version,
         by: writer(&members, text.by, text.client),
         at: text.at,
         new_version: receipt.wrote && text.group == version,
-        superseded: note.text_version > version,
+        superseded,
         also_changed_by: others
             .into_iter()
             .map(|(member, client)| writer(&members, member, client))

@@ -432,6 +432,42 @@ async fn a_web_save_after_another_writer_wins_starts_a_new_version_and_names_tha
 }
 
 #[laravel::test]
+async fn a_retried_save_names_other_writers_once_in_order_of_their_last_edit(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let (number, opening) = create(&app, &a.marta, &a.billing, "Terms", "Monthly").await;
+    let ana = support::person("Ana Sol", "ana.sol@acme.example", false).await?;
+    let ana = support::sign_in(&app, &ana).await;
+    join(&app, &ana, &a.billing).await;
+    join(&app, &a.li, &a.billing).await;
+    for (seen, person, terms) in [(1, &a.li, "Net 10"), (2, &ana, "Net 20"), (3, &a.li, "Net 30")] {
+        save(&app, person, number, Uuid::new_v4(), Uuid::new_v4(), seen, terms)
+            .await
+            .assert_ok();
+    }
+
+    let request = Uuid::new_v4();
+    let submit = async || save(&app, &a.marta, number, opening, request, 1, "Net 30").await;
+    let first = submit().await;
+    first.assert_ok();
+    assert_eq!(
+        first.json()["also_changed_by"],
+        json!([
+            { "name": "Ana Sol", "kind": "person", "client": "web" },
+            { "name": "Li Wei", "kind": "person", "client": "web" }
+        ])
+    );
+    save(&app, &ana, number, Uuid::new_v4(), Uuid::new_v4(), 4, "Net 45")
+        .await
+        .assert_ok();
+    let again = submit().await;
+    again.assert_ok();
+    assert_eq!(again.json()["also_changed_by"], first.json()["also_changed_by"]);
+    assert_eq!(again.json()["body"], "Net 30");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_resent_save_writes_nothing_and_says_when_a_later_write_replaced_it(app: Application) -> laravel::Result<()> {
     let acme = acme(&app).await?;
     join(&app, &acme.li, &acme.billing).await;
