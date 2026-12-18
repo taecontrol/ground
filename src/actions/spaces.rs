@@ -77,11 +77,7 @@ impl Operation for OwnSpaces {
     const RULE: Rule = Rule::Anyone;
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Vec<Listed>> {
-        let reach = permit.reach().await?;
-        let mut own: Vec<Listed> = reach
-            .under(SpaceRule::Write)
-            .map(|reached| Listed::of(&reached.space))
-            .collect();
+        let mut own: Vec<Listed> = permit.joined_spaces().await?.iter().map(Listed::of).collect();
         own.sort_by_key(Listed::order);
 
         Ok(own)
@@ -108,6 +104,18 @@ pub struct Browsing {
     pub spaces: Vec<Found>,
     pub has_deleted: bool,
     pub unseen: Option<Unseen>,
+}
+
+pub struct CountSpaces;
+
+impl Operation for CountSpaces {
+    type Output = u64;
+
+    const RULE: Rule = Rule::Anyone;
+
+    async fn perform(self, permit: Permit<Self>) -> laravel::Result<u64> {
+        permit.readable_spaces().count().await
+    }
 }
 
 pub struct Browse;

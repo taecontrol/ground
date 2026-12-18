@@ -103,6 +103,17 @@ impl<O> Permit<O> {
         readable_by(self.actor())
     }
 
+    pub async fn joined_spaces(&self) -> laravel::Result<Vec<Space>> {
+        let joined = active_entries()
+            .filter(col("entry.member_id").eq(self.actor().member_id))
+            .select(["entry.space_id"]);
+
+        Space::query()
+            .filter(Space::deleted_at.is_null() & Space::id.is_in(joined))
+            .get()
+            .await
+    }
+
     pub async fn reach(&self) -> laravel::Result<Reach> {
         let mut lists = lists().await?;
         let spaces = Space::query()
