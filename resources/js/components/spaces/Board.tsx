@@ -1,7 +1,6 @@
 import { AgentBadge } from '@/components/notes/Attribution';
 import { router } from '@inertiajs/react';
 import { useRef, useState } from 'react';
-import { dueDate } from '@/components/notes/CardHistory';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
 import { saveCard, type CardRow } from '@/components/notes/cards';
 import { uuid } from '@/components/notes/saving';
@@ -13,6 +12,7 @@ import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { problemOf, reread, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { dueDate } from '@/lib/dates';
 import type { CardState, ShownSpace } from '@/types';
 import { useBoardDrag } from './useBoardDrag';
 

@@ -12,10 +12,10 @@ import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { refresh } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { dueDate } from '@/lib/dates';
 import type { Assignee, Card, CardRevision, CardState, CardValues, ShownNote } from '@/types';
 import { CardReference, useReferenceEdit } from './CardReference';
 import { CardStateIcon } from './CardStateIcon';
-import { dueDate } from './CardHistory';
 import { uuid } from './saving';
 
 type Draft = Omit<CardValues, 'assignee'> & { assignee: Assignee | null };

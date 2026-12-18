@@ -1,11 +1,11 @@
 import { AgentBadge } from '@/components/notes/Attribution';
-import { dueDate } from '@/components/notes/CardHistory';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
 import type { CardRow } from '@/components/notes/cards';
 import { Avatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Filter } from '@/components/ui/Filter';
 import { useLocale } from '@/i18n/locale';
+import { dueDate } from '@/lib/dates';
 import type { CardState } from '@/types';
 
 export interface Filters {
