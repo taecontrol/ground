@@ -263,7 +263,9 @@ async fn cards_require_live_access_and_keep_the_agent_after_the_owner_leaves(app
         .with_cookies_from(&admin)
         .json(json!({"assignee":id}))
         .await;
-    found.assert_ok();
+    found
+        .assert_ok()
+        .assert_json_path("hits.0.number", &created.json()["number"]);
     assert_eq!(found.json()["assignees"][id.to_string()]["kind"], "agent");
     app.get("/people")
         .with_cookies_from(&admin)
