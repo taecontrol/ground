@@ -783,8 +783,14 @@ async fn only_members_can_reorder_their_spaces_current_columns(app: Application)
         .with_cookies_from(&a.other)
         .await
         .assert_inertia()
+        .has_count("space.states", 3)
         .equals("space.states.0.id", 2)
-        .has_count("space.history", 2);
+        .equals("space.states.1.id", 3)
+        .equals("space.states.2.id", 1)
+        .has_count("space.history", 2)
+        .equals("space.history.0.kind", "columns_reordered")
+        .equals("space.history.0.from", [1, 2, 3])
+        .equals("space.history.0.to", [2, 3, 1]);
     app.get(format!("/spaces/{private}"))
         .with_cookies_from(&a.member)
         .await
