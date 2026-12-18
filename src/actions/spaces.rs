@@ -1,3 +1,5 @@
+pub mod states;
+
 use std::collections::HashMap;
 
 use laravel::db::{self, col};

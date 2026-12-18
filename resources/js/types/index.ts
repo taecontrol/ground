@@ -75,11 +75,19 @@ export type SpaceEventKind =
     | 'note_trashed'
     | 'note_restored'
     | 'note_purged'
-    | 'columns_reordered';
+    | 'columns_reordered'
+    | 'state_added'
+    | 'state_edited';
 
 export type HistoryLine = (
     | { kind: 'columns_reordered'; from: number[]; to: number[] }
-    | { kind: Exclude<SpaceEventKind, 'columns_reordered'>; from: string | null; to: string | null }
+    | { kind: 'state_added'; from: null; to: CardState }
+    | { kind: 'state_edited'; from: CardState; to: CardState }
+    | {
+          kind: Exclude<SpaceEventKind, 'columns_reordered' | 'state_added' | 'state_edited'>;
+          from: string | null;
+          to: string | null;
+      }
 ) & {
     actor: string | null;
     subject: string | null;

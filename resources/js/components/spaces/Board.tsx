@@ -98,7 +98,7 @@ export function Board({ space, notes, openNote, poll, expanded, setExpanded }: P
         const result = reply.body;
         if (fresh && !column && result?.conflict) {
             const { value, version } = result.current;
-            const latest = states.find((s) => s.id === value?.state);
+            const latest = result.states.find((s) => s.id === value?.state);
             const finished = latest?.finished;
             const message = !latest ? copy.removedCard : finished ? copy.cardDone : copy.movedCard;
             setAction({

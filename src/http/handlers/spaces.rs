@@ -121,8 +121,8 @@ pub async fn render(
     panel: Option<Panel>,
     note: Option<notes::Shown>,
 ) -> laravel::Result<Page> {
-    let shown = access::execute_in(Evidence::of(person, session), ShowSpace { space, panel }).await?;
     let listed = access::execute_in(Evidence::of(person, session), ListNotes { space }).await?;
+    let shown = access::execute_in(Evidence::of(person, session), ShowSpace { space, panel }).await?;
 
     Ok(inertia::render(
         "Space",

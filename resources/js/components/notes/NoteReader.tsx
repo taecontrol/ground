@@ -504,6 +504,7 @@ export function NoteReader({
                         )}
                         {note && note.states.length > 0 && (
                             <NoteCard
+                                space={space}
                                 note={note}
                                 history={async () => {
                                     if (await readyForHistory(opening)) onHistory(note.number, true);

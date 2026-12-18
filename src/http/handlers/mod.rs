@@ -32,6 +32,7 @@ pub mod space_guide;
 pub mod space_history;
 pub mod space_membership;
 pub mod space_people;
+pub mod space_states;
 pub mod space_trash;
 pub mod space_visibility;
 pub mod spaces;

@@ -8,7 +8,7 @@ import { fill, useLocale } from '@/i18n/locale';
 import { refresh, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { clock, day } from '@/lib/dates';
-import type { CardRevision, NoteCitation, SavedNote, ShownNote } from '@/types';
+import type { CardRevision, CardState, NoteCitation, SavedNote, ShownNote } from '@/types';
 import { AgentBadge, clientName } from './Attribution';
 import { CardHistory } from './CardHistory';
 import { Comparison } from './Comparison';
@@ -18,6 +18,7 @@ type Edition = Pick<Basis, 'text_version' | 'by' | 'at'>;
 export type Snapshot = Basis & { citations: NoteCitation[] };
 
 interface History {
+    states: CardState[];
     cards: CardRevision[];
     current: Snapshot;
     earlier: Edition[];
@@ -246,7 +247,7 @@ export function NoteHistory({ note, onClose, cards }: Props) {
             </header>
             {timeline ? (
                 <div className="min-h-0 overflow-auto min-[998px]:col-span-2 min-[998px]:row-start-2">
-                    <CardHistory states={note.states} changes={history.cards} />
+                    <CardHistory states={history.states} changes={history.cards} />
                 </div>
             ) : (
                 history &&

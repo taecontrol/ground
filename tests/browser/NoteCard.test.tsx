@@ -22,7 +22,7 @@ test('a focused state button keeps showing new card values between edits', () =>
         flushSync(() =>
             root.render(
                 <LocaleProvider initial="en">
-                    <NoteCard note={note} history={() => {}} />
+                    <NoteCard space="operations" note={note} history={() => {}} />
                 </LocaleProvider>,
             ),
         );
@@ -60,12 +60,52 @@ test('moving Done to the first column does not finish new cards', () => {
         flushSync(() =>
             root.render(
                 <LocaleProvider initial="en">
-                    <NoteCard note={note} history={() => {}} />
+                    <NoteCard space="operations" note={note} history={() => {}} />
                 </LocaleProvider>,
             ),
         );
         flushSync(() => container.querySelector<HTMLButtonElement>('#create-card')!.click());
         expect(container.querySelector('[aria-controls="card-state"]')?.textContent).toBe('To do');
+    } finally {
+        root.unmount();
+        container.remove();
+    }
+});
+
+test('replacing the add action with the state name field keeps the picker open', () => {
+    const container = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(container);
+    const note = {
+        number: 12,
+        can_write: true,
+        card: { version: 0, value: null },
+        states: [{ id: 1, en: 'To do', es: 'Por hacer', finished: false }],
+        assignees: [],
+        assignee_has_access: true,
+    };
+    try {
+        flushSync(() =>
+            root.render(
+                <LocaleProvider initial="en">
+                    <NoteCard space="operations" note={note} history={() => {}} />
+                </LocaleProvider>,
+            ),
+        );
+        flushSync(() => container.querySelector<HTMLButtonElement>('#create-card')!.click());
+        const state = container.querySelector<HTMLButtonElement>('[aria-controls=card-state]')!;
+        flushSync(() => state.click());
+        const action = Array.from(container.querySelectorAll<HTMLButtonElement>('#card-state [role=menuitem]')).find(
+            (item) => item.textContent === 'Add state',
+        )!;
+        action.focus();
+        container.addEventListener('click', () => flushSync(() => {}), { once: true });
+        flushSync(() => action.click());
+        expect(state.getAttribute('aria-expanded')).toBe('true');
+        expect(document.activeElement?.id).toBe('state-name');
+        flushSync(() =>
+            document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+        );
+        expect(document.activeElement).toBe(state);
     } finally {
         root.unmount();
         container.remove();

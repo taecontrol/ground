@@ -13,12 +13,14 @@ pub enum Visibility {
     MembersOnly,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct State {
     pub id: i32,
     pub en: String,
     pub es: String,
     pub finished: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request: Option<Uuid>,
 }
 
 #[model]
