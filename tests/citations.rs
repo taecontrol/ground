@@ -1,51 +1,16 @@
+mod note_support;
 mod support;
 
-use app::models::Person;
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use note_support::{Acme, acme, join, space};
 use serde_json::Value;
 
-struct Acme {
-    marta: TestResponse,
-    li: TestResponse,
-    li_person: Person,
-    billing: String,
-    partners: String,
-}
-
-async fn acme(app: &Application) -> laravel::Result<Acme> {
-    support::community().await?;
-    let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
-    let li = support::person("Li Wei", "li@acme.example", false).await?;
-    let marta_session = support::sign_in(app, &marta).await;
-    let li_session = support::sign_in(app, &li).await;
-
-    let billing = space(app, &marta_session, "Billing", "open").await;
-    let partners = space(app, &marta_session, "Partners", "members_only").await;
-    app.post(format!("/spaces/{billing}/membership"))
-        .with_cookies_from(&li_session)
-        .await
-        .assert_successful();
-
-    Ok(Acme {
-        marta: marta_session,
-        li: li_session,
-        li_person: li,
-        billing,
-        partners,
-    })
-}
-
-async fn space(app: &Application, session: &TestResponse, name: &str, visibility: &str) -> String {
-    let created = app
-        .post("/spaces")
-        .with_cookies_from(session)
-        .json(json!({ "name": name, "visibility": visibility }))
-        .await;
-    created.assert_ok();
-
-    created.json()["id"].as_str().expect("the Space has an id").to_owned()
+async fn writers(app: &Application) -> laravel::Result<Acme> {
+    let acme = acme(app).await?;
+    join(app, &acme.li, &acme.billing).await;
+    Ok(acme)
 }
 
 async fn create(app: &Application, session: &TestResponse, space: &str, title: &str, body: &str) -> i64 {
@@ -117,9 +82,10 @@ async fn citable(app: &Application, session: &TestResponse, query: &str) -> Vec<
 
 #[laravel::test]
 async fn a_citation_shows_its_title_only_to_readers_of_the_cited_note(app: Application) -> laravel::Result<()> {
-    let acme = acme(&app).await?;
+    let acme = writers(&app).await?;
+    let partners = space(&app, &acme.marta, "Partners", "members_only").await;
     let refunds = create(&app, &acme.marta, &acme.billing, "Refund policy", "Thirty days.").await;
-    let margins = create(&app, &acme.marta, &acme.partners, "Partner margins", "Private.").await;
+    let margins = create(&app, &acme.marta, &partners, "Partner margins", "Private.").await;
     let missing = margins + 100;
     let rollout = create(
         &app,
@@ -154,7 +120,8 @@ async fn a_citation_shows_its_title_only_to_readers_of_the_cited_note(app: Appli
 async fn cited_in_lists_only_readable_notes_newest_first_and_never_the_note_itself(
     app: Application,
 ) -> laravel::Result<()> {
-    let acme = acme(&app).await?;
+    let acme = writers(&app).await?;
+    let partners = space(&app, &acme.marta, "Partners", "members_only").await;
     let refunds = create(&app, &acme.marta, &acme.billing, "Refund policy", "Thirty days.").await;
     save(
         &app,
@@ -175,7 +142,7 @@ async fn cited_in_lists_only_readable_notes_newest_first_and_never_the_note_itse
     let margins = create(
         &app,
         &acme.marta,
-        &acme.partners,
+        &partners,
         "Partner margins",
         &format!("Unlike #{refunds}."),
     )
@@ -196,7 +163,7 @@ async fn cited_in_lists_only_readable_notes_newest_first_and_never_the_note_itse
 
 #[laravel::test]
 async fn a_save_replaces_the_citations_and_answers_with_their_titles(app: Application) -> laravel::Result<()> {
-    let acme = acme(&app).await?;
+    let acme = writers(&app).await?;
     let refunds = create(&app, &acme.marta, &acme.billing, "Refund policy", "Thirty days.").await;
     let credits = create(&app, &acme.marta, &acme.billing, "Credit notes", "Same day.").await;
     let rollout = create(
@@ -224,12 +191,13 @@ async fn a_save_replaces_the_citations_and_answers_with_their_titles(app: Applic
 
 #[laravel::test]
 async fn losing_a_space_hides_its_titles_and_citers_from_the_next_read(app: Application) -> laravel::Result<()> {
-    let acme = acme(&app).await?;
+    let acme = writers(&app).await?;
+    let partners = space(&app, &acme.marta, "Partners", "members_only").await;
     let refunds = create(&app, &acme.marta, &acme.billing, "Refund policy", "Thirty days.").await;
     let margins = create(
         &app,
         &acme.marta,
-        &acme.partners,
+        &partners,
         "Partner margins",
         &format!("Unlike #{refunds}."),
     )
@@ -244,9 +212,9 @@ async fn losing_a_space_hides_its_titles_and_citers_from_the_next_read(app: Appl
         response.assert_ok();
         response.json()["citations"].clone()
     };
-    app.post(format!("/spaces/{}/people", acme.partners))
+    app.post(format!("/spaces/{partners}/people"))
         .with_cookies_from(&acme.marta)
-        .json(json!({ "person": acme.li_person.member_id }))
+        .json(json!({ "person": acme.li_id }))
         .await
         .assert_successful();
 
@@ -264,7 +232,7 @@ async fn losing_a_space_hides_its_titles_and_citers_from_the_next_read(app: Appl
     );
     assert_eq!(citable(&app, &acme.li, "partner").await, vec![margins]);
 
-    app.delete(format!("/spaces/{}/people/{}", acme.partners, acme.li_person.member_id))
+    app.delete(format!("/spaces/{}/people/{}", partners, acme.li_id))
         .with_cookies_from(&acme.marta)
         .await
         .assert_successful();
@@ -282,7 +250,8 @@ async fn losing_a_space_hides_its_titles_and_citers_from_the_next_read(app: Appl
 
 #[laravel::test]
 async fn the_picker_finds_readable_notes_by_title_words_or_number(app: Application) -> laravel::Result<()> {
-    let acme = acme(&app).await?;
+    let acme = writers(&app).await?;
+    let partners = space(&app, &acme.marta, "Partners", "members_only").await;
     let refunds = create(
         &app,
         &acme.marta,
@@ -292,7 +261,7 @@ async fn the_picker_finds_readable_notes_by_title_words_or_number(app: Applicati
     )
     .await;
     let queue = create(&app, &acme.marta, &acme.billing, "Refund queue triage", "Daily.").await;
-    let margins = create(&app, &acme.marta, &acme.partners, "Refund margins", "Private.").await;
+    let margins = create(&app, &acme.marta, &partners, "Refund margins", "Private.").await;
     let returns = create(
         &app,
         &acme.marta,

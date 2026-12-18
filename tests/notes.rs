@@ -1,47 +1,12 @@
+mod note_support;
 mod support;
 
-use app::models::{Note, NoteVersion, Person};
+use app::models::{Note, NoteVersion};
 use laravel::db::{self, col};
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
-
-struct Acme {
-    marta: TestResponse,
-    li: TestResponse,
-    li_person: Person,
-    billing: String,
-}
-
-async fn acme(app: &Application) -> laravel::Result<Acme> {
-    support::community().await?;
-    let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
-    let li = support::person("Li Wei", "li@acme.example", false).await?;
-    let marta_session = support::sign_in(app, &marta).await;
-    let li_session = support::sign_in(app, &li).await;
-
-    let created = app
-        .post("/spaces")
-        .with_cookies_from(&marta_session)
-        .json(json!({ "name": "Billing", "visibility": "open" }))
-        .await;
-    created.assert_ok();
-    let billing = created.json()["id"].as_str().expect("the Space has an id").to_owned();
-
-    Ok(Acme {
-        marta: marta_session,
-        li: li_session,
-        li_person: li,
-        billing,
-    })
-}
-
-async fn join(app: &Application, session: &TestResponse, space: &str) {
-    app.post(format!("/spaces/{space}/membership"))
-        .with_cookies_from(session)
-        .await
-        .assert_successful();
-}
+use note_support::{acme, join, space};
 
 async fn create(app: &Application, session: &TestResponse, space: &str, title: &str, body: &str) -> (i64, Uuid) {
     let opening = Uuid::new_v4();
@@ -426,7 +391,7 @@ async fn a_web_save_after_another_writer_wins_starts_a_new_version_and_names_tha
         .into_iter()
         .map(|version| (version.text_group, version.text_by, version.body))
         .collect();
-    assert_eq!(kept[1], (2, acme.li_person.member_id, "Weekly".to_owned()));
+    assert_eq!(kept[1], (2, acme.li_id, "Weekly".to_owned()));
 
     Ok(())
 }
@@ -541,12 +506,7 @@ async fn note_text_is_stored_exactly_as_sent(app: Application) -> laravel::Resul
 #[laravel::test]
 async fn a_note_in_a_members_only_space_answers_like_a_missing_one(app: Application) -> laravel::Result<()> {
     let acme = acme(&app).await?;
-    let created = app
-        .post("/spaces")
-        .with_cookies_from(&acme.marta)
-        .json(json!({ "name": "Payroll", "visibility": "members_only" }))
-        .await;
-    let payroll = created.json()["id"].as_str().expect("the Space has an id").to_owned();
+    let payroll = space(&app, &acme.marta, "Payroll", "members_only").await;
     let (number, _) = create(&app, &acme.marta, &payroll, "Salaries", "Earlier").await;
 
     save(&app, &acme.marta, number, Uuid::new_v4(), Uuid::new_v4(), 1, "Private")
@@ -592,12 +552,7 @@ async fn a_person_on_the_list_points_the_space_to_a_guide_note_and_a_stale_remov
     let acme = acme(&app).await?;
     let (first, _) = create(&app, &acme.marta, &acme.billing, "How we write here", "").await;
     let (second, _) = create(&app, &acme.marta, &acme.billing, "Terms", "Monthly").await;
-    let created = app
-        .post("/spaces")
-        .with_cookies_from(&acme.marta)
-        .json(json!({ "name": "Payroll", "visibility": "members_only" }))
-        .await;
-    let payroll = created.json()["id"].as_str().expect("the Space has an id").to_owned();
+    let payroll = space(&app, &acme.marta, "Payroll", "members_only").await;
     let (elsewhere, _) = create(&app, &acme.marta, &payroll, "Salaries", "Private").await;
 
     let set = async |session: &TestResponse, note: serde_json::Value| {
@@ -692,7 +647,7 @@ async fn card_history_is_independent_of_text_sessions_and_restoring_text(app: Ap
     let a = acme(&app).await?;
     let (n, _) = create(&app, &a.marta, &a.billing, "Terms", "Monthly").await;
     join(&app, &a.li, &a.billing).await;
-    card(&app, &a.li, n, 0, assign(a.li_person.member_id)).await.assert_ok();
+    card(&app, &a.li, n, 0, assign(a.li_id)).await.assert_ok();
     let unchanged = save(&app, &a.li, n, Uuid::new_v4(), Uuid::new_v4(), 1, "Monthly").await;
     assert_eq!(unchanged.json()["also_changed_by"], json!([]));
     card(&app, &a.marta, n, 1, json!({"kind":"date","due":"2028-02-29"}))
@@ -750,7 +705,7 @@ async fn unrelated_fields_merge_but_reopening_or_replacing_a_changed_card_requir
     let a = acme(&app).await?;
     let (n, _) = create(&app, &a.marta, &a.billing, "Terms", "Monthly").await;
     join(&app, &a.li, &a.billing).await;
-    let create = assign(a.li_person.member_id);
+    let create = assign(a.li_id);
     card(&app, &a.marta, n, 0, create.clone()).await.assert_ok();
     let change = async |seen, intent| card(&app, &a.li, n, seen, intent).await;
     let doing = json!({"kind":"state","state":2});
@@ -800,7 +755,7 @@ async fn clearing_a_date_keeps_an_intervening_assignment_and_reference(app: Appl
     )
     .await
     .assert_ok();
-    let assigned = change(1, json!({"kind":"assignee","assignee":a.li_person.member_id})).await;
+    let assigned = change(1, json!({"kind":"assignee","assignee":a.li_id})).await;
     assigned.assert_ok();
     assert_eq!(assigned.json()["current"]["value"]["due"], "2027-04-01");
     let cleared = change(1, json!({"kind":"clear_date"})).await;
@@ -825,7 +780,7 @@ async fn assigning_a_card_requires_current_read_access_but_losing_it_does_not_bl
 ) -> laravel::Result<()> {
     let a = acme(&app).await?;
     let (n, _) = create(&app, &a.marta, &a.billing, "Terms", "Monthly").await;
-    let id = a.li_person.member_id;
+    let id = a.li_id;
     card(&app, &a.li, n, 0, assign(id)).await.assert_forbidden();
     let change = async |seen, intent| card(&app, &a.marta, n, seen, intent).await;
     change(0, assign(id)).await.assert_ok();
@@ -882,7 +837,7 @@ async fn invalid_card_changes_and_trash_never_replace_a_live_version(app: Applic
         .await
         .assert_unprocessable();
     change(0, assign(99999)).await.assert_unprocessable();
-    change(0, assign(a.li_person.member_id)).await.assert_ok();
+    change(0, assign(a.li_id)).await.assert_ok();
     for invalid in [
         json!({"kind":"state","state":0}),
         json!({"kind":"date","due":"2027-02-29"}),
@@ -916,7 +871,7 @@ async fn the_board_lists_live_cards_and_reordering_columns_preserves_each_card(
     let a = acme(&app).await?;
     let base = format!("/spaces/{}", a.billing);
     let (n, _) = create(&app, &a.marta, &a.billing, "Returns", "Check the labels").await;
-    let mut details = assign(a.li_person.member_id);
+    let mut details = assign(a.li_id);
     details["due"] = json!("2027-04-01");
     details["external_reference"] = json!("returns-42");
     card(&app, &a.marta, n, 0, details).await.assert_ok();
@@ -1010,9 +965,7 @@ async fn space_states_have_stable_ids_even_when_names_match(app: Application) ->
         .equals("space.states.4.id", 5)
         .equals("space.states.4.finished", false);
     let (n, _) = create(&app, &a.marta, &a.billing, "Delivery", "Look again").await;
-    card(&app, &a.marta, n, 0, assign(a.li_person.member_id))
-        .await
-        .assert_ok();
+    card(&app, &a.marta, n, 0, assign(a.li_id)).await.assert_ok();
     card(&app, &a.marta, n, 1, json!({"kind":"state","state":4}))
         .await
         .assert_ok();
@@ -1034,7 +987,7 @@ async fn a_reference_is_reserved_in_the_trash_and_released_only_by_purge_or_remo
     let (one, _) = create(&app, &a.marta, &a.billing, "Review", "").await;
     let (two, _) = create(&app, &a.marta, &a.billing, "Follow up", "").await;
     let reference = "https://example.org/issues/42";
-    let mut create_card = assign(a.li_person.member_id);
+    let mut create_card = assign(a.li_id);
     create_card["external_reference"] = json!(format!(" {reference} "));
     let assign_ref = async |number| card(&app, &a.marta, number, 0, create_card.clone()).await;
     let assigned = assign_ref(one).await;
@@ -1083,7 +1036,7 @@ async fn references_merge_independently_and_empty_values_are_not_reserved(app: A
     let (n, _) = create(&app, &a.marta, &a.billing, "Review", "").await;
     let (other, _) = create(&app, &a.marta, &a.billing, "Invoice", "").await;
     for number in [n, other] {
-        let mut create_card = assign(a.li_person.member_id);
+        let mut create_card = assign(a.li_id);
         create_card["external_reference"] = json!("   ");
         let answer = card(&app, &a.marta, number, 0, create_card).await;
         answer

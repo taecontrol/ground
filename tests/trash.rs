@@ -1,3 +1,4 @@
+mod note_support;
 mod support;
 
 use app::models::Note;
@@ -5,36 +6,8 @@ use laravel::db::{self, col};
 use laravel::str::Uuid;
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use note_support::{acme, join, space};
 use serde_json::Value;
-
-struct Acme {
-    marta: TestResponse,
-    li: TestResponse,
-    billing: String,
-}
-
-async fn acme(app: &Application) -> laravel::Result<Acme> {
-    support::community().await?;
-    let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
-    let li = support::person("Li Wei", "li@acme.example", false).await?;
-    let marta = support::sign_in(app, &marta).await;
-    let li = support::sign_in(app, &li).await;
-
-    let billing = space(app, &marta, "Billing", "open").await;
-
-    Ok(Acme { marta, li, billing })
-}
-
-async fn space(app: &Application, session: &TestResponse, name: &str, visibility: &str) -> String {
-    let created = app
-        .post("/spaces")
-        .with_cookies_from(session)
-        .json(json!({ "name": name, "visibility": visibility }))
-        .await;
-    created.assert_ok();
-
-    created.json()["id"].as_str().expect("the Space has an id").to_owned()
-}
 
 async fn create(app: &Application, session: &TestResponse, space: &str, title: &str, body: &str) -> (i64, Uuid) {
     let request = Uuid::new_v4();
@@ -324,10 +297,7 @@ async fn a_purge_removes_the_note_and_its_versions_and_history_keeps_only_who_pu
         .await
         .assert_no_content();
     trash(&app, &acme.marta, guide).await.assert_no_content();
-    app.post(format!("/spaces/{}/membership", acme.billing))
-        .with_cookies_from(&acme.li)
-        .await
-        .assert_successful();
+    join(&app, &acme.li, &acme.billing).await;
     purge(&app, &acme.li, &acme.billing, guide).await.assert_no_content();
 
     assert!(Note::query().filter(Note::number.eq(guide)).first().await?.is_none());
@@ -347,7 +317,7 @@ async fn a_purge_removes_the_note_and_its_versions_and_history_keeps_only_who_pu
         ]
     );
     let purged: Option<Value> = db::table("space_events")
-        .filter(col("kind").eq("note_purged"))
+        .filter(col("kind").eq("note_purged") & col("actor_id").eq(acme.li_id) & col("client").eq("web"))
         .value("detail")
         .await?;
     assert_eq!(purged, Some(json!({ "from": null, "to": guide.to_string() })));
