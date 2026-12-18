@@ -193,6 +193,7 @@ async fn the_history_keeps_each_use_of_a_passkey_after_it_is_removed(app: Applic
     );
     let first_use = last_use().await?.expect("the sign-in used the passkey");
 
+    app.travel(1.seconds());
     access::execute(support::evidence(&ana, None).await?, Confirm { result: used.result }).await?;
     let confirmed = support::events(&ana, SecurityEventKind::IdentityConfirmed).await?;
     assert_eq!(confirmed.len(), 1);
@@ -203,7 +204,7 @@ async fn the_history_keeps_each_use_of_a_passkey_after_it_is_removed(app: Applic
     );
 
     let last_used = last_use().await?.expect("the confirmation used the passkey");
-    assert_ne!(last_used, first_use);
+    assert!(last_used > first_use);
     app.delete(format!("/account/passkeys/{}", laptop.id))
         .with_cookies_from(&session)
         .await
@@ -487,7 +488,8 @@ async fn a_confirmation_needs_a_passkey_that_answers_the_challenge(app: Applicat
     );
     assert_eq!(options.json()["publicKey"]["userVerification"], "required");
 
-    app.post("/account/confirmation")
+    let refused = app
+        .post("/account/confirmation")
         .json(json!({
             "id": "Zmlyc3Q",
             "rawId": "Zmlyc3Q",
@@ -501,11 +503,13 @@ async fn a_confirmation_needs_a_passkey_that_answers_the_challenge(app: Applicat
             "extensions": {}
         }))
         .with_cookies_from(&options)
-        .await
-        .assert_status(422);
+        .await;
+    refused
+        .assert_status(422)
+        .assert_json(json!({ "errors": { "passkey": ["The passkey did not confirm."] } }));
     app.post("/account/passkeys/options")
         .json(json!({ "name": "Work laptop" }))
-        .with_cookies_from(&options)
+        .with_cookies_from(&refused)
         .await
         .assert_forbidden();
     app.post("/account/confirmation/options")
@@ -516,7 +520,7 @@ async fn a_confirmation_needs_a_passkey_that_answers_the_challenge(app: Applicat
 }
 
 #[laravel::test]
-async fn a_session_starts_only_from_a_passkey_the_person_still_has(app: Application) -> laravel::Result<()> {
+async fn a_session_starts_only_from_a_passkey_the_person_still_has(_app: Application) -> laravel::Result<()> {
     let ana = support::community().await?;
     let marta = support::person("Marta Ruiz", "marta@acme.example", false).await?;
     let laptop = support::passkey(&ana, Some("Laptop"), "laptop").await?;
@@ -524,8 +528,13 @@ async fn a_session_starts_only_from_a_passkey_the_person_still_has(app: Applicat
 
     assert!(sessions::admit(&marta, Through::Passkey(&used)).await?.is_none());
     assert!(sessions::admit(&ana, Through::Passkey(&used)).await?.is_some());
-    app.assert_database_missing("passkeys", json!({ "id": laptop.id, "last_used_at": null }))
-        .await;
+    assert!(
+        Passkey::query()
+            .filter(Passkey::id.eq(laptop.id))
+            .first()
+            .await?
+            .is_some_and(|key| key.last_used_at.is_some())
+    );
 
     Passkey::query().filter(Passkey::id.eq(laptop.id)).delete().await?;
     assert!(sessions::admit(&ana, Through::Passkey(&used)).await?.is_none());
