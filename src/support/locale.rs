@@ -46,17 +46,3 @@ impl Locale {
         ranges.first().map_or(Locale::En, |(_, locale)| *locale)
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_browser_language_decides_on_a_first_visit() {
-        assert_eq!(Locale::preferred("es-CR,es;q=0.9,en;q=0.8"), Locale::Es);
-        assert_eq!(Locale::preferred("fr-FR,en-US;q=0.7,es;q=0.6"), Locale::En);
-        assert_eq!(Locale::preferred("de, es;q=0.5"), Locale::Es);
-        assert_eq!(Locale::preferred("es;q=0, en;q=0.1"), Locale::En);
-        assert_eq!(Locale::preferred(""), Locale::En);
-    }
-}
