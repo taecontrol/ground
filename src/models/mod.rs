@@ -1,6 +1,7 @@
 mod agent;
 pub use agent::{Access, Agent, AgentEvent, AgentGrant};
 mod attachment;
+mod attention_revision;
 mod citation;
 mod client;
 mod community;
@@ -17,6 +18,7 @@ mod space_event;
 mod webauthn_ceremony;
 
 pub use attachment::Attachment;
+pub use attention_revision::AttentionRevision;
 pub use citation::cited_in;
 pub use client::Client;
 pub use community::Community;
