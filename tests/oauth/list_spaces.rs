@@ -9,7 +9,7 @@ async fn list(app: &Application, token: &str, args: Value) -> Value {
     invoke(app, token, "list_spaces", args).await
 }
 
-async fn guide(app: &Application, owner: &TestResponse, space: &str, body: &str) -> i64 {
+pub(super) async fn guide(app: &Application, owner: &TestResponse, space: &str, body: &str) -> i64 {
     let note = app
         .post(format!("/spaces/{space}/notes"))
         .with_cookies_from(owner)

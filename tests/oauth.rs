@@ -412,5 +412,7 @@ mod edit_note;
 #[path = "oauth/search_notes.rs"]
 mod search_notes;
 
+#[path = "oauth/brief_space.rs"]
+mod brief_space;
 #[path = "oauth/cards.rs"]
 mod cards;

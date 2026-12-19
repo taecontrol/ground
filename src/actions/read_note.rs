@@ -11,16 +11,20 @@ use std::borrow::Cow;
 
 const DESCRIPTION: &str = "Read a note by number, with its card and current file metadata. Repeat with the same number and next_cursor as cursor until null. Append body, tags, files, citations and cited_by in page order. Each page lists the note's Space first, then the other Spaces that supplied links on that page. On stale_cursor discard earlier pages and restart. Pass file with the note number to read one attachment. For files up to 256 KiB, append file.content across pages with the same arguments. Decode base64 after joining. For larger files, GET file.download without credentials within five minutes. Anyone with the link can read this file while you retain access. Keep it private. Request a new link if it expires. Missing or inaccessible notes and files return not_found.";
 
-pub(super) fn tool() -> Value {
-    let writer = json!({"type":"object","required":["name","kind","client"],"properties":{
-        "name":{"type":"string"},"kind":{"enum":["person","agent"]},"client":{"type":"string"}
-    }});
-    let card = json!({"type":["object","null"],"required":["state","assignee","due","external_reference"],"properties":{
+pub(super) fn card_schema() -> Value {
+    json!({"type":["object","null"],"required":["state","assignee","due","external_reference"],"properties":{
         "state":{"type":"integer","description":"Column ID in this Space, as returned by list_spaces."},
         "assignee":{"type":"object","required":["id","name","kind"],"properties":{
             "id":{"type":"integer"},"name":{"type":"string"},"kind":{"enum":["person","agent"]}}},
         "due":{"type":["string","null"],"format":"date"},"external_reference":{"type":["string","null"]}
+    }})
+}
+
+pub(super) fn tool() -> Value {
+    let writer = json!({"type":"object","required":["name","kind","client"],"properties":{
+        "name":{"type":"string"},"kind":{"enum":["person","agent"]},"client":{"type":"string"}
     }});
+    let card = card_schema();
     let file = json!({"type":"object","required":["id","name","size","by","at","opens","picture"],"properties":{
         "id":{"type":"string","format":"uuid"},"name":{"type":"string"},"size":{"type":"integer"},
         "by":writer,"at":{"type":"string"},"opens":{"type":"boolean"},"picture":{"type":"boolean"}
@@ -187,7 +191,7 @@ fn source(note: &Citable) -> Value {
     json!({"id":note.space,"name":note.space_name})
 }
 
-fn body_chunks(mut body: &str) -> impl Iterator<Item = &str> {
+pub(super) fn body_chunks(mut body: &str) -> impl Iterator<Item = &str> {
     std::iter::from_fn(move || {
         if body.is_empty() {
             return None;
