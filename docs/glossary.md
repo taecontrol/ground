@@ -54,7 +54,7 @@ A **column category** gives a column the same meaning across Spaces. Pending mea
 
 **Attention** is a property of any note. It identifies the members who need to act on it, independently of the assignee.
 
-An **attention request** is what one recipient needs to consider on a note. Each recipient has at most one active request on that note. It can cover both an assignment and an explicit question and can include a short message and a conversation link.
+An **attention request** is what one recipient needs to consider on a note. Each recipient has at most one active request on that note, even while snoozed. It can cover a card assignment and several questions, with a short message and a conversation link. The note's history keeps every **revision**. Revision numbers increase for each note and recipient, even across closed and new requests.
 
 The **Inbox** shows the notes that need one member's attention now. To **process** a note is to clear that member's request. To **snooze** it is to hide it from that Inbox until a chosen date.
 

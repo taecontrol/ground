@@ -409,6 +409,8 @@ async fn create(app: &Application, owner: &TestResponse, space: &str, title: &st
 
 #[path = "oauth/attach_file.rs"]
 mod attach_file;
+#[path = "oauth/attention.rs"]
+mod attention;
 #[path = "oauth/edit_note.rs"]
 mod edit_note;
 #[path = "oauth/search_notes.rs"]
