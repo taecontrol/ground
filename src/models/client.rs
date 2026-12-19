@@ -6,3 +6,11 @@ use serde::{Deserialize, Serialize};
 pub enum Client {
     Web,
 }
+
+impl From<Client> for String {
+    fn from(client: Client) -> Self {
+        match client {
+            Client::Web => "web".into(),
+        }
+    }
+}

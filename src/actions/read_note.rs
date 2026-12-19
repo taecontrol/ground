@@ -57,8 +57,8 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
     let card = notes::cards::Card::of(&note, &members);
     let page = json!({
         "number":number,"title":note.title,"body":"","tags":[],"files":[],"citations":[],"cited_by":[],
-        "origin":notes::writer(&members,note.created_by,note.created_client),"created_at":note.created_at,
-        "by":notes::writer(&members,note.text_by,note.text_client),"at":note.text_at,
+        "origin":notes::writer(&members,note.created_by,note.created_client.clone()),"created_at":note.created_at,
+        "by":notes::writer(&members,note.text_by,note.text_client.clone()),"at":note.text_at,
         "text_version":note.text_version,"card_version":card.version,"card":card.value
     });
     result["spaces"] = json!([{"id":space.id,"name":space.name}]);

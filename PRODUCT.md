@@ -155,7 +155,7 @@ Each community serves its own MCP endpoint. Its tools are:
 - **Brief me**: for one Space, its guide note, its unfinished cards, and its recent changes.
 - **Search**: keyword search always, with filters for Space, tag, state, assignee, due date, and external reference. Search by meaning is optional, off by default, and can use a local embedding service instead of a cloud provider. An admin turns it on for open Spaces; the members of a members-only Space decide for their Space.
 - **Read**: a note, with attachment contents on request.
-- **Create**: a note, optionally as a card with an external reference. It takes an optional retry key: a repeated call with the same key returns the first note instead of creating a second one.
+- **Create**: a note, optionally as a card with an external reference. An optional [retry key belongs to the agent](docs/adr/0012-creation-retries-belong-to-the-agent.md). Repeating the same request with that key returns the original note number across connections while the agent can read it.
 - **Edit**: the note's text and tags. Text changes by full replacement, by appending, or by replacing one exact passage that must appear exactly once. Every edit checks the version of the text the agent last read and fails if the text changed since.
 - **Update card**: turns a note into a card or back into a plain note, and sets its state, assignee, due date, or external reference. It checks the card's own version.
 - **List assignees**: for members who can write in a Space, who a card there can be assigned to. A card can be assigned only to an active member who can read its Space at that moment.

@@ -279,14 +279,14 @@ async fn note(
         number,
         space_id,
         created_by: by,
-        created_client: Client::Web,
+        created_client: String::from(Client::Web),
         title,
         body,
         tags: Json(tags.clone()),
         text_version,
         text_group: text_version,
         text_by,
-        text_client: Client::Web,
+        text_client: String::from(Client::Web),
         text_at,
         created_at: created,
     })
@@ -301,7 +301,7 @@ async fn note(
             text_version: 1,
             text_group: 1,
             text_by: by,
-            text_client: Client::Web,
+            text_client: String::from(Client::Web),
             text_at: created,
         })
         .await?;

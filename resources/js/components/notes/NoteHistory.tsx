@@ -279,7 +279,7 @@ export function NoteHistory({ note, onClose, cards }: Props) {
                                                     </span>
                                                 )}
                                             </span>
-                                            <span className="mt-1 block text-[13px] font-normal text-sub">
+                                            <span className="mt-1 block text-[13px] font-normal wrap-anywhere text-sub">
                                                 {item.by.name} <AgentBadge writer={item.by} /> ·{' '}
                                                 {clientName(item.by, copy)}
                                             </span>

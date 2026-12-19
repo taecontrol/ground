@@ -390,3 +390,6 @@ async fn grant(app: &Application, owner: &TestResponse, space: &str, agent: i64)
 
 #[path = "oauth/read_note.rs"]
 mod read_note;
+
+#[path = "oauth/create_note.rs"]
+mod create_note;

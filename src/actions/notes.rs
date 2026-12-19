@@ -8,7 +8,7 @@ use laravel::time::{Timestamp, civil::Date};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use crate::access::{NoteOperation, NotePermit, Refusal, SpaceOperation, SpacePermit, SpaceRule, Stamp};
+use crate::access::{CreatePermit, NoteOperation, NotePermit, Refusal, SpaceOperation, SpacePermit, SpaceRule};
 use crate::actions::attachments::{self, File};
 use crate::actions::citations::{self, Citable, Citation};
 use crate::actions::trash::Mover;
@@ -30,7 +30,7 @@ pub enum Rejected {
 pub struct Writer {
     pub name: String,
     pub kind: MemberKind,
-    pub client: Client,
+    pub client: String,
 }
 
 #[derive(Serialize)]
@@ -98,7 +98,7 @@ struct ListedNote {
     title: String,
     tags: Json<Vec<String>>,
     text_by: i64,
-    text_client: Client,
+    text_client: String,
     text_at: Timestamp,
     card_version: i32,
     state: Option<i32>,
@@ -298,7 +298,7 @@ impl NoteOperation for ListVersions {
             .select(["text_version", "text_by", "text_client", "text_at"])
             .distinct()
             .order_by(col("text_version").desc())
-            .get::<(i32, i64, Client, Timestamp)>()
+            .get::<(i32, i64, String, Timestamp)>()
             .await?;
         let members = members(rows.iter().map(|row| row.1).chain([note.text_by])).await?;
         let earlier = rows
@@ -347,14 +347,22 @@ impl NoteOperation for ShowVersion {
     }
 }
 
+#[derive(laravel::validation::Validate)]
+pub struct NoteText {
+    #[validate(max_length(200), not_regex(r"\p{Cc}"))]
+    pub title: String,
+    #[validate(max_length(200000), not_regex(r"\x00"))]
+    pub body: String,
+    #[validate(max_items(30), distinct, each(required, max_length(60), not_regex(r"\p{Cc}")))]
+    pub tags: Vec<String>,
+}
+
 pub struct CreateNote {
     pub card: Option<cards::InitialCard>,
     pub space: Uuid,
     pub opening: Uuid,
     pub request: Uuid,
-    pub title: String,
-    pub body: String,
-    pub tags: Vec<String>,
+    pub text: NoteText,
 }
 
 impl SpaceOperation for CreateNote {
@@ -367,87 +375,125 @@ impl SpaceOperation for CreateNote {
     }
 
     async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<Saved> {
-        let last: i64 = db::table("note_counter")
-            .filter(col("id").eq(1))
-            .lock_for_update()
-            .value("last")
-            .await?
-            .ok_or_else(|| laravel::abort(500))?;
-        let stamp = Stamp::by(permit.actor(), laravel::now().timestamp());
-        let key_digest = digest(&("create", stamp.author(), self.request));
-        let input_digest = digest(&(self.space, &self.title, &self.body, &self.tags, &self.card));
-
-        if let Some(receipt) = receipt(&key_digest, &input_digest).await? {
-            let note = match receipt.note_id {
-                Some(id) => {
-                    Note::query()
-                        .filter(Note::id.eq(id) & Note::space_id.eq(self.space) & Note::trashed_at.is_null())
-                        .first()
-                        .await?
-                }
-                None => None,
-            };
-            let Some(note) = note else {
-                return Err(Refusal::NotFound.into());
-            };
-            return answer(note, &receipt, stamp.author(), permit.readable_spaces()).await;
-        }
-
-        if !permit.may(SpaceRule::Write) {
-            return Err(Refusal::NotOnList.into());
-        }
-
-        let card = self.card.as_ref();
-        let state = card.map(|c| c.state);
-        let assignee = card.map(|c| c.assignee);
-        let due = card.and_then(|c| c.due);
-        if card.is_some() {
-            if self.title.trim().is_empty() {
-                return Err(laravel::abort(422));
-            }
-            cards::validate(permit.reached(), state, due, assignee).await?;
-        }
-        let number = last + 1;
-        db::table("note_counter")
-            .filter(col("id").eq(1))
-            .increment("last", 1)
-            .await?;
-        let note = create!(Note {
-            number,
-            space_id: self.space,
-            created_by: stamp.author(),
-            created_client: stamp.client(),
-            title: self.title,
-            body: self.body,
-            tags: Json(self.tags),
-            text_version: 1,
-            text_group: 1,
-            text_by: stamp.author(),
-            text_client: stamp.client(),
-            text_at: stamp.at(),
-            text_opening: if card.is_some() { None } else { Some(self.opening) },
-            card_version: i32::from(card.is_some()),
-            state,
-            assignee,
-            due,
-            card_by: card.map(|_| stamp.author()),
-            card_client: card.map(|_| stamp.client()),
-            card_at: card.map(|_| stamp.at()),
-        })
-        .await?;
-        citations::record(&note).await?;
-        let receipt = create!(Receipt {
-            key_digest,
-            input_digest,
-            note_id: note.id,
-            text_version: 1,
-            seen_text: 0,
-            wrote: true,
-        })
-        .await?;
-
-        answer(note, &receipt, stamp.author(), permit.readable_spaces()).await
+        let readable = permit.readable_spaces();
+        let author = permit.stamp().author();
+        let origin = Origin::Web {
+            request: self.request,
+            opening: self.opening,
+            card: self.card,
+        };
+        let (note, receipt) = create(permit.for_creation(), self.text, origin).await?;
+        let receipt = receipt.ok_or_else(|| laravel::abort(500))?;
+        answer(note, &receipt, author, readable).await
     }
+}
+
+pub(super) enum Origin {
+    Web {
+        request: Uuid,
+        opening: Uuid,
+        card: Option<cards::InitialCard>,
+    },
+    Agent {
+        retry_key: Option<Uuid>,
+    },
+}
+
+pub(super) async fn create(
+    permit: CreatePermit,
+    text: NoteText,
+    origin: Origin,
+) -> laravel::Result<(Note, Option<Receipt>)> {
+    let space = permit.reached().space.id;
+    let (key, opening, card) = match origin {
+        Origin::Web { request, opening, card } => (Some(request), Some(opening), card),
+        Origin::Agent { retry_key } => (retry_key, None, None),
+    };
+    let last: i64 = db::table("note_counter")
+        .filter(col("id").eq(1))
+        .lock_for_update()
+        .value("last")
+        .await?
+        .ok_or_else(|| laravel::abort(500))?;
+    let digests = key.map(|key| {
+        (
+            digest(&("create", permit.author(), key)),
+            digest(&(space, &text.title, &text.body, &text.tags, &card)),
+        )
+    });
+    if let Some((key, input)) = &digests
+        && let Some(receipt) = receipt(key, input).await?
+    {
+        let id = receipt.note_id.ok_or(Refusal::NotFound)?;
+        let note = Note::query()
+            .filter(Note::id.eq(id) & Note::space_id.eq(space) & Note::trashed_at.is_null())
+            .shared_lock()
+            .first()
+            .await?
+            .ok_or(Refusal::NotFound)?;
+        return Ok((note, Some(receipt)));
+    }
+
+    let (author, client, credential, at) = permit.stamp()?;
+    let card = card.as_ref();
+    let state = card.map(|c| c.state);
+    let assignee = card.map(|c| c.assignee);
+    let due = card.and_then(|c| c.due);
+    if card.is_some() {
+        if text.title.trim().is_empty() {
+            return Err(laravel::abort(422));
+        }
+        cards::validate(permit.reached(), state, due, assignee).await?;
+    }
+    let number = last + 1;
+    db::table("note_counter")
+        .filter(col("id").eq(1))
+        .increment("last", 1)
+        .await?;
+    let note = create!(Note {
+        number,
+        space_id: space,
+        created_by: author,
+        created_client: client,
+        created_credential: credential,
+        created_at: at,
+        title: text.title,
+        body: text.body,
+        tags: Json(text.tags),
+        text_version: 1,
+        text_group: 1,
+        text_by: author,
+        text_client: client,
+        text_credential: credential,
+        text_at: at,
+        text_opening: if card.is_some() { None } else { opening },
+        card_version: i32::from(card.is_some()),
+        state,
+        assignee,
+        due,
+        card_by: card.map(|_| author),
+        card_client: card.map(|_| Client::Web),
+        card_at: card.map(|_| at),
+    })
+    .await?;
+    citations::record(&note).await?;
+    let receipt = if let Some((key_digest, input_digest)) = digests {
+        Some(
+            create!(Receipt {
+                key_digest,
+                input_digest,
+                note_id: note.id,
+                text_version: 1,
+                seen_text: 0,
+                wrote: true,
+            })
+            .await?,
+        )
+    } else {
+        None
+    };
+
+    Ok((note, receipt))
 }
 
 pub struct SaveNote {
@@ -482,7 +528,7 @@ impl NoteOperation for SaveNote {
 
         let wrote = note.title != self.title || note.body != self.body || note.tags.0 != self.tags;
         if wrote {
-            let continues = note.text_client == Client::Web
+            let continues = note.text_credential.is_none()
                 && stamp.client() == Client::Web
                 && note.text_by == stamp.author()
                 && note.text_opening == Some(self.opening)
@@ -498,7 +544,8 @@ impl NoteOperation for SaveNote {
                 text_version,
                 text_group: if continues { note.text_group } else { text_version },
                 text_by: stamp.author(),
-                text_client: stamp.client(),
+                text_client: String::from(stamp.client()),
+                text_credential: None::<i64>,
                 text_at: stamp.at(),
                 text_opening: self.opening,
             })
@@ -574,7 +621,8 @@ async fn archive(note: &Note) -> laravel::Result<()> {
         text_version: note.text_version,
         text_group: note.text_group,
         text_by: note.text_by,
-        text_client: note.text_client,
+        text_client: &note.text_client,
+        text_credential: note.text_credential,
         text_at: note.text_at,
         text_opening: note.text_opening,
         card_version: note.card_version,
@@ -598,7 +646,7 @@ struct Text {
     body: String,
     tags: Vec<String>,
     by: i64,
-    client: Client,
+    client: String,
     at: Timestamp,
 }
 
@@ -663,7 +711,7 @@ async fn answer(note: Note, receipt: &Receipt, author: i64, readable: db::Builde
             .select(["text_version", "text_by", "text_client"])
             .distinct()
             .order_by(col("text_version").asc())
-            .get::<(i32, i64, Client)>()
+            .get::<(i32, i64, String)>()
             .await?
     } else {
         Vec::new()
@@ -679,8 +727,8 @@ async fn answer(note: Note, receipt: &Receipt, author: i64, readable: db::Builde
         Text::from(saved)
     };
 
-    let last = (text.by != author && version > receipt.seen_text).then_some((version, text.by, text.client));
-    let mut others: Vec<(i64, Client)> = Vec::new();
+    let last = (text.by != author && version > receipt.seen_text).then(|| (version, text.by, text.client.clone()));
+    let mut others: Vec<(i64, String)> = Vec::new();
     for (_, by, client) in earlier.into_iter().chain(last) {
         others.retain(|(member, _)| *member != by);
         others.push((by, client));
@@ -723,13 +771,13 @@ pub(super) async fn members(ids: impl IntoIterator<Item = i64>) -> laravel::Resu
         .collect())
 }
 
-pub(super) fn writer(members: &HashMap<i64, Member>, id: i64, client: Client) -> Writer {
+pub(super) fn writer(members: &HashMap<i64, Member>, id: i64, client: impl Into<String>) -> Writer {
     let member = &members[&id];
 
     Writer {
         name: member.name.clone(),
         kind: member.kind,
-        client,
+        client: client.into(),
     }
 }
 
