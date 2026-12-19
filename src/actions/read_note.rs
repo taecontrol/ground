@@ -1,5 +1,5 @@
 use super::catalog::{Output, failure, invalid, paginate, positive_integer, spaces_schema};
-use super::{attachments, citations, citations::Citable, notes};
+use super::{attachments, attention, citations, citations::Citable, notes};
 use crate::access::credentials::{AgentPermit, Transfer};
 use crate::models::Attachment;
 use crate::support::secrets;
@@ -9,7 +9,7 @@ use laravel::{storage, str::Uuid};
 use serde_json::{Value, json};
 use std::borrow::Cow;
 
-const DESCRIPTION: &str = "Read a note by number, with its card and current file metadata. Repeat with the same number and next_cursor as cursor until null. Append body, tags, files, citations and cited_by in page order. Each page lists the note's Space first, then the other Spaces that supplied links on that page. On stale_cursor discard earlier pages and restart. Pass file with the note number to read one attachment. For files up to 256 KiB, append file.content across pages with the same arguments. Decode base64 after joining. For larger files, GET file.download without credentials within five minutes. Anyone with the link can read this file while you retain access. Keep it private. Request a new link if it expires. Missing or inaccessible notes and files return not_found.";
+const DESCRIPTION: &str = "Read a note by number, with its card and current file metadata. Repeat with the same number and next_cursor as cursor until null. Append body, tags, files, citations, cited_by and attention in page order. Attention includes the latest revision per recipient (current), replies and the requests they answered. Join non-null message, proposal, conversation_url and reply fragments by recipient and revision in part order. Match reply_to_revision to the same recipient. Check the author and exact proposal before acting. A missing recipient starts at revision zero. Each page lists the note's Space first, then the other Spaces that supplied links on that page. On stale_cursor discard earlier pages and restart. Pass file with the note number to read one attachment. For files up to 256 KiB, append file.content across pages with the same arguments. Decode base64 after joining. For larger files, GET file.download without credentials within five minutes. Anyone with the link can read this file while you retain access. Keep it private. Request a new link if it expires. Missing or inaccessible notes and files return not_found.";
 
 pub(super) fn card_schema() -> Value {
     json!({"type":["object","null"],"required":["state","assignee","due","external_reference"],"properties":{
@@ -34,7 +34,7 @@ pub(super) fn tool() -> Value {
         "tags":{"type":"array","items":{"type":"string"}},
         "origin":writer,"created_at":{"type":"string"},"by":writer,"at":{"type":"string"},
         "text_version":{"type":"integer"},"card_version":{"type":"integer"},"card":card,
-        "files":{"type":"array","items":file},
+        "files":{"type":"array","items":file},"attention":attention::read::schema(),
         "citations":{"type":"array","items":{"type":"object","required":["number","title"],
             "properties":{"number":{"type":"integer"},"title":{"type":["string","null"]}}}},
         "cited_by":{"type":"array","items":{"type":"object","required":["number","title","space","space_name"],
@@ -143,12 +143,14 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
     let files = attachments::of(&note).await?;
     let card = notes::cards::Card::of(&note, &members);
     let mut page = json!({
-        "number":number,"title":note.title,"body":"","tags":[],"files":[],"citations":[],"cited_by":[],
+        "number":number,"title":note.title,"body":"","tags":[],"files":[],"citations":[],"cited_by":[],"attention":[],
         "origin":notes::writer(&members,note.created_by,note.created_client.clone()),"created_at":note.created_at,
         "by":notes::writer(&members,note.text_by,note.text_client.clone()),"at":note.text_at,
         "text_version":note.text_version,"card_version":card.version,"card":card.value
     });
     result["spaces"] = json!([{"id":space.id,"name":space.name}]);
+    let limit = super::catalog::PAGE_BYTES.saturating_sub(page.to_string().len() + result.to_string().len() + 80);
+    let attention = attention::read::entries(&note, permit.agent(), limit).await?;
     let snapshot = serde_json::to_string(&(
         permit.agent(),
         &result["spaces"],
@@ -157,11 +159,13 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
         &files,
         &citations,
         &cited_by,
+        &attention,
     ))?;
     let revision = URL_SAFE_NO_PAD.encode(secrets::digest(&snapshot));
     let items = body_chunks(&note.body)
         .map(|chunk| ("body", json!(chunk), None))
         .chain(note.tags.0.iter().map(|v| ("tags", json!(v), None)))
+        .chain(attention.into_iter().map(|v| ("attention", v, None)))
         .chain(files.iter().map(|v| ("files", json!(v), None)))
         .chain(citations.iter().map(|(number, target)| {
             let title = target.as_ref().map(|n| &n.title);

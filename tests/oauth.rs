@@ -414,3 +414,6 @@ mod search_notes;
 
 #[path = "oauth/brief_space.rs"]
 mod brief_space;
+
+#[path = "oauth/list_inbox.rs"]
+mod list_inbox;
