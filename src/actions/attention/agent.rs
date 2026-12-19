@@ -91,7 +91,7 @@ impl Act {
     pub(in crate::actions) fn input(self) -> Value {
         let message = json!({"type":"string","minLength":1,"maxLength":MESSAGE});
         let link = json!({"type":"string","format":"uri","maxLength":LINK_BYTES,
-            "description":"An existing http or https conversation. It grants no access."});
+            "description":"An HTTP or HTTPS conversation link without a username or password. It grants no access."});
         let proposal = json!({"type":"string","minLength":1,"maxLength":PROPOSAL,
             "description":"The exact action and content put to the recipient for a decision."});
         let or_null = |schema: &Value| {
@@ -224,20 +224,15 @@ impl Act {
         mut result: Value,
     ) -> laravel::Result<Value> {
         let number = note.number;
-        let stamp = if matches!(self, Self::Process | Self::Snooze) {
-            access.recipient_stamp()
-        } else {
-            let Some(stamp) = access.write_stamp() else {
-                return Ok(failure(result, "read_only", "number"));
-            };
-            stamp
-        };
         let recipient = match self {
-            Self::Process | Self::Snooze | Self::Reply => stamp.author,
+            Self::Process | Self::Snooze | Self::Reply => access.author(),
             _ => match positive_integer(&args["recipient"]) {
                 Some(id) => id,
                 None => return Ok(invalid(result, "recipient")),
             },
+        };
+        let Some(stamp) = access.attention_stamp(self, recipient) else {
+            return Ok(failure(result, "read_only", "number"));
         };
         let seen = match (self, args.get("revision")) {
             (Self::Request, None) => Some(0),
@@ -401,7 +396,12 @@ fn link(args: &Value) -> Result<Option<Option<String>>, &'static str> {
         return Ok(given);
     };
     let url = url::Url::parse(&raw).map_err(|_| field)?;
-    if !matches!(url.scheme(), "http" | "https") || url.host().is_none() || url.as_str().len() > LINK_BYTES {
+    if !matches!(url.scheme(), "http" | "https")
+        || url.host().is_none()
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.as_str().len() > LINK_BYTES
+    {
         return Err(field);
     }
     Ok(Some(Some(url.into())))

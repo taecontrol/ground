@@ -6,6 +6,7 @@ use laravel::str::Uuid;
 
 use super::credentials::AgentPermit;
 use super::{Admitted, Evidence, Permit, Refusal, Stamp, admit};
+use crate::actions::attention::agent::Act;
 use crate::models::{Access, Member, Person, Space};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -296,10 +297,19 @@ impl NoteAccess {
     }
 
     pub(crate) fn write_stamp(&self) -> Option<NoteStamp> {
-        self.writable.then(|| self.recipient_stamp())
+        self.writable.then(|| self.stamp())
     }
 
-    pub(crate) fn recipient_stamp(&self) -> NoteStamp {
+    pub(crate) fn attention_stamp(&self, act: Act, recipient: i64) -> Option<NoteStamp> {
+        let allowed = match act {
+            Act::Process | Act::Snooze => recipient == self.author,
+            Act::Reply => recipient == self.author && self.writable,
+            Act::Request | Act::Update | Act::Withdraw => self.writable,
+        };
+        allowed.then(|| self.stamp())
+    }
+
+    fn stamp(&self) -> NoteStamp {
         NoteStamp {
             author: self.author,
             client: self.client.clone(),

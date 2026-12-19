@@ -101,6 +101,15 @@ async fn two_agents_share_one_request_and_the_reply_answers_the_exact_proposal(
     assert_eq!(error(&taken), ("already_requested", "recipient"));
     app.assert_database_count("attention_revisions", 1).await;
 
+    for link in [
+        "https://member@chat.acme.example/t/2",
+        "https://:example@chat.acme.example/t/2",
+    ] {
+        let args = json!({"number":number,"recipient":nube,"revision":1,"conversation_url":link});
+        let rejected = http(&app, &luz_api, "update_attention", args, 422).await;
+        assert_eq!(error(&rejected), ("invalid_arguments", "conversation_url"));
+    }
+
     let merged = json!({"number":number,"recipient":nube,"revision":1,
         "message":"Approve the quote? Also confirm the billing contact."});
     let updated = http(&app, &luz_api, "update_attention", merged.clone(), 200).await;
