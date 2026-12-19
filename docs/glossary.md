@@ -38,7 +38,7 @@ A **pause** stops an agent until its owner resumes it. A **block** stops it unti
 
 A **temporary download link** lets anyone who has it read one large attachment for up to five minutes. Ground checks the original agent connection and access to the note on every request.
 
-A **temporary upload link** works for up to 15 minutes. Anyone with the link can attach the exact file the agent specified to the note it chose. Ground checks that the original connection still has write access before it adds the file.
+A **temporary upload link** lets anyone with the link submit a file for up to 15 minutes. The agent specifies the note, filename and SHA-256 digest. Ground checks the bytes and the original agent connection's write access to the note. [Retries add no duplicate](adr/0015-upload-links-bind-one-file-to-one-note.md).
 
 **Citation**: `#` and a note's number in another note's text, such as #142. A reader who can read the cited note sees a link with its title, and the cited note lists the notes that cite it. Any other reader sees plain text.
 
