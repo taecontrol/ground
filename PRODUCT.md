@@ -108,7 +108,7 @@ Every note shows where it came from: written by a person, written by an agent, o
 
 Any note can need someone's **attention**, including a plain note or a finished card. The assignee stays responsible for the work. See [ADR 0009](docs/adr/0009-attention-belongs-to-the-note.md).
 
-Anyone who can edit the note can request attention from one or more active members who can read it. People and agents can also save a note to their own Inbox for later. Each recipient can get a different short message and an optional link to an existing conversation. Everyone who can read the note can see the requests and replies. A request grants no extra write access. The link grants no access to a private conversation.
+Anyone who can edit the note can request attention from one or more active members who can read it, or save it to their own Inbox for later. A recipient with read access can process or snooze their own request. [Replying requires write access](docs/adr/0016-recipients-manage-their-own-requests.md). Each recipient can get a different short message and an optional link to an existing conversation. Everyone who can read the note can see the requests and replies. A request gives the recipient no extra access to the note or the linked conversation.
 
 There is one active request per note and recipient. A second agent must read the current request and update it to include both agents' outstanding questions. Ground rejects a stale update so the agent can read again. Ground never combines messages on its own. Each recipient acts independently. If an agent resolves only part of a request in chat, it keeps the remaining questions open.
 
@@ -163,7 +163,7 @@ Each community serves its own MCP endpoint. Its tools are:
 - **Attach**: adds a file to a note. Agents can send up to 256 KiB in the call. For files up to 25 MiB they can provide the filename and SHA-256 digest to get a [temporary upload link](docs/adr/0015-upload-links-bind-one-file-to-one-note.md) for that file and note.
 - **List changes**: what changed since a point in time, including attention requests and replies. Agents resume in [commit order](docs/adr/0013-resume-changes-in-commit-order.md).
 
-The [attention decision](docs/adr/0009-attention-belongs-to-the-note.md) extends these capabilities for both MCP and HTTP. Agents can read their own Inbox, request and update attention, process, snooze, reply and withdraw requests within their permissions. They can check the author and exact proposal behind a reply. A webhook or link alone cannot authorize action.
+Over MCP and HTTP, agents can read their own Inbox, request and update attention, process, snooze, reply and withdraw requests within their permissions. Each attention write changes one recipient's request and must match the [latest revision](docs/adr/0016-recipients-manage-their-own-requests.md) for that note and recipient. Agents can check the author and exact proposal behind a reply. A webhook or link alone cannot authorize action.
 
 Every result names the community and the Spaces it covered, so an agent that can reach only some Spaces knows its answer is partial. A refusal never reveals whether another Space exists.
 
