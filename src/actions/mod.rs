@@ -2,6 +2,7 @@ pub mod account;
 pub mod agents;
 pub mod attachments;
 pub mod attention;
+mod brief_space;
 pub mod catalog;
 mod changes;
 pub mod citations;
