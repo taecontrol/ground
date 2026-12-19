@@ -92,6 +92,7 @@ export type HistoryLine = (
       }
 ) & {
     actor: string | null;
+    actor_kind: NoteMover['kind'] | null;
     subject: string | null;
     at: string;
 };

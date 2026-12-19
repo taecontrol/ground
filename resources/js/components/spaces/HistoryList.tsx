@@ -101,7 +101,7 @@ export function HistoryList({
                         <Avatar name={who} className="size-9 text-[13px]" />
                         <div className="min-w-0 flex-1 text-[15px] leading-[1.45] wrap-anywhere">
                             <strong className="font-semibold">{who}</strong>{' '}
-                            {line.kind === 'agent_departed' && (
+                            {(line.kind === 'agent_departed' || line.actor_kind === 'agent') && (
                                 <>
                                     <AgentBadge writer={{ kind: 'agent' }} />{' '}
                                 </>
