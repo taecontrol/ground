@@ -807,7 +807,9 @@ async fn record(
     subject: Option<i64>,
     change: Option<Change>,
 ) -> laravel::Result<()> {
-    SpaceEvent::record(space, kind, stamp.author(), stamp.client(), subject, change).await
+    SpaceEvent::record(space, kind, stamp.author(), stamp.client(), subject, change)
+        .await
+        .map(|_| ())
 }
 
 async fn names(members: Vec<i64>) -> laravel::Result<HashMap<i64, String>> {

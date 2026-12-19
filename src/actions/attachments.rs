@@ -97,6 +97,7 @@ impl NoteOperation for AttachFile {
         .await?;
         let members = members([attachment.added_by]).await?;
 
+        super::changes::file(permit.note(), &attachment).await?;
         Ok(shown(attachment, &members))
     }
 }
@@ -134,7 +135,7 @@ impl NoteOperation for RemoveFile {
         })
         .await?;
 
-        Ok(())
+        super::changes::file(permit.note(), &attachment).await
     }
 }
 

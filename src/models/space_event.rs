@@ -74,7 +74,7 @@ impl SpaceEvent {
         client: Client,
         subject_id: Option<i64>,
         change: Option<Change>,
-    ) -> laravel::Result<()> {
+    ) -> laravel::Result<Self> {
         let detail = change.map(|change| serde_json::json!(change));
         create!(SpaceEvent {
             space_id,
@@ -84,8 +84,6 @@ impl SpaceEvent {
             subject_id,
             detail,
         })
-        .await?;
-
-        Ok(())
+        .await
     }
 }
