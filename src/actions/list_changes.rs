@@ -68,7 +68,7 @@ fn start_time(raw: &str) -> Option<Timestamp> {
     let start = time::OffsetDateTime::parse(raw, &time::format_description::well_known::Rfc3339).ok()?;
     let nanos = start.unix_timestamp_nanos();
     let micros = nanos.div_euclid(1000) + i128::from(nanos.rem_euclid(1000) != 0);
-    Timestamp::from_microsecond(micros.try_into().ok()?).ok()
+    Timestamp::from_microsecond(i64::try_from(micros).ok()?.min(Timestamp::MAX.as_microsecond())).ok()
 }
 
 pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) -> laravel::Result<Value> {

@@ -59,6 +59,10 @@ async fn one_creation_survives_retries_and_both_connections_can_resume(app: Appl
     let note = invoke(&app, &mcp, "read_note", json!({"number":line["number"]})).await;
     assert_eq!(line["at"], note["note"]["created_at"]);
     assert!(!page.to_string().contains("Confidential"));
+    let future = changes(&app, &mcp, json!({"since":"9999-12-31T23:59:59Z"})).await;
+    assert_eq!(future["error"], Value::Null);
+    assert_eq!(future["changes"], json!([]));
+    assert_eq!(future["caught_up"], true);
     let other = create_agent(&app, &owner).await;
     let token = connect(&app, &owner, &client, other).await;
     let invalid = changes(&app, &token, json!({"cursor":page["next_cursor"]})).await;
