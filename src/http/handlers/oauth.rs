@@ -13,7 +13,7 @@ use laravel::session::Session;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-pub(super) fn issuer() -> String {
+pub(crate) fn issuer() -> String {
     laravel::config().app.url.trim_end_matches('/').to_owned()
 }
 

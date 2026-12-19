@@ -1,5 +1,6 @@
 pub mod account;
 pub mod agents;
+pub mod attach_file;
 pub mod attachments;
 pub mod attention;
 mod brief_space;

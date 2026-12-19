@@ -12,7 +12,9 @@ pub struct Attachment {
     pub size: i64,
     pub content_type: Option<String>,
     pub added_by: i64,
-    pub added_client: Client,
+    pub added_client: String,
+    #[serde(skip)]
+    pub added_credential: Option<i64>,
     pub removed_at: Option<Timestamp>,
     pub removed_by: Option<i64>,
     pub removed_client: Option<Client>,

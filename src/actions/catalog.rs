@@ -7,7 +7,7 @@ use laravel::str::Uuid;
 use serde_json::{Value, json};
 
 use super::{
-    brief_space, create_note, edit_note, list_changes, list_inbox, list_spaces, read_note,
+    attach_file, brief_space, create_note, edit_note, list_changes, list_inbox, list_spaces, read_note,
     search::agent as search_notes,
 };
 
@@ -22,19 +22,21 @@ pub enum Operation {
     EditNote,
     UpdateCard,
     ListAssignees,
+    AttachFile,
     ListChanges,
     SearchNotes,
     BriefSpace,
     ListInbox,
 }
 
-pub const OPERATIONS: [Operation; 10] = [
+pub const OPERATIONS: [Operation; 11] = [
     Operation::ListSpaces,
     Operation::ReadNote,
     Operation::CreateNote,
     Operation::EditNote,
     Operation::UpdateCard,
     Operation::ListAssignees,
+    Operation::AttachFile,
     Operation::ListChanges,
     Operation::SearchNotes,
     Operation::BriefSpace,
@@ -44,6 +46,7 @@ pub const OPERATIONS: [Operation; 10] = [
 pub(crate) enum Output {
     Ready(Value),
     File(read_note::FilePage),
+    Upload(attach_file::PendingUpload),
 }
 
 impl Output {
@@ -51,6 +54,7 @@ impl Output {
         match self {
             Self::Ready(body) => Ok(body),
             Self::File(page) => page.read().await,
+            Self::Upload(pending) => pending.finish().await,
         }
     }
 }
@@ -68,6 +72,7 @@ impl Operation {
             Self::ListInbox => "list_inbox",
             Self::UpdateCard => "update_card",
             Self::ListAssignees => "list_assignees",
+            Self::AttachFile => "attach_file",
         }
     }
 
@@ -83,6 +88,9 @@ impl Operation {
         }
         if matches!(self, Self::EditNote) {
             return edit_note::input();
+        }
+        if matches!(self, Self::AttachFile) {
+            return attach_file::input();
         }
         let mut schema =
             json!({"type":"object","properties":{"cursor":{"type":"string"}},"additionalProperties":false});
@@ -114,6 +122,7 @@ impl Operation {
             Self::CreateNote => create_note::tool(),
             Self::SearchNotes => search_notes::tool(),
             Self::EditNote => edit_note::tool(),
+            Self::AttachFile => attach_file::tool(),
             Self::BriefSpace => brief_space::tool(),
             Self::ListInbox => list_inbox::tool(),
             Self::UpdateCard => cards::update_tool(),
@@ -122,7 +131,7 @@ impl Operation {
         tool["name"] = json!(self.name());
         tool["inputSchema"] = self.input();
         let destructive = matches!(self, Self::EditNote | Self::UpdateCard);
-        tool["annotations"] = json!({"readOnlyHint":!destructive && !matches!(self,Self::CreateNote),"destructiveHint":destructive,"openWorldHint":false});
+        tool["annotations"] = json!({"readOnlyHint":!destructive && !matches!(self,Self::CreateNote|Self::AttachFile),"destructiveHint":destructive,"openWorldHint":false});
         let output = &mut tool["outputSchema"];
         let errors: &[&str] = match self {
             Self::ListSpaces | Self::ListChanges | Self::SearchNotes | Self::ListInbox => {
@@ -152,6 +161,13 @@ impl Operation {
                 "reference_in_use",
             ],
             Self::ListAssignees => &["invalid_arguments", "not_found", "read_only", "stale_cursor"],
+            Self::AttachFile => &[
+                "invalid_arguments",
+                "not_found",
+                "read_only",
+                "retry_key_conflict",
+                "upload_expired",
+            ],
         };
         let properties = &mut output["properties"];
         properties["community"] = json!({"type":"string"});
@@ -172,8 +188,11 @@ impl Operation {
     }
 
     async fn result(self) -> laravel::Result<Value> {
+        if matches!(self, Self::AttachFile) {
+            return attach_file::blank_result().await;
+        }
         let community = Community::query().first_or_fail().await?.name;
-        let mut result = json!({"community":community,"notice":NOTICE,"spaces":[],"next_cursor":null,"error":null});
+        let mut result = envelope(community);
         if matches!(self, Self::ListAssignees) {
             result["assignees"] = json!([]);
         }
@@ -220,6 +239,7 @@ impl Operation {
             Self::ReadNote => return read_note::run(permit, args, result).await,
             Self::EditNote | Self::UpdateCard => self.write(permit, args, result).await,
             Self::ListAssignees => cards::list(permit, args, result).await,
+            Self::AttachFile => return attach_file::run(permit, args, result).await,
             Self::CreateNote => create_note::run(permit, args, result).await,
             Self::SearchNotes => search_notes::run(permit, args, result).await,
             Self::BriefSpace => brief_space::run(permit, args, result).await,
@@ -294,8 +314,13 @@ pub fn status(result: &Value) -> StatusCode {
             "reference_in_use" | "retry_key_conflict" | "stale_version" | "passage_not_found" | "ambiguous_passage",
         ) => StatusCode::CONFLICT,
         Some("read_only") => StatusCode::FORBIDDEN,
+        Some("upload_expired") => StatusCode::GONE,
         Some(_) => StatusCode::UNPROCESSABLE_ENTITY,
     }
+}
+
+pub(super) fn envelope(community: String) -> Value {
+    json!({"community":community,"notice":NOTICE,"spaces":[],"next_cursor":null,"error":null})
 }
 
 pub(super) fn invalid(result: Value, field: &str) -> Value {
@@ -304,6 +329,11 @@ pub(super) fn invalid(result: Value, field: &str) -> Value {
 
 pub(super) fn failure(mut result: Value, code: &str, field: &str) -> Value {
     result["error"] = json!({"code":code,"field":field,"retryable":false});
+    result
+}
+
+pub(super) fn retryable(mut result: Value, code: &str, field: &str) -> Value {
+    result["error"] = json!({"code":code,"field":field,"retryable":true});
     result
 }
 

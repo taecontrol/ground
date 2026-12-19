@@ -1,5 +1,6 @@
 use crate::http::handlers::{machines, oauth};
-use laravel::http::middleware::Throttle;
+use crate::http::middleware::require_upload_ticket;
+use laravel::http::middleware::{LimitUploads, Throttle, Timeout};
 use laravel::prelude::*;
 
 pub fn routes(route: &mut Router) {
@@ -16,6 +17,11 @@ pub fn routes(route: &mut Router) {
     route.get("/mcp", machines::stream);
     route.get("/api", machines::api);
     route.get("/downloads", machines::download);
+    route
+        .put("/uploads", machines::upload)
+        .middleware(require_upload_ticket)
+        .middleware(LimitUploads::megabytes(26))
+        .middleware(Timeout::after(10.minutes()));
     for operation in crate::actions::catalog::OPERATIONS {
         route.post(&format!("/api/{}", operation.name()), move |request: Request| {
             machines::run(request, operation)

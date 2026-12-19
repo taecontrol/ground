@@ -8,12 +8,12 @@ use laravel::str::{self, Uuid};
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::access::{self, Evidence, NoteOperation, NotePermit, Refusal, SpaceRule};
+use crate::access::{self, Evidence, NoteOperation, NotePermit, NoteStamp, Refusal, SpaceRule};
 use crate::actions::notes::{Writer, members, writer};
 use crate::jobs::ForgetAttachments;
 use crate::models::{Attachment, Note};
 
-const LONGEST_NAME: usize = 255;
+pub(super) const LONGEST_NAME: usize = 255;
 
 #[derive(Serialize)]
 pub struct File {
@@ -26,6 +26,14 @@ pub struct File {
     pub picture: bool,
 }
 
+#[derive(Clone)]
+pub struct Staged {
+    pub id: Uuid,
+    pub name: String,
+    pub size: u64,
+    pub content_type: Option<String>,
+}
+
 pub async fn attach(evidence: Evidence, number: i64, upload: &UploadedFile) -> laravel::Result<File> {
     access::execute_on_note(evidence.clone(), MayAttach { number }).await?;
 
@@ -35,17 +43,37 @@ pub async fn attach(evidence: Evidence, number: i64, upload: &UploadedFile) -> l
 
     let attach = AttachFile {
         number,
-        id,
-        name: kept_name(upload.client_name()),
-        size: upload.size(),
-        content_type: upload.content_type().map(str::to_owned),
+        staged: Staged {
+            id,
+            name: upload.client_name().to_owned(),
+            size: upload.size(),
+            content_type: upload.content_type().map(str::to_owned),
+        },
     };
     let attached = access::execute_on_note(evidence, attach).await;
-    if attached.is_err() {
-        disk.delete(&Attachment::path(id)).await?;
+    if let Err(error) = &attached
+        && error.downcast_ref::<Refusal>().is_some()
+    {
+        let _ = disk.delete(&Attachment::path(id)).await;
     }
 
     attached
+}
+
+pub(crate) async fn record(note: &Note, staged: Staged, stamp: NoteStamp) -> laravel::Result<Attachment> {
+    let attachment = create!(Attachment {
+        id: staged.id,
+        note_id: note.id,
+        name: kept_name(&staged.name),
+        size: i64::try_from(staged.size).map_err(|_| laravel::abort(413))?,
+        content_type: staged.content_type,
+        added_by: stamp.author,
+        added_client: stamp.client,
+        added_credential: stamp.credential,
+    })
+    .await?;
+    super::changes::file(note, &attachment).await?;
+    Ok(attachment)
 }
 
 struct MayAttach {
@@ -68,10 +96,7 @@ impl NoteOperation for MayAttach {
 
 struct AttachFile {
     number: i64,
-    id: Uuid,
-    name: String,
-    size: u64,
-    content_type: Option<String>,
+    staged: Staged,
 }
 
 impl NoteOperation for AttachFile {
@@ -84,20 +109,9 @@ impl NoteOperation for AttachFile {
     }
 
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<File> {
-        let stamp = permit.stamp();
-        let attachment = create!(Attachment {
-            id: self.id,
-            note_id: permit.note().id,
-            name: self.name,
-            size: i64::try_from(self.size).map_err(|_| laravel::abort(413))?,
-            content_type: self.content_type,
-            added_by: stamp.author(),
-            added_client: stamp.client(),
-        })
-        .await?;
+        let attachment = record(permit.note(), self.staged, NoteStamp::web(permit.stamp())).await?;
         let members = members([attachment.added_by]).await?;
 
-        super::changes::file(permit.note(), &attachment).await?;
         Ok(shown(attachment, &members))
     }
 }

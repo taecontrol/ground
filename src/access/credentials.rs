@@ -23,15 +23,26 @@ pub struct AgentPermit {
     pub(super) client: String,
 }
 
-#[derive(Serialize, Deserialize)]
+pub(crate) const MAX_TICKET_QUERY: usize = 6144;
+
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) enum Transfer {
-    Download { number: i64, file: Uuid },
+    Download {
+        number: i64,
+        file: Uuid,
+    },
+    Upload {
+        number: i64,
+        name: String,
+        sha256: String,
+        key: Uuid,
+    },
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(crate) struct TransferTicket {
+pub struct TransferTicket {
     credential: i64,
     resource: String,
     expires: Timestamp,
@@ -39,7 +50,7 @@ pub(crate) struct TransferTicket {
 }
 
 impl TransferTicket {
-    pub(crate) fn open(raw: &str) -> Option<Self> {
+    pub fn open(raw: &str) -> Option<Self> {
         let ticket: Self = crypt::decrypt(raw).ok()?;
         let config = laravel::config();
         let base = config.app.url.trim_end_matches('/');
@@ -72,17 +83,26 @@ impl AgentPermit {
         self.expires.is_some_and(|end| end <= laravel::now().timestamp())
     }
 
-    pub(crate) fn transfer_url(&self, transfer: Transfer) -> laravel::Result<String> {
-        let path = match transfer {
-            Transfer::Download { .. } => "downloads",
+    pub(crate) fn ticket(&self, transfer: Transfer) -> TransferTicket {
+        let lifetime = match transfer {
+            Transfer::Download { .. } => 5.minutes(),
+            Transfer::Upload { .. } => 15.minutes(),
         };
-        let until = laravel::now().timestamp() + 5.minutes();
-        let ticket = crypt::encrypt(TransferTicket {
+        let until = laravel::now().timestamp() + lifetime;
+        TransferTicket {
             credential: self.credential,
             resource: self.resource.clone(),
             expires: self.expires.map_or(until, |end| end.min(until)),
             transfer,
-        })?;
+        }
+    }
+
+    pub(crate) fn transfer_url(&self, transfer: Transfer) -> laravel::Result<String> {
+        let path = match transfer {
+            Transfer::Download { .. } => "downloads",
+            Transfer::Upload { .. } => "uploads",
+        };
+        let ticket = crypt::encrypt(self.ticket(transfer))?;
         let config = laravel::config();
         let base = config.app.url.trim_end_matches('/');
         let query = url::form_urlencoded::Serializer::new(String::new())
