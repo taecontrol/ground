@@ -117,6 +117,20 @@ impl AgentPermit {
         self.list_spaces().select(["s.id"])
     }
 
+    pub(crate) async fn search_spaces(&self, requested: Option<Uuid>) -> laravel::Result<Vec<Space>> {
+        let locked: Vec<Uuid> = db::table("spaces")
+            .filter(col("id").is_in(self.readable_spaces()))
+            .filter(col("id").eq_if_some(requested))
+            .order_by(col("id").asc())
+            .shared_lock()
+            .pluck("id")
+            .await?;
+        Space::query()
+            .filter(Space::id.is_in(locked) & Space::id.is_in(self.readable_spaces()))
+            .get()
+            .await
+    }
+
     pub(crate) async fn read_note(&self, number: i64) -> laravel::Result<Option<(Space, Note)>> {
         let space = match note_space(number, false, Some(self.readable_spaces())).await {
             Ok(reached) => reached.space,
