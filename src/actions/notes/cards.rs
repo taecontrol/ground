@@ -404,6 +404,7 @@ impl NoteOperation for UpdateCard {
             Change::Reference { .. } => "reference_changed",
         };
         let previous = current.state;
+        let previous_assignee = current.assignee;
         let Fields {
             state,
             assignee,
@@ -438,7 +439,15 @@ impl NoteOperation for UpdateCard {
         .await?;
         let current = Card::of(&note, &members(note.assignee).await?);
         if wrote {
+            let requests =
+                crate::actions::attention::for_card(&note, previous, previous_assignee, &states, stamp.author())
+                    .await?;
             crate::actions::changes::card(&note, stamp, kind, previous).await?;
+            for request in requests {
+                request
+                    .record(&note, (stamp.author(), &String::from(stamp.client()), None, stamp.at()))
+                    .await?;
+            }
         }
         Ok(Answer {
             states,
