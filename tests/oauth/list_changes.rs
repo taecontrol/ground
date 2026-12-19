@@ -162,17 +162,19 @@ async fn the_window_groups_moves_before_paging_and_excludes_later_commits(app: A
     loop {
         assert!(page.to_string().len() <= 16384);
         all.extend_from_slice(page["changes"].as_array().unwrap());
-        assert!(all.len() <= 92);
+        assert!(all.len() <= 94);
         if page["caught_up"] == true {
             break;
         }
         page = changes(&app, &token, json!({"cursor":page["next_cursor"]})).await;
     }
-    assert_eq!(all.len(), 92);
-    assert_eq!(all[90]["kind"], "due_changed");
-    assert_eq!(all[91]["moves"], 2);
-    assert_eq!(all[91]["from"], 1);
-    assert_eq!(all[91]["to"], 3);
+    assert_eq!(all.len(), 94);
+    assert_eq!(all[2]["action"], "assigned");
+    assert_eq!(all[93]["action"], "completed");
+    assert_eq!(all[91]["kind"], "due_changed");
+    assert_eq!(all[92]["moves"], 2);
+    assert_eq!(all[92]["from"], 1);
+    assert_eq!(all[92]["to"], 3);
     let later = changes(&app, &token, json!({"cursor":page["next_cursor"]})).await;
     assert_eq!(later["changes"].as_array().unwrap().len(), 2);
     assert_eq!(later["changes"][0]["from"], 3);
@@ -236,5 +238,240 @@ async fn saves_share_one_session_but_a_late_save_and_files_are_visible_on_resume
     assert_eq!(lines[1]["kind"], "file_added");
     assert_eq!(lines[2]["kind"], "file_removed");
     assert_eq!(lines[2]["file"], id);
+    Ok(())
+}
+
+#[laravel::test]
+async fn assigning_a_card_opens_attention_once_and_finishing_clears_it(app: Application) -> laravel::Result<()> {
+    let person = support::community().await?;
+    let owner = support::sign_in(&app, &person).await;
+    let agent = create_agent(&app, &owner).await;
+    let token = connect(&app, &owner, &register(&app).await, agent).await;
+    let billing = space(&app, &owner, "members_only").await;
+    grant(&app, &owner, &billing, agent).await;
+    let draft = json!({"opening":Uuid::new_v4(),"request":Uuid::new_v4(),"title":"Quote","body":"Review terms","tags":[],
+        "card":{"state":1,"assignee":agent}});
+    let mut number = Value::Null;
+    for _ in 0..2 {
+        let created = app
+            .post(format!("/spaces/{billing}/notes"))
+            .with_cookies_from(&owner)
+            .json(draft.clone())
+            .await;
+        created.assert_ok();
+        number = created.json()["number"].clone();
+    }
+    let page = changes(&app, &token, start()).await;
+    let lines = page["changes"].as_array().unwrap();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0]["kind"], "created");
+    assert_eq!(lines[1]["kind"], "attention_changed");
+    assert_eq!(lines[1]["action"], "assigned");
+    assert_eq!(lines[1]["recipient"], agent);
+    assert_eq!(lines[1]["by"]["id"], person.member_id);
+    let update = async |seen: i32, change: Value| {
+        app.put(format!("/notes/{number}/card"))
+            .with_cookies_from(&owner)
+            .json(json!({"request":Uuid::new_v4(),"seen_card":seen,"change":change}))
+            .await
+            .assert_ok();
+    };
+    update(1, json!({"kind":"assignee","assignee":agent})).await;
+    update(1, json!({"kind":"state","state":2})).await;
+    update(2, json!({"kind":"date","due":"2027-01-04"})).await;
+    update(3, json!({"kind":"state","state":3})).await;
+    update(4, json!({"kind":"assignee","assignee":person.member_id})).await;
+    update(5, json!({"kind":"assignee","assignee":agent})).await;
+    update(6, json!({"kind":"state","state":1})).await;
+    let next = changes(&app, &token, json!({"cursor":page["next_cursor"]})).await;
+    let events: Vec<_> = next["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|line| line["kind"] == "attention_changed")
+        .collect();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["action"], "completed");
+    assert_eq!(events[0]["revision"], 2);
+    assert_eq!(events[0]["active"], false);
+    Ok(())
+}
+
+#[laravel::test]
+async fn both_agents_find_the_reply_between_moves_even_after_a_new_request(app: Application) -> laravel::Result<()> {
+    use app::actions::attention::Change;
+    use app::models::{AttentionRevision, Credential, Note};
+    let person = support::community().await?;
+    let owner = support::sign_in(&app, &person).await;
+    let client = register(&app).await;
+    let billing = space(&app, &owner, "members_only").await;
+    let number = create(&app, &owner, &billing).await;
+    let mut readers = Vec::new();
+    for _ in 0..2 {
+        let agent = create_agent(&app, &owner).await;
+        app.put(format!("/spaces/{billing}/agents/{agent}"))
+            .with_cookies_from(&owner)
+            .json(json!({"access":"write"}))
+            .await
+            .assert_no_content();
+        let token = connect(&app, &owner, &client, agent).await;
+        let credential = Credential::query()
+            .filter(Credential::agent_id.eq(agent))
+            .first_or_fail()
+            .await?;
+        let cursor = changes(&app, &token, start()).await["next_cursor"].clone();
+        readers.push((token, credential, cursor));
+    }
+    let card = async |seen: i32, change: Value| {
+        app.put(format!("/notes/{number}/card"))
+            .with_cookies_from(&owner)
+            .json(json!({"request":Uuid::new_v4(),"seen_card":seen,"change":change}))
+            .await
+            .assert_ok();
+    };
+    let recipient_id = person.member_id;
+    card(0, json!({"kind":"create","state":1,"assignee":recipient_id})).await;
+    card(1, json!({"kind":"state","state":2})).await;
+    let note = Note::query().filter(Note::number.eq(number)).first_or_fail().await?;
+    let ask = async |previous, index: usize, proposal: &str| {
+        let c = &readers[index].1;
+        Change {
+            recipient_id,
+            previous,
+            action: if previous == 1 { "updated" } else { "requested" },
+            explicit: true,
+            proposal: Some(proposal.into()),
+            ..Change::default()
+        }
+        .record(&note, (c.agent_id, &c.name, Some(c.id), laravel::now().timestamp()))
+        .await
+    };
+    ask(0, 0, "Send the quote").await?;
+    let seen = ask(1, 1, "Send the $500 quote to both contacts").await?;
+    let answer = Change {
+        recipient_id,
+        previous: seen.revision,
+        action: "replied",
+        reply: Some("Yes, both.".into()),
+        ..Change::default()
+    };
+    answer
+        .record(&note, (recipient_id, "web", None, laravel::now().timestamp()))
+        .await?;
+    ask(3, 0, "Send an $800 quote").await?;
+    card(2, json!({"kind":"state","state":1})).await;
+    for (token, _, cursor) in &readers {
+        let page = changes(&app, token, json!({"cursor":cursor})).await;
+        let lines = page["changes"].as_array().unwrap();
+        assert_eq!(lines.len(), 6);
+        assert_eq!(lines[1]["by"]["id"], readers[0].1.agent_id);
+        assert_eq!(lines[2]["by"]["id"], readers[1].1.agent_id);
+        assert_eq!(lines[2]["by"]["client"], "Atlas");
+        let reply = &lines[3];
+        assert_eq!(reply["kind"], "replied");
+        assert_eq!(reply["reply"], "Yes, both.");
+        assert_eq!(reply["reply_to_revision"], seen.revision);
+        assert_eq!(reply["recipient"], recipient_id);
+        assert_eq!(reply["by"]["id"], recipient_id);
+        assert_eq!(reply["card_version"], 2);
+        assert_eq!(lines[4]["revision"], 4);
+        assert_eq!(lines[5]["moves"], 2);
+        assert!(!page.to_string().contains("quote"));
+        assert!(reply.get("credential_id").is_none());
+    }
+    let trash = format!("/spaces/{billing}/trash/{number}");
+    app.delete(format!("/notes/{number}"))
+        .with_cookies_from(&owner)
+        .await
+        .assert_no_content();
+    let hidden = changes(&app, &readers[0].0, start()).await;
+    assert_eq!(hidden["changes"].as_array().unwrap().len(), 1);
+    assert_eq!(hidden["changes"][0]["kind"], "note_trashed");
+    app.delete(trash).with_cookies_from(&owner).await.assert_no_content();
+    assert!(AttentionRevision::latest(note.id, recipient_id).await?.is_none());
+    Ok(())
+}
+
+#[laravel::test]
+async fn reassignment_preserves_a_snoozed_question_and_completion_clears_every_recipient(
+    app: Application,
+) -> laravel::Result<()> {
+    use app::actions::attention::Change;
+    use app::models::{AttentionRevision, Note};
+    let person = support::community().await?;
+    let owner = support::sign_in(&app, &person).await;
+    let billing = space(&app, &owner, "members_only").await;
+    let agent = create_agent(&app, &owner).await;
+    let other = create_agent(&app, &owner).await;
+    grant(&app, &owner, &billing, agent).await;
+    grant(&app, &owner, &billing, other).await;
+    let number = create(&app, &owner, &billing).await;
+    let update = async |seen: i32, change: Value| {
+        app.put(format!("/notes/{number}/card"))
+            .with_cookies_from(&owner)
+            .json(json!({"request":Uuid::new_v4(),"seen_card":seen,"change":change}))
+            .await
+            .assert_ok();
+    };
+    let note = Note::query().filter(Note::number.eq(number)).first_or_fail().await?;
+    let until = "2027-01-10".parse().unwrap();
+    let question = Change {
+        recipient_id: agent,
+        action: "requested",
+        explicit: true,
+        message: Some("Check the amount?".into()),
+        proposal: Some("Send $500 quote".into()),
+        ..Change::default()
+    };
+    question
+        .record(&note, (person.member_id, "web", None, laravel::now().timestamp()))
+        .await?;
+    let snooze = Change {
+        recipient_id: agent,
+        previous: 1,
+        action: "snoozed",
+        explicit: true,
+        snoozed_until: Some(until),
+        message: Some("Check the amount?".into()),
+        proposal: Some("Send $500 quote".into()),
+        ..Change::default()
+    };
+    let c = connect(&app, &owner, &register(&app).await, agent).await;
+    let cred = app::models::Credential::query()
+        .filter(app::models::Credential::agent_id.eq(agent))
+        .first_or_fail()
+        .await?;
+    snooze
+        .record(&note, (agent, &cred.name, Some(cred.id), laravel::now().timestamp()))
+        .await?;
+    update(0, json!({"kind":"create","state":1,"assignee":agent})).await;
+    let both = AttentionRevision::latest(note.id, agent).await?.unwrap();
+    assert!(both.assigned && both.explicit);
+    update(1, json!({"kind":"assignee","assignee":other})).await;
+    let remaining = AttentionRevision::latest(note.id, agent).await?.unwrap();
+    assert!(!remaining.assigned && remaining.explicit && remaining.active);
+    assert_eq!(remaining.message.as_deref(), Some("Check the amount?"));
+    assert_eq!(remaining.proposal.as_deref(), Some("Send $500 quote"));
+    assert_eq!(remaining.snoozed_until, Some(until));
+    update(2, json!({"kind":"remove"})).await;
+    assert!(!AttentionRevision::latest(note.id, other).await?.unwrap().active);
+    assert_eq!(
+        AttentionRevision::latest(note.id, agent).await?.unwrap().revision,
+        remaining.revision
+    );
+    update(3, json!({"kind":"create","state":1,"assignee":other})).await;
+    let before = changes(&app, &c, start()).await;
+    update(4, json!({"kind":"state","state":3})).await;
+    let after = changes(&app, &c, json!({"cursor":before["next_cursor"]})).await;
+    let completed = after["changes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["action"] == "completed")
+        .count();
+    assert_eq!(completed, 2);
+    for id in [agent, other] {
+        assert!(!AttentionRevision::latest(note.id, id).await?.unwrap().active);
+    }
     Ok(())
 }
