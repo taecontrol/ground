@@ -50,7 +50,7 @@ impl<O> NotePermit<O> {
     }
 
     pub fn readable_spaces(&self) -> db::Builder {
-        readable_by(&self.actor)
+        readable_by(self.actor.member_id)
     }
 
     pub fn reached(&self) -> &Reached {

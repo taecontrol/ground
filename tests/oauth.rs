@@ -348,3 +348,6 @@ async fn callbacks_proof_and_destination_are_not_interchangeable(app: Applicatio
     app.assert_database_count("credentials", 0).await;
     Ok(())
 }
+
+#[path = "oauth/list_spaces.rs"]
+mod list_spaces;
