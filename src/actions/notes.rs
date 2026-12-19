@@ -14,7 +14,7 @@ use crate::access::{
 use crate::actions::attachments::{self, File};
 use crate::actions::citations::{self, Citable, Citation};
 use crate::actions::trash::Mover;
-use crate::models::{Client, Member, MemberKind, Note, NoteVersion, Receipt};
+use crate::models::{Member, MemberKind, Note, NoteVersion, Receipt};
 
 pub mod cards;
 
@@ -417,6 +417,7 @@ pub(super) enum Origin {
     },
     Agent {
         retry_key: Option<Uuid>,
+        card: Option<(cards::InitialCard, Option<String>)>,
     },
 }
 
@@ -426,9 +427,12 @@ pub(super) async fn create(
     origin: Origin,
 ) -> laravel::Result<(Note, Option<Receipt>)> {
     let space = permit.reached().space.id;
-    let (key, opening, card) = match origin {
-        Origin::Web { request, opening, card } => (Some(request), Some(opening), card),
-        Origin::Agent { retry_key } => (retry_key, None, None),
+    let (key, opening, card, reference) = match origin {
+        Origin::Web { request, opening, card } => (Some(request), Some(opening), card, None),
+        Origin::Agent { retry_key, card } => {
+            let (card, reference) = card.unzip();
+            (retry_key, None, card, reference.flatten())
+        }
     };
     let last: i64 = db::table("note_counter")
         .filter(col("id").eq(1))
@@ -439,7 +443,7 @@ pub(super) async fn create(
     let digests = key.map(|key| {
         (
             digest(&("create", permit.author(), key)),
-            digest(&(space, &text.title, &text.body, &text.tags, &card)),
+            digest(&(space, &text.title, &text.body, &text.tags, &card, &reference)),
         )
     });
     if let Some((key, input)) = &digests
@@ -467,10 +471,11 @@ pub(super) async fn create(
     let due = card.and_then(|c| c.due);
     if card.is_some() {
         if text.title.trim().is_empty() {
-            return Err(laravel::abort(422));
+            return Err(cards::InvalidCard("title").into());
         }
         cards::validate(permit.reached(), state, due, assignee).await?;
     }
+    let external_reference = cards::reference(reference.as_deref())?;
     let number = last + 1;
     db::table("note_counter")
         .filter(col("id").eq(1))
@@ -489,7 +494,7 @@ pub(super) async fn create(
         text_version: 1,
         text_group: 1,
         text_by: author,
-        text_client: client,
+        text_client: &client,
         text_credential: credential,
         text_at: at,
         text_opening: if card.is_some() { None } else { opening },
@@ -498,7 +503,9 @@ pub(super) async fn create(
         assignee,
         due,
         card_by: card.map(|_| author),
-        card_client: card.map(|_| Client::Web),
+        card_client: card.map(|_| client.as_str()),
+        card_credential: credential.filter(|_| card.is_some()),
+        external_reference,
         card_at: card.map(|_| at),
     })
     .await?;
@@ -679,7 +686,8 @@ async fn archive(note: &Note) -> laravel::Result<()> {
         due: note.due,
         external_reference: note.external_reference.clone(),
         card_by: note.card_by,
-        card_client: note.card_client,
+        card_client: note.card_client.as_deref(),
+        card_credential: note.card_credential,
         card_at: note.card_at,
     })
     .await?;

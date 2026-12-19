@@ -272,6 +272,21 @@ pub(crate) struct NoteAccess {
 }
 
 impl NoteAccess {
+    pub(crate) fn writable(&self) -> bool {
+        self.writable
+    }
+
+    pub(crate) fn into_write(self, note: crate::models::Note) -> Option<super::WritableNote> {
+        if self.reached.space.id != note.space_id {
+            return None;
+        }
+        Some(super::WritableNote {
+            note,
+            stamp: self.write_stamp()?,
+            reached: self.reached,
+        })
+    }
+
     pub(crate) fn reached(&self) -> &Reached {
         &self.reached
     }
@@ -291,7 +306,7 @@ impl NoteAccess {
 }
 
 impl AgentPermit {
-    pub(crate) async fn for_creation(self, space: Uuid) -> laravel::Result<NoteAccess> {
+    pub(crate) async fn for_notes(self, space: Uuid) -> laravel::Result<NoteAccess> {
         let visible = self.list_spaces().filter(col("s.id").eq(space));
         if !visible.exists().await? {
             return Err(Refusal::NotFound.into());

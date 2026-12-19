@@ -3,7 +3,7 @@ use super::{
     create_note,
     notes::{self, NoteText},
 };
-use crate::access::{Refusal, credentials::AgentPermit};
+use crate::access::WritableNote;
 use crate::models::Note;
 use serde_json::{Value, json};
 
@@ -73,30 +73,14 @@ fn edited(note: &Note, args: &Value) -> Result<NoteText, (&'static str, &'static
     Ok(NoteText { title, body, tags })
 }
 
-pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) -> laravel::Result<Value> {
-    let Some(number) = positive_integer(&args["number"]) else {
-        return Ok(invalid(result, "number"));
-    };
-    let (mut note, access) = match permit.for_edit(number).await {
-        Ok(pair) => pair,
-        Err(error) if matches!(error.downcast_ref::<Refusal>(), Some(Refusal::NotFound)) => {
-            return Ok(failure(result, "not_found", "number"));
-        }
-        Err(error) => return Err(error),
-    };
-    result["spaces"] = json!([{"id":note.space_id}]);
-    let Some(stamp) = access.write_stamp() else {
-        return Ok(failure(result, "read_only", "number"));
-    };
+pub(super) async fn run(target: WritableNote, args: &Value, mut result: Value) -> laravel::Result<Value> {
+    let WritableNote { mut note, stamp, .. } = target;
+    let number = note.number;
     let Some(version) = positive_integer(&args["text_version"]) else {
         return Ok(invalid(result, "text_version"));
     };
     if version != i64::from(note.text_version) {
-        let members = notes::members([note.text_by]).await?;
-        result = failure(result, "stale_version", "text_version");
-        result["error"]["by"] = json!(notes::writer(&members, note.text_by, note.text_client));
-        result["error"]["at"] = json!(note.text_at);
-        return Ok(result);
+        return super::catalog::stale_text(result, &note).await;
     }
     let text = match edited(&note, args) {
         Ok(text) => text,

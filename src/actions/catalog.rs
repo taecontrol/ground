@@ -1,7 +1,9 @@
-use crate::access::credentials::AgentPermit;
-use crate::models::Community;
+use super::notes::{self, cards::agent as cards};
+use crate::access::{Refusal, credentials::AgentPermit};
+use crate::models::{Community, Note};
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use laravel::http::StatusCode;
+use laravel::str::Uuid;
 use serde_json::{Value, json};
 
 use super::{create_note, edit_note, list_changes, list_spaces, read_note, search::agent as search_notes};
@@ -15,15 +17,19 @@ pub enum Operation {
     ReadNote,
     CreateNote,
     EditNote,
+    UpdateCard,
+    ListAssignees,
     ListChanges,
     SearchNotes,
 }
 
-pub const OPERATIONS: [Operation; 6] = [
+pub const OPERATIONS: [Operation; 8] = [
     Operation::ListSpaces,
     Operation::ReadNote,
     Operation::CreateNote,
     Operation::EditNote,
+    Operation::UpdateCard,
+    Operation::ListAssignees,
     Operation::ListChanges,
     Operation::SearchNotes,
 ];
@@ -51,10 +57,18 @@ impl Operation {
             Self::CreateNote => "create_note",
             Self::SearchNotes => "search_notes",
             Self::EditNote => "edit_note",
+            Self::UpdateCard => "update_card",
+            Self::ListAssignees => "list_assignees",
         }
     }
 
     fn input(self) -> Value {
+        if matches!(self, Self::UpdateCard) {
+            return cards::update_input();
+        }
+        if matches!(self, Self::ListAssignees) {
+            return cards::list_input();
+        }
         if matches!(self, Self::CreateNote) {
             return create_note::input();
         }
@@ -86,10 +100,13 @@ impl Operation {
             Self::CreateNote => create_note::tool(),
             Self::SearchNotes => search_notes::tool(),
             Self::EditNote => edit_note::tool(),
+            Self::UpdateCard => cards::update_tool(),
+            Self::ListAssignees => cards::list_tool(),
         };
         tool["name"] = json!(self.name());
         tool["inputSchema"] = self.input();
-        tool["annotations"] = json!({"readOnlyHint":!matches!(self,Self::CreateNote|Self::EditNote),"destructiveHint":matches!(self,Self::EditNote),"openWorldHint":false});
+        let destructive = matches!(self, Self::EditNote | Self::UpdateCard);
+        tool["annotations"] = json!({"readOnlyHint":!destructive && !matches!(self,Self::CreateNote),"destructiveHint":destructive,"openWorldHint":false});
         let output = &mut tool["outputSchema"];
         let errors: &[&str] = match self {
             Self::ListSpaces | Self::ListChanges | Self::SearchNotes => &["invalid_arguments", "stale_cursor"],
@@ -102,7 +119,21 @@ impl Operation {
                 "passage_not_found",
                 "ambiguous_passage",
             ],
-            Self::CreateNote => &["invalid_arguments", "not_found", "read_only", "retry_key_conflict"],
+            Self::CreateNote => &[
+                "invalid_arguments",
+                "not_found",
+                "read_only",
+                "retry_key_conflict",
+                "reference_in_use",
+            ],
+            Self::UpdateCard => &[
+                "invalid_arguments",
+                "not_found",
+                "read_only",
+                "stale_version",
+                "reference_in_use",
+            ],
+            Self::ListAssignees => &["invalid_arguments", "not_found", "read_only", "stale_cursor"],
         };
         let properties = &mut output["properties"];
         properties["community"] = json!({"type":"string"});
@@ -110,7 +141,7 @@ impl Operation {
         properties["next_cursor"] = json!({"type":["string","null"]});
         properties["error"] = json!({"type":["object","null"],"required":["code","field","retryable"],
             "properties":{"code":{"enum":errors},"field":{"type":"string"},"retryable":{"type":"boolean"}}});
-        if matches!(self, Self::EditNote) {
+        if destructive {
             let detail = &mut properties["error"]["properties"];
             detail["by"] = json!({"type":"object","required":["name","kind","client"],"properties":{"name":{"type":"string"},"kind":{"enum":["agent","person"]},"client":{"type":"string"}}});
             detail["at"] = json!({"type":"string","format":"date-time"});
@@ -125,7 +156,13 @@ impl Operation {
     async fn result(self) -> laravel::Result<Value> {
         let community = Community::query().first_or_fail().await?.name;
         let mut result = json!({"community":community,"notice":NOTICE,"spaces":[],"next_cursor":null,"error":null});
-        if matches!(self, Self::ReadNote | Self::CreateNote | Self::EditNote) {
+        if matches!(self, Self::ListAssignees) {
+            result["assignees"] = json!([]);
+        }
+        if matches!(
+            self,
+            Self::ReadNote | Self::CreateNote | Self::EditNote | Self::UpdateCard
+        ) {
             result["note"] = Value::Null;
         }
         if matches!(self, Self::SearchNotes) {
@@ -155,21 +192,79 @@ impl Operation {
             Self::ListChanges => list_changes::run(permit, args, result).await,
             Self::ListSpaces => list_spaces::run(permit, args, result).await,
             Self::ReadNote => return read_note::run(permit, args, result).await,
-            Self::EditNote => edit_note::run(permit, args, result).await,
+            Self::EditNote | Self::UpdateCard => self.write(permit, args, result).await,
+            Self::ListAssignees => cards::list(permit, args, result).await,
             Self::CreateNote => create_note::run(permit, args, result).await,
             Self::SearchNotes => search_notes::run(permit, args, result).await,
         }
         .map(Output::Ready)
     }
+
+    async fn write(self, permit: AgentPermit, args: &Value, mut result: Value) -> laravel::Result<Value> {
+        let Some(number) = positive_integer(&args["number"]) else {
+            return Ok(invalid(result, "number"));
+        };
+        let (note, access) = match permit.for_edit(number).await {
+            Ok(pair) => pair,
+            Err(error) if matches!(error.downcast_ref::<Refusal>(), Some(Refusal::NotFound)) => {
+                return Ok(failure(result, "not_found", "number"));
+            }
+            Err(error) => return Err(error),
+        };
+        result["spaces"] = json!([{"id":note.space_id}]);
+        let Some(target) = access.into_write(note) else {
+            return Ok(failure(result, "read_only", "number"));
+        };
+
+        match self {
+            Self::EditNote => edit_note::run(target, args, result).await,
+            Self::UpdateCard => cards::update(target, args, result).await,
+            _ => unreachable!(),
+        }
+    }
+}
+
+pub(super) async fn stale_text(result: Value, note: &Note) -> laravel::Result<Value> {
+    stale(result, "text_version", note.text_by, &note.text_client, note.text_at).await
+}
+
+pub(super) async fn stale_card(result: Value, note: &Note) -> laravel::Result<Value> {
+    match (note.card_by, note.card_client.as_deref(), note.card_at) {
+        (Some(by), Some(client), Some(at)) => stale(result, "card_version", by, client, at).await,
+        _ => {
+            stale(
+                result,
+                "card_version",
+                note.created_by,
+                &note.created_client,
+                note.created_at,
+            )
+            .await
+        }
+    }
+}
+
+async fn stale(
+    result: Value,
+    field: &str,
+    by: i64,
+    client: &str,
+    at: laravel::time::Timestamp,
+) -> laravel::Result<Value> {
+    let members = notes::members([by]).await?;
+    let mut result = failure(result, "stale_version", field);
+    result["error"]["by"] = json!(notes::writer(&members, by, client));
+    result["error"]["at"] = json!(at);
+    Ok(result)
 }
 
 pub fn status(result: &Value) -> StatusCode {
     match result["error"]["code"].as_str() {
         None => StatusCode::OK,
         Some("not_found") => StatusCode::NOT_FOUND,
-        Some("retry_key_conflict" | "stale_version" | "passage_not_found" | "ambiguous_passage") => {
-            StatusCode::CONFLICT
-        }
+        Some(
+            "reference_in_use" | "retry_key_conflict" | "stale_version" | "passage_not_found" | "ambiguous_passage",
+        ) => StatusCode::CONFLICT,
         Some("read_only") => StatusCode::FORBIDDEN,
         Some(_) => StatusCode::UNPROCESSABLE_ENTITY,
     }
@@ -198,12 +293,25 @@ pub(super) fn spaces_schema() -> Value {
         "properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"}}}})
 }
 
+pub(super) fn uuid(value: &Value) -> Option<Uuid> {
+    Uuid::parse_str(value.as_str().filter(|raw| raw.len() == 36)?).ok()
+}
+
+pub(super) fn space_ids_schema() -> Value {
+    json!({"type":"array","items":{"type":"object","required":["id"],
+        "properties":{"id":{"type":"string","format":"uuid"}}}})
+}
+
 pub(super) fn positive_integer(value: &Value) -> Option<i64> {
+    non_negative_integer(value).filter(|n| *n > 0)
+}
+
+pub(super) fn non_negative_integer(value: &Value) -> Option<i64> {
     if let Some(n) = value.as_i64() {
-        return (n > 0).then_some(n);
+        return (n >= 0).then_some(n);
     }
     let n = value.as_f64()?;
-    (n > 0.0 && n.fract() == 0.0 && n < (1u64 << f64::MANTISSA_DIGITS) as f64).then_some(n as i64)
+    (n >= 0.0 && n.fract() == 0.0 && n < (1u64 << f64::MANTISSA_DIGITS) as f64).then_some(n as i64)
 }
 
 pub(super) fn paginate(

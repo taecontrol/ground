@@ -411,3 +411,6 @@ async fn create(app: &Application, owner: &TestResponse, space: &str, title: &st
 mod edit_note;
 #[path = "oauth/search_notes.rs"]
 mod search_notes;
+
+#[path = "oauth/cards.rs"]
+mod cards;

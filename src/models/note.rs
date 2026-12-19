@@ -3,8 +3,6 @@ use laravel::model::model;
 use laravel::str::Uuid;
 use laravel::time::{Timestamp, civil::Date};
 
-use crate::models::Client;
-
 #[model]
 pub struct Note {
     pub id: Uuid,
@@ -32,7 +30,9 @@ pub struct Note {
     pub due: Option<Date>,
     pub external_reference: Option<String>,
     pub card_by: Option<i64>,
-    pub card_client: Option<Client>,
+    pub card_client: Option<String>,
+    #[serde(skip)]
+    pub card_credential: Option<i64>,
     pub card_at: Option<Timestamp>,
     pub trashed_at: Option<Timestamp>,
     pub trashed_by: Option<i64>,
@@ -62,7 +62,9 @@ pub struct NoteVersion {
     pub due: Option<Date>,
     pub external_reference: Option<String>,
     pub card_by: Option<i64>,
-    pub card_client: Option<Client>,
+    pub card_client: Option<String>,
+    #[serde(skip)]
+    pub card_credential: Option<i64>,
     pub card_at: Option<Timestamp>,
     pub created_at: Timestamp,
     pub updated_at: Timestamp,
