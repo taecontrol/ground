@@ -120,10 +120,6 @@ impl Operation {
         Ok(result)
     }
 
-    pub(crate) async fn missing_note() -> laravel::Result<Value> {
-        Ok(failure(Self::ReadNote.result().await?, "not_found", "number"))
-    }
-
     pub(crate) async fn run(self, permit: AgentPermit, args: &Value) -> laravel::Result<Output> {
         let result = self.result().await?;
         let Some(fields) = args.as_object() else {

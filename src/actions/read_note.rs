@@ -1,6 +1,6 @@
 use super::catalog::{Output, failure, invalid, paginate, positive_integer, spaces_schema};
 use super::{attachments, citations, citations::Citable, notes};
-use crate::access::credentials::AgentPermit;
+use crate::access::credentials::{AgentPermit, Transfer};
 use crate::models::Attachment;
 use crate::support::secrets;
 use base64::engine::general_purpose::STANDARD;
@@ -9,7 +9,7 @@ use laravel::{storage, str::Uuid};
 use serde_json::{Value, json};
 use std::borrow::Cow;
 
-const DESCRIPTION: &str = "Read a note by number, with its card and current file metadata. Repeat with the same number and next_cursor as cursor until null. Append body, tags, files, citations and cited_by in page order. Each page lists the note's Space first, then the other Spaces that supplied links on that page. On stale_cursor discard earlier pages and restart. Pass file with the note number to read one attachment. For files up to 256 KiB, append file.content across pages with the same arguments. Decode base64 after joining. For any size, GET file.download with a separate HTTP API credential. Missing or inaccessible notes and files return not_found.";
+const DESCRIPTION: &str = "Read a note by number, with its card and current file metadata. Repeat with the same number and next_cursor as cursor until null. Append body, tags, files, citations and cited_by in page order. Each page lists the note's Space first, then the other Spaces that supplied links on that page. On stale_cursor discard earlier pages and restart. Pass file with the note number to read one attachment. For files up to 256 KiB, append file.content across pages with the same arguments. Decode base64 after joining. For larger files, GET file.download without credentials within five minutes. Anyone with the link can read this file while you retain access. Keep it private. Request a new link if it expires. Missing or inaccessible notes and files return not_found.";
 
 pub(super) fn tool() -> Value {
     let writer = json!({"type":"object","required":["name","kind","client"],"properties":{
@@ -49,7 +49,7 @@ pub(super) fn file_schema() -> Value {
     json!({"type":"object","required":["id","name","size","encoding","content","download"],"properties":{
         "id":{"type":"string","format":"uuid"},"name":{"type":"string"},"size":{"type":"integer"},
         "encoding":{"enum":["utf8","base64",null]},"content":{"type":["string","null"]},
-        "download":{"type":"string","description":"Relative path for authenticated HTTP GET. Required when content is null."}
+        "download":{"type":["string","null"],"format":"uri","description":"Temporary download URL when content is null."}
     }})
 }
 
@@ -114,12 +114,13 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
         };
         result["spaces"] = json!([{"id":space.id,"name":space.name}]);
         let metadata = json!({"id":id,"name":file.name,"size":file.size,"encoding":null,"content":null,
-            "download":format!("/api/notes/{number}/attachments/{id}")});
+            "download":null});
         if file.size > INLINE_BYTES as i64 {
             if args.get("cursor").is_some() {
                 return Ok(Output::Ready(invalid(result, "cursor")));
             }
             result["file"] = metadata;
+            result["file"]["download"] = json!(permit.transfer_url(Transfer::Download { number, file: id })?);
             return Ok(Output::Ready(result));
         }
         let revision = URL_SAFE_NO_PAD.encode(secrets::digest(&format!("file:{}:{id}", permit.agent())));

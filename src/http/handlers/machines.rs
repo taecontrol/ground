@@ -1,9 +1,9 @@
 use super::oauth::issuer;
 use crate::access::credentials::{self, Admission, AgentPermit};
+use crate::access::credentials::{Transfer, TransferTicket};
 use crate::actions::catalog::{self, OPERATIONS, Operation};
 use laravel::db;
 use laravel::prelude::*;
-use laravel::str::Uuid;
 use serde_json::{Value, json};
 
 fn metadata(path: &str) -> Json<Value> {
@@ -65,18 +65,43 @@ pub async fn run(request: Request, operation: Operation) -> laravel::Result<Resp
     .await
 }
 
-pub async fn download(Params((number, id)): Params<(i64, Uuid)>, request: Request) -> laravel::Result<Response> {
-    protected(request, "api", |_, permit| async move {
-        if let Some((_, note)) = permit.read_note(number).await?
-            && let Some(file) = crate::actions::attachments::active(&note, id).await?
-        {
-            return super::attachments::serve(file).map(Reply::Direct);
+pub(crate) fn transfer_ticket(request: &Request) -> Option<TransferTicket> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Query {
+        ticket: String,
+    }
+    let raw = request.uri().query().filter(|q| q.len() <= 2048)?;
+    let query: Query = serde_urlencoded::from_str(raw).ok()?;
+    TransferTicket::open(&query.ticket)
+}
+
+pub async fn download(request: Request) -> laravel::Result<Response> {
+    let response = if request.header("origin").is_some_and(|origin| origin != issuer()) {
+        Response::new(StatusCode::FORBIDDEN)
+    } else if let Some(ticket) = transfer_ticket(&request) {
+        let Transfer::Download { number, file } = *ticket.transfer();
+        let attachment = db::transaction(async |_| {
+            if let Some(permit) = ticket.redeem().await?
+                && let Some((_, note)) = permit.read_note(number).await?
+                && let Some(attachment) = crate::actions::attachments::active(&note, file).await?
+                && !permit.expired()
+            {
+                return Ok(Some(attachment));
+            }
+            Ok(None)
+        })
+        .await?;
+        match attachment {
+            Some(file) => super::attachments::serve(file)?,
+            None => Response::new(StatusCode::NOT_FOUND),
         }
-        Ok(Reply::Direct(
-            Json(Operation::missing_note().await?).with_status(StatusCode::NOT_FOUND),
-        ))
-    })
-    .await
+    } else {
+        Response::new(StatusCode::NOT_FOUND)
+    };
+    Ok(response
+        .with_header("cache-control", "private, no-store")
+        .with_header("referrer-policy", "no-referrer"))
 }
 
 pub async fn stream(request: Request) -> laravel::Result<Response> {

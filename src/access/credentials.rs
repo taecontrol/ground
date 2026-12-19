@@ -4,7 +4,8 @@ use crate::support::secrets;
 use laravel::db::{self, col};
 use laravel::model::{create, update};
 use laravel::prelude::*;
-use serde::Serialize;
+use laravel::{crypt, str::Uuid, time::Timestamp};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 
 pub enum Admission {
@@ -17,10 +18,79 @@ pub struct AgentPermit {
     pub(super) owner: i64,
     agent: i64,
     credential: i64,
+    resource: String,
+    expires: Option<Timestamp>,
     pub(super) client: String,
 }
 
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) enum Transfer {
+    Download { number: i64, file: Uuid },
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct TransferTicket {
+    credential: i64,
+    resource: String,
+    expires: Timestamp,
+    transfer: Transfer,
+}
+
+impl TransferTicket {
+    pub(crate) fn open(raw: &str) -> Option<Self> {
+        let ticket: Self = crypt::decrypt(raw).ok()?;
+        let config = laravel::config();
+        let base = config.app.url.trim_end_matches('/');
+        let destination = ticket.resource.strip_prefix(base)?;
+        (matches!(destination, "/api" | "/mcp") && ticket.expires > laravel::now().timestamp()).then_some(ticket)
+    }
+
+    pub(crate) fn transfer(&self) -> &Transfer {
+        &self.transfer
+    }
+
+    pub(crate) async fn redeem(&self) -> laravel::Result<Option<AgentPermit>> {
+        let Some(hint) = Credential::query()
+            .filter(Credential::id.eq(self.credential))
+            .first()
+            .await?
+        else {
+            return Ok(None);
+        };
+        let Admission::Granted(mut permit) = verify(hint, &self.resource).await? else {
+            return Ok(None);
+        };
+        permit.expires = Some(permit.expires.map_or(self.expires, |end| end.min(self.expires)));
+        Ok((!permit.expired()).then_some(permit))
+    }
+}
+
 impl AgentPermit {
+    pub(crate) fn expired(&self) -> bool {
+        self.expires.is_some_and(|end| end <= laravel::now().timestamp())
+    }
+
+    pub(crate) fn transfer_url(&self, transfer: Transfer) -> laravel::Result<String> {
+        let path = match transfer {
+            Transfer::Download { .. } => "downloads",
+        };
+        let until = laravel::now().timestamp() + 5.minutes();
+        let ticket = crypt::encrypt(TransferTicket {
+            credential: self.credential,
+            resource: self.resource.clone(),
+            expires: self.expires.map_or(until, |end| end.min(until)),
+            transfer,
+        })?;
+        let config = laravel::config();
+        let base = config.app.url.trim_end_matches('/');
+        let query = url::form_urlencoded::Serializer::new(String::new())
+            .append_pair("ticket", &ticket)
+            .finish();
+        Ok(format!("{base}/{path}?{query}"))
+    }
+
     pub(crate) fn list_spaces(&self) -> db::Builder {
         db::table("spaces as s")
             .join("agent_grants as g", col("g.space_id").eq(col("s.id")))
@@ -53,21 +123,24 @@ pub(crate) async fn live_agent(owner: i64, id: i64) -> laravel::Result<Option<Ag
 }
 
 pub async fn admit(token: &str, resource: &str) -> laravel::Result<Admission> {
-    let digest = secrets::digest(token);
     let Some(hint) = Credential::query()
-        .filter(Credential::token_digest.eq(digest.clone()))
+        .filter(Credential::token_digest.eq(secrets::digest(token)))
         .first()
         .await?
     else {
         return Ok(Admission::Invalid);
     };
+    verify(hint, resource).await
+}
+
+async fn verify(hint: Credential, resource: &str) -> laravel::Result<Admission> {
     let Some(agent) = live_agent(hint.authorized_by, hint.agent_id).await? else {
         return Ok(Admission::Invalid);
     };
     let Some(credential) = Credential::query()
         .filter(
             Credential::id.eq(hint.id)
-                & Credential::token_digest.eq(digest)
+                & Credential::token_digest.eq(hint.token_digest)
                 & Credential::resource.eq(resource)
                 & Credential::revoked_at.is_null()
                 & Credential::agent_id.eq(agent.member_id)
@@ -79,21 +152,21 @@ pub async fn admit(token: &str, resource: &str) -> laravel::Result<Admission> {
     else {
         return Ok(Admission::Invalid);
     };
-    if credential
-        .expires_at
-        .is_some_and(|end| end <= laravel::now().timestamp())
-    {
-        return Ok(Admission::Invalid);
-    }
-    if agent.paused || agent.blocked {
-        return Ok(Admission::Suspended);
-    }
-    Ok(Admission::Granted(AgentPermit {
+    let permit = AgentPermit {
         owner: agent.owner_id,
         agent: agent.member_id,
         credential: credential.id,
         client: credential.name,
-    }))
+        resource: credential.resource,
+        expires: credential.expires_at,
+    };
+    Ok(if permit.expired() {
+        Admission::Invalid
+    } else if agent.paused || agent.blocked {
+        Admission::Suspended
+    } else {
+        Admission::Granted(permit)
+    })
 }
 
 pub struct Issued {

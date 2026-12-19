@@ -261,7 +261,7 @@ async fn upload(app: &Application, owner: &TestResponse, number: i64, bytes: Vec
 }
 
 #[laravel::test]
-async fn downloads_require_a_current_api_grant_for_the_note_that_owns_the_file(
+async fn each_download_range_requires_current_access_to_the_note_that_owns_the_file(
     app: Application,
 ) -> laravel::Result<()> {
     let _disk = laravel::storage::fake("attachments")?;
@@ -277,24 +277,27 @@ async fn downloads_require_a_current_api_grant_for_the_note_that_owns_the_file(
     let billing = space(&app, &owner, "members_only").await;
     let number = create(&app, &owner, &billing, "Terms", "Monthly").await;
     let other = create(&app, &owner, &billing, "Quote", "Annual").await;
-    let id = upload(&app, &owner, number, b"<script>data</script>".to_vec()).await;
-    let path = format!("/api/notes/{number}/attachments/{id}");
-    app.get(&path).with_cookies_from(&owner).await.assert_status(401);
-    app.get(&path).token(&mcp).await.assert_status(401);
+    let id = upload(&app, &owner, number, b"<script>data</script>".repeat(14000)).await;
+    let args = json!({"number":number,"file":id});
     let missing = read(&app, &mcp, 99999).await;
-    let hidden = app.get(&path).token(&api).await;
-    hidden.assert_not_found();
-    assert_eq!(hidden.json(), missing);
+    assert_eq!(app.post(PATH).token(&api).json(args.clone()).await.json(), missing);
     grant(&app, &owner, &billing, agent).await;
-    let range = app.get(&path).token(&api).header("range", "bytes=8-11").await;
+    let response = app.post(PATH).token(&api).json(args).await.json();
+    let url = Url::parse(response["file"]["download"].as_str().unwrap()).unwrap();
+    let path = format!("{}?{}", url.path(), url.query().unwrap());
+    app.get("/downloads").with_cookies_from(&owner).await.assert_not_found();
+    app.get("/downloads").token(&mcp).await.assert_not_found();
+    app.get(format!("{path}&ticket=other")).await.assert_not_found();
+    let range = app.get(&path).header("range", "bytes=8-11").await;
     range.assert_status(206);
     assert_eq!(range.bytes().as_ref(), b"data");
     range.assert_header("content-type", "application/octet-stream");
     range.assert_header("content-security-policy", "sandbox; default-src 'none'");
-    range.assert_header("cache-control", "no-store");
+    range.assert_header("cache-control", "private, no-store");
     assert_eq!(
-        app.get(format!("/api/notes/{other}/attachments/{id}"))
+        app.post(PATH)
             .token(&api)
+            .json(json!({"number":other,"file":id}))
             .await
             .json(),
         missing
@@ -305,13 +308,13 @@ async fn downloads_require_a_current_api_grant_for_the_note_that_owns_the_file(
         .assert_no_content();
     let revoked = app.get(&path).token(&api).header("range", "bytes=12-").await;
     revoked.assert_not_found();
-    assert_eq!(revoked.json(), missing);
+    assert!(revoked.bytes().is_empty());
     grant(&app, &owner, &billing, agent).await;
     app.delete(format!("/notes/{number}/attachments/{id}"))
         .with_cookies_from(&owner)
         .await
         .assert_no_content();
-    assert_eq!(app.get(&path).token(&api).await.json(), missing);
+    app.get(&path).token(&api).await.assert_not_found();
     Ok(())
 }
 
@@ -349,10 +352,7 @@ async fn a_file_page_belongs_to_one_active_attachment_on_one_readable_note(app: 
     let data = invoke(&app, &mcp, "read_note", json!({"number":number,"file":binary})).await;
     assert_eq!(data["file"]["encoding"], "base64");
     assert_eq!(data["file"]["content"], "/wD+");
-    assert_eq!(
-        data["file"]["download"],
-        format!("/api/notes/{number}/attachments/{binary}")
-    );
+    assert!(data["file"]["download"].is_null());
     let stale = invoke(
         &app,
         &mcp,
@@ -380,5 +380,51 @@ async fn a_file_page_belongs_to_one_active_attachment_on_one_readable_note(app: 
         invoke(&app, &mcp, "read_note", json!({"number":number,"file":binary})).await,
         missing
     );
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_large_file_link_expires_and_stops_working_when_its_connection_is_revoked(
+    app: Application,
+) -> laravel::Result<()> {
+    let _disk = laravel::storage::fake("attachments")?;
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let agent = create_agent(&app, &owner).await;
+    let client = register(&app).await;
+    let mcp = connect(&app, &owner, &client, agent).await;
+    let billing = space(&app, &owner, "members_only").await;
+    grant(&app, &owner, &billing, agent).await;
+    let number = create(&app, &owner, &billing, "Terms", "Monthly").await;
+    let file = upload(&app, &owner, number, vec![0xfe; 256 * 1024 + 1]).await;
+    assert!(!read(&app, &mcp, number).await.to_string().contains("ticket="));
+    let link = async || {
+        let result = invoke(&app, &mcp, "read_note", json!({"number":number,"file":file})).await;
+        assert!(result["file"]["content"].is_null());
+        assert!(result["next_cursor"].is_null());
+        let url = result["file"]["download"].as_str().unwrap();
+        assert!(url.starts_with(&resource("downloads?ticket=")));
+        let url = Url::parse(url).unwrap();
+        format!("{}?{}", url.path(), url.query().unwrap())
+    };
+    let first = link().await;
+    let range = app.get(&first).header("range", "bytes=0-4").await;
+    range.assert_status(206);
+    assert_eq!(range.bytes().as_ref(), &[0xfe; 5]);
+    range.assert_header("referrer-policy", "no-referrer");
+    assert!(range.header("cache-control").unwrap().contains("no-store"));
+    app.get(format!("{first}x")).await.assert_not_found();
+    app.travel(5.minutes());
+    app.get(&first).await.assert_not_found();
+    let next = link().await;
+    app.get(&next).await.assert_ok();
+    let page = app.get("/people").with_cookies_from(&owner).await;
+    let id = page.assert_inertia().prop("listing.agents.0.connections").unwrap()[0]["id"]
+        .as_i64()
+        .unwrap();
+    app.delete(format!("/credentials/{id}"))
+        .with_cookies_from(&owner)
+        .await
+        .assert_no_content();
+    app.get(&next).header("range", "bytes=5-").await.assert_not_found();
     Ok(())
 }
