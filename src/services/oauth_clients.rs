@@ -56,6 +56,19 @@ pub fn callback(input: &str) -> Option<Url> {
     Some(url)
 }
 
+pub fn response(mut redirect: Url, state: Option<&str>, result: Result<&str, &str>) -> String {
+    let mut pairs = redirect.query_pairs_mut();
+    match result {
+        Ok(code) => pairs.append_pair("code", code),
+        Err(error) => pairs.append_pair("error", error),
+    };
+    if let Some(state) = state {
+        pairs.append_pair("state", state);
+    }
+    pairs.append_pair("iss", laravel::config().app.url.trim_end_matches('/'));
+    pairs.finish().to_string()
+}
+
 fn matches_callback(registered: &str, requested: &Url, raw: &str) -> bool {
     if registered == raw {
         return true;

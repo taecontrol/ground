@@ -1,6 +1,6 @@
 use crate::access::{Operation, Permit, Refusal, Rule};
 use crate::models::{Access, Agent, AgentGrant, OAuthDecision, Space};
-use crate::services::oauth_clients::callback;
+use crate::services::oauth_clients;
 use crate::support::secrets;
 use laravel::crypt;
 use laravel::model::create;
@@ -129,7 +129,7 @@ impl Operation for Decide {
             return Err(Refusal::NotFound.into());
         }
         let request = ticket.request;
-        let mut redirect = callback(&request.redirect_uri).ok_or(Refusal::NotFound)?;
+        let redirect = oauth_clients::callback(&request.redirect_uri).ok_or(Refusal::NotFound)?;
         let agent_id = match self.selection {
             Selection::Cancel => None,
             Selection::New(name) => Some(super::agents::create(name, permit.stamp()).await?),
@@ -161,17 +161,10 @@ impl Operation for Decide {
             expires_at: now + 2.minutes()
         })
         .await?;
-        if let Some(code) = code {
-            redirect.query_pairs_mut().append_pair("code", &code);
-        } else {
-            redirect.query_pairs_mut().append_pair("error", "access_denied");
-        }
-        if let Some(state) = request.state {
-            redirect.query_pairs_mut().append_pair("state", &state);
-        }
-        redirect
-            .query_pairs_mut()
-            .append_pair("iss", laravel::config().app.url.trim_end_matches('/'));
-        Ok(redirect.to_string())
+        Ok(oauth_clients::response(
+            redirect,
+            request.state.as_deref(),
+            code.as_deref().ok_or("access_denied"),
+        ))
     }
 }

@@ -312,12 +312,38 @@ async fn callbacks_proof_and_destination_are_not_interchangeable(app: Applicatio
     let start = authorize(&client, "mcp");
     for bad in [
         start.replace("127.0.0.1", "example.org"),
-        start.replace("S256", "plain"),
-        start.replace("resource=", "other="),
-        format!("{start}&resource=x"),
-        authorize(&client, "other"),
+        format!("{start}&redirect_uri={CALLBACK}"),
+        format!("{start}&client_id=another&scope=mcp"),
     ] {
-        app.get(bad).with_cookies_from(&owner).await.assert_status(400);
+        let response = app.get(bad).with_cookies_from(&owner).await;
+        response.assert_status(400);
+        assert!(response.header("location").is_none());
+        assert!(response.json()["error"].is_string());
+    }
+    for (bad, reason) in [
+        (start.replace("S256", "plain"), "invalid_request"),
+        (start.replace("code_challenge=", "missing="), "invalid_request"),
+        (start.replace("resource=", "other="), "invalid_target"),
+        (format!("{start}&resource=x"), "invalid_request"),
+        (authorize(&client, "other"), "invalid_target"),
+        (format!("{start}&scope=mcp"), "invalid_scope"),
+        (
+            start.replace("response_type=code", "response_type=token"),
+            "unsupported_response_type",
+        ),
+    ] {
+        let response = app.get(bad).with_cookies_from(&owner).await;
+        response.assert_status(400);
+        assert!(response.header("location").is_none());
+        let page = response.assert_inertia();
+        page.component("AuthorizationError");
+        let url = Url::parse(page.prop("redirect").unwrap().as_str().unwrap()).unwrap();
+        assert_eq!(url.as_str().split('?').next(), Some(CALLBACK));
+        let params = url.query_pairs().collect::<std::collections::HashMap<_, _>>();
+        assert_eq!(params["error"], reason);
+        assert_eq!(params["state"], "a/b + c");
+        assert_eq!(params["iss"], laravel::config().app.url.trim_end_matches('/'));
+        assert!(!params.contains_key("code"));
     }
     app.assert_database_count("credentials", 0).await;
     Ok(())

@@ -103,6 +103,9 @@ export const es: Copy = {
     noExpiry: 'Sin vencimiento',
     authorize: 'Autorizar conexión',
     createAndAuthorize: 'Crear agente y autorizar',
+    agentSuspended: 'Este agente está en pausa o bloqueado. Vuelve y elige otro agente.',
+    invalidAuthorization: 'La solicitud de conexión no es válida.',
+    returnError: 'Enviar el error a la aplicación',
     consentFailed:
         'Ground no pudo confirmar tu elección. Revisa Miembros antes de volver a conectar desde la aplicación.',
     revokeConnection: 'Revocar',

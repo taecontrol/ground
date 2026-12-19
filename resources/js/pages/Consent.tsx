@@ -31,7 +31,7 @@ export default function Consent() {
     const [expiry, setExpiry] = useState('90');
     const [invalid, setInvalid] = useState(false);
     const [pending, setPending] = useState(false);
-    const [problem, setProblem] = useState(false);
+    const [problem, setProblem] = useState<'consentFailed' | 'agentSuspended' | null>(null);
     const agent = agents.find((a) => a.id === selected);
     const title = review
         ? fill(copy.connectAgent, { client, agent: agent?.name ?? name.trim() })
@@ -49,7 +49,7 @@ export default function Consent() {
             return;
         }
         setReview(next);
-        setProblem(false);
+        setProblem(null);
         requestAnimationFrame(() => document.getElementById('consent')?.focus());
     }
     async function decide(decision: 'approve' | 'cancel') {
@@ -64,7 +64,7 @@ export default function Consent() {
             window.location.replace(reply.body.redirect);
             return;
         }
-        setProblem(true);
+        setProblem(reply.status === 409 ? 'agentSuspended' : 'consentFailed');
         setPending(false);
     }
     return (
@@ -185,7 +185,7 @@ export default function Consent() {
                 </fieldset>
                 {problem && (
                     <Message problem className="mt-3">
-                        {copy.consentFailed}
+                        {copy[problem]}
                     </Message>
                 )}
                 <RaisedButton

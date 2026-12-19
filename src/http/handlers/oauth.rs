@@ -80,14 +80,18 @@ pub async fn register(request: Request) -> laravel::Result<Response> {
 }
 
 #[derive(Deserialize)]
-struct Start {
-    response_type: String,
+struct ClientRequest {
     client_id: String,
     redirect_uri: String,
+    state: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Start {
+    response_type: String,
     code_challenge_method: String,
     code_challenge: String,
     resource: Option<String>,
-    state: Option<String>,
     scope: Option<String>,
 }
 
@@ -96,57 +100,80 @@ pub async fn authorize(
     Authenticated(person): Authenticated<Person>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let Ok(input) = serde_urlencoded::from_str::<Start>(request.uri().query().unwrap_or_default()) else {
+    let query = request.uri().query().unwrap_or_default();
+    let Ok(client) = serde_urlencoded::from_str::<ClientRequest>(query) else {
         return Ok(error("invalid_request"));
+    };
+    let Some(name) = oauth_clients::identify(&client.client_id, &client.redirect_uri).await? else {
+        return Ok(error("invalid_client"));
+    };
+    let callback = oauth_clients::callback(&client.redirect_uri).or_abort(400)?;
+    let reject = |reason: &str| {
+        let redirect = oauth_clients::response(callback.clone(), client.state.as_deref(), Err(reason));
+        consent_page(
+            inertia::render(
+                "AuthorizationError",
+                props! { reason => reason.to_owned(), redirect => redirect },
+            )
+            .clear_history()
+            .into_response(),
+        )
+        .with_status(StatusCode::BAD_REQUEST)
+    };
+    let Ok(input) = serde_urlencoded::from_str::<Start>(query) else {
+        return Ok(reject("invalid_request"));
     };
     let resource = input.resource.unwrap_or_default();
     let Some(target) = destination(&resource) else {
-        return Ok(error("invalid_target"));
+        return Ok(reject("invalid_target"));
     };
-    if input.response_type != "code"
-        || input.code_challenge_method != "S256"
+    if input.response_type != "code" {
+        return Ok(reject("unsupported_response_type"));
+    }
+    if input.code_challenge_method != "S256"
         || !URL_SAFE_NO_PAD
             .decode(&input.code_challenge)
             .is_ok_and(|v| v.len() == 32)
     {
-        return Ok(error("invalid_request"));
+        return Ok(reject("invalid_request"));
     }
     if input.scope.is_some_and(|s| !s.is_empty()) {
-        return Ok(error("invalid_scope"));
+        return Ok(reject("invalid_scope"));
     }
-    let Some(name) = oauth_clients::identify(&input.client_id, &input.redirect_uri).await? else {
-        return Ok(error("invalid_client"));
-    };
-    let callback = oauth_clients::callback(&input.redirect_uri).or_abort(400)?;
-    let publisher = url::Url::parse(&input.client_id)
+    let publisher = url::Url::parse(&client.client_id)
         .ok()
         .and_then(|url| url.domain().map(str::to_owned));
     let authorization = Authorization {
-        client_id: input.client_id,
+        client_id: client.client_id,
         name: name.clone(),
-        redirect_uri: input.redirect_uri,
+        redirect_uri: client.redirect_uri,
         challenge: input.code_challenge,
         resource,
-        state: input.state,
+        state: client.state,
     };
     let (ticket, agents) = access::execute(Evidence::of(&person, &session), authorization).await?;
-    Ok(inertia::render(
-        "Consent",
-        props! {
-            ticket => ticket,
-            agents => agents,
-            client => name,
-            publisher => publisher,
-            destination => target,
-            callback => callback.origin().ascii_serialization(),
-            local => oauth_clients::local(&callback)
-        },
-    )
-    .clear_history()
-    .into_response()
-    .with_header("cache-control", "private, no-store")
-    .with_header("referrer-policy", "no-referrer")
-    .with_header("content-security-policy", "frame-ancestors 'none'"))
+    Ok(consent_page(
+        inertia::render(
+            "Consent",
+            props! {
+                ticket => ticket,
+                agents => agents,
+                client => name,
+                publisher => publisher,
+                destination => target,
+                callback => callback.origin().ascii_serialization(),
+                local => oauth_clients::local(&callback)
+            },
+        )
+        .clear_history()
+        .into_response(),
+    ))
+}
+
+fn consent_page(page: Response) -> Response {
+    page.with_header("cache-control", "private, no-store")
+        .with_header("referrer-policy", "no-referrer")
+        .with_header("content-security-policy", "frame-ancestors 'none'")
 }
 
 #[laravel::input]
