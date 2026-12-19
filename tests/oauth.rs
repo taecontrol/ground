@@ -407,5 +407,7 @@ async fn create(app: &Application, owner: &TestResponse, space: &str, title: &st
     response.json()["number"].as_i64().unwrap()
 }
 
+#[path = "oauth/edit_note.rs"]
+mod edit_note;
 #[path = "oauth/search_notes.rs"]
 mod search_notes;
