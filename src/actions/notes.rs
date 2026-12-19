@@ -496,7 +496,9 @@ pub(super) async fn create(
     let requests = super::attention::for_card(&note, None, None, &permit.reached().space.states.0, author).await?;
     super::changes::text(&note).await?;
     for request in requests {
-        request.record(&note, (author, client, credential, at)).await?;
+        request
+            .record(&note, (author, &note.created_client, credential, at))
+            .await?;
     }
     Ok((note, receipt))
 }
