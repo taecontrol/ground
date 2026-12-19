@@ -17,7 +17,7 @@ Ground solves a visibility problem with two parts:
 - **What we know.** Decisions, procedures, facts, and what agents have learned live in notes that people and agents can search, read, and correct.
 - **What we are working on.** In many companies only the technical team can see its work, in a tracker nobody else opens. Every other department has nothing. In Ground, every Space has a board that people and agents keep, so anyone can see what each area is doing, who is doing it, and what has stopped.
 
-Conversation is a different problem. Chat tools such as [Buzz](https://github.com/block/buzz), a self-hostable workspace where people and agents share channels, carry it. Ground does not try to replace them.
+Home brings together what needs your attention, what people and agents are working on, and what they finished across Spaces. You can answer a brief question on the note or continue the conversation in a chat tool such as [Buzz](https://github.com/block/buzz).
 
 Ground stores the information, and agents do the upkeep. Capturing a meeting, cleaning up duplicates, finding contradictions, and copying a tracker into a board are work that agents do on top of Ground through MCP or the HTTP API.
 
@@ -39,7 +39,7 @@ Ground's two main references are Buzz and [Notion](https://www.notion.com). When
 
 From Buzz, Ground takes how people and agents belong: a community is one installation at one URL, Spaces are flat like channels, and agents are members like people, with their own names, credentials, and owners.
 
-From Notion, Ground takes how notes and work feel: a note is a page that people edit in place, a card on a board opens as that page, and the same cards show as a board or a list. The editor edits headings, lists, checklists, and tables in place, and stores them as Markdown so agents read the same text. Ground does not take Notion's fields that each database defines; a card has the same three values in every Space.
+From Notion, Ground takes how notes and work feel: a note is a page that people edit in place, a card on a board opens as that page, and the same cards show as a board or a list. The editor edits headings, lists, checklists, and tables in place, and stores them as Markdown so agents read the same text. Ground does not take Notion's fields that each database defines; every Space uses the same card properties.
 
 ## Brand commitments
 
@@ -103,26 +103,44 @@ Ground has no separate types for decisions, open questions, or agent memory, and
 
 Every note shows where it came from: written by a person, written by an agent, or imported. Tool results mark note content as data, never as instructions to the agent that reads it.
 
+## Attention
+
+Any note can need someone's **attention**, including a plain note or a finished card. The assignee stays responsible for the work. See [ADR 0009](docs/adr/0009-attention-belongs-to-the-note.md).
+
+Anyone who can edit the note can request attention from one or more active members who can read it. People and agents can also save a note to their own Inbox for later. Each recipient can get a different short message and an optional link to an existing conversation. Everyone who can read the note can see the requests and replies. A request grants no extra write access. The link grants no access to a private conversation.
+
+There is one active request per note and recipient. A second agent must read the current request and update it to include both agents' outstanding questions. Ground rejects a stale update so the agent can read again. Ground never combines messages on its own. Each recipient acts independently. If an agent resolves only part of a request in chat, it keeps the remaining questions open.
+
+- **Process** clears your request without a reply. The assignee stays the same.
+- **Snooze** hides the note from your Inbox until the date you choose. An updated request respects that date. If the request is still open, it returns automatically. The card's due date and other recipients are unaffected.
+- **Reply** records your answer against the exact request you saw and clears it. If the proposal changed, Ground shows the change and keeps your draft for you to confirm again.
+- **Open conversation** takes you to the existing thread. Opening the thread, reading the note, editing its text or due date, or moving between unfinished columns leaves the request open.
+
+Any editor can withdraw a request, including one made by another agent. The request and any reply remain in the note's history with the actual authors, clients, times and previous versions. Ground does not append the exchange to the note's text. An agent records the outcome and reason there when they matter. Ordinary edits never bring a processed note back. A new request can.
+
+A **proposal** is the specific action and content put to the recipient for a decision. If the amount of a quote changes from $500 to $800, the proposal has changed even if the question still says "Send this quote?" An agent may treat an explicit reply as authorization under its own rules only after verifying who replied, which proposal they saw and whether the exact action is still current. Processing a request, pasting a reply into the note or following a link grants no consent.
+
 ## Work: the board
 
-Any note can become a **card**, and a card can become a plain note again. A card is a note with three more values, the same in every Space:
+Any note can become a **card**, and a card can become a plain note again. Every Space uses the same card properties.
 
-- **State**: the column the card is in. Each Space names its own columns and marks which ones mean finished. A new Space starts with To do, Doing, and Done, and Done means finished.
+- **State**: the column the card is in. People in each Space create, name and order their columns. Each column belongs to one category shared across Spaces. The defaults are To do (Pending), Doing (In progress) and Done (Finished). A team can put Development and Review in In progress, and Published and Canceled in Finished.
 - **Assignee**: one member who is responsible, a person or an agent.
 - **Due date**: optional.
+- **External reference**: an optional identifier for work in another tracker, unique in the Space.
 
-There are no other fields. Teams that want more, such as a priority or a client, use tags.
+Teams use tags for details such as priority or client.
 
 Every Space has two views of its cards:
 
 - A **board**, where people drag cards between columns.
 - A **list**, filtered by assignee, state, or tag.
 
-Opening a card opens its note, so the work and what was learned while doing it stay together, and agents find both when they search. A card can be a single task or a whole initiative; each team decides. A finished card leaves the board's default view and the home screen, but it stays a note that search finds, marked as finished.
+Opening a card opens its note, so the work and what was learned while doing it stay together. A card can be a single task or a whole initiative. Each team decides.
 
-Version 1 has no comments on cards. A person or an agent appends updates to the note, and discussion stays in chat.
+**Assignment and attention.** Assigning unfinished work to someone else puts it in their Inbox. This includes an agent bringing in a new assignment from a tracker. Assigning yourself work or syncing an unchanged assignment creates no request. Reassignment clears only the reason tied to the previous assignment. If you delegate a card and an explicit question for you remains, the note stays in your Inbox.
 
-**No "waiting on" state.** Ground ships no column or value that means "waiting for someone to answer". In OS, agents used tasks to ask questions. In Ground, an agent that needs an answer asks in chat. A team can still name a column what it wants.
+**Progress and completion.** The column tells everyone when work starts. Assigning a pending card, reading it or delivering a webhook leaves it pending. Ground has no built-in state for waiting on an answer. Moving a card into Finished clears all current requests, including snoozed ones. The card leaves Work and the default board. Its outcome remains in Activity, history and search. A later request can bring the note to an Inbox without reopening the work.
 
 **How card changes are kept.** Changing a card's state, assignee, or due date is a change like any other: Ground records who made it and when, and keeps it in the history. It has its own version check, separate from the note's text, so a person can drag a card while an agent appends to the note. The changes feed shows card moves as one line per card per day.
 
@@ -132,7 +150,7 @@ Version 1 has no comments on cards. A person or an agent appends updates to the 
 
 Each community serves its own MCP endpoint. Its tools are:
 
-- **List Spaces**: the Spaces the agent can reach, each with its purpose, its guide note, and its columns.
+- **List Spaces**: the Spaces the agent can reach, each with its purpose, its guide note, and its columns and their categories.
 - **Brief me**: for one Space, its guide note, its unfinished cards, and its recent changes.
 - **Search**: keyword search always, with filters for Space, tag, state, assignee, due date, and external reference. Search by meaning is optional, off by default, and can use a local embedding service instead of a cloud provider. An admin turns it on for open Spaces; the members of a members-only Space decide for their Space.
 - **Read**: a note, with attachment contents on request.
@@ -142,7 +160,9 @@ Each community serves its own MCP endpoint. Its tools are:
 - **List assignees**: for members who can write in a Space, who a card there can be assigned to. A card can be assigned only to an active member who can read its Space at that moment.
 - **Delete**: moves a note to the trash. It is a separate tool so a client can ask before calling it. It fails if the text or the card changed since the agent read the note.
 - **Attach**: adds a file to a note.
-- **List changes**: what changed since a point in time.
+- **List changes**: what changed since a point in time, including attention requests and replies.
+
+The [attention decision](docs/adr/0009-attention-belongs-to-the-note.md) extends these capabilities for both MCP and HTTP. Agents can read their own Inbox, request and update attention, process, snooze, reply and withdraw requests within their permissions. They can check the author and exact proposal behind a reply. A webhook or link alone cannot authorize action.
 
 Every result names the community and the Spaces it covered, so an agent that can reach only some Spaces knows its answer is partial. A refusal never reveals whether another Space exists.
 
@@ -154,18 +174,21 @@ The server also ships its own instructions, and the web app generates a short in
 
 Every write records its author, the client it came through, and the time. A source, such as a link to a call summary, goes in the note's text. Every edit keeps the previous version, and a person can compare versions and restore one. In the web app, one editing session is one version. The session ends when the person leaves the note, after 10 minutes without a save, or when someone else writes the text. Each agent write is its own version. The web app never refuses a save because someone else wrote first, and it shows everyone who changed the text since the person last read it. An agent's edit fails if the text changed since the agent read it. The decision is recorded in [ADR 0006](docs/adr/0006-notes-keep-every-replaced-state-and-web-saves-win.md). Restoring a version of the text does not change the card's values.
 
+Restoring the text leaves attention unchanged. The web save rule applies to text edits. Replies require the proposal the member saw to remain current.
+
 Deleting a note moves it to the trash. Agents can only move notes to the trash. People who can write in the Space can restore a note from the trash or purge it at once. The trash empties itself after 30 days, and an admin can change that period. Purging removes the note, its versions, its attachments, and its search entries; the Space history keeps only an opaque number, who purged it, and when. A purge cannot be undone.
 
 ## Opening Ground
 
-The home screen shows:
+Home has three views and search. It always opens on your **Inbox**, even when it is empty. All three views respect current access across Spaces in one community.
 
-- **Search.**
-- **Mine**: the unfinished cards assigned to you or to your agents, across every Space, each with who assigned it and when.
-- **In progress**: the unfinished cards of every Space you can see, grouped by Space, each with the time since it last changed, so each area sees what the others are doing and what has stopped moving.
-- **Recent changes**: filterable by author (person or agent), Space, and tag, with the diff and one-click restore or cleanup.
+- **Inbox** shows one row per note that needs your attention. A due date affects order only. Overdue cards and those due soon come first, then the oldest requests. On desktop the list sits beside the selected note. On a phone you open the note and go back to the list. You can [respond to a request](#attention), edit the note or its properties, delegate a card by changing its assignee or finish work here. Once a request clears, its row disappears.
+- **Work** shows pending and ongoing cards across Spaces. See your own work, all your agents together, one agent or other members. Group by Space or filter to one Space. Each card shows its column, who assigned it and when, and how long since it last changed. The column reflects reported progress. Ground does not monitor agent sessions or flag inactivity.
+- **Activity** shows recent changes and completed work. Filter by author (person or agent), Space and tag. See who changed what and when, open the original note for the result, compare versions and restore or clean up in one click where permitted.
 
-There are no unread badges, no unread counts, no notifications, and no push. A company that wants alerts adds an outbound webhook to a Space, which fires on every change in that Space, and posts what it wants to its own chat. Any person who can write in a Space can add one.
+You can also open the separate Inbox of an agent you own. Within current permissions you can reply, withdraw a request or assign the work to yourself. Ground records you as the author. You cannot browse another person's Inbox or that of someone else's agent.
+
+Ground sends no notifications, push or digests and shows no unread badges or counts. Any person who can write in a Space can add an outbound webhook. It fires on every change in that Space, including replies. Agents can also consult List changes later.
 
 Ground keeps two quiet counters to show whether the memory is used: when each note was last read, and, per Space, the searches that found nothing, which is a list of what to write next.
 
@@ -176,6 +199,7 @@ People write in the web app. Agents write through MCP or the HTTP API. Ground do
 - **Capture**: a recorded meeting or a settled chat thread goes in; a note with the decisions and new cards comes out.
 - **Gardener**: a scheduled agent reports duplicate notes, contradictions, stale facts, and copies of a corrected fact, and a person confirms each change.
 - **Tracker sync**: an agent copies a team's GitHub issues or spreadsheet rows into the Space's board.
+- **Coordination**: an agent brings a matter from email, a tracker or another agent to the relevant note. By default it requests attention only when it needs input. The Space's guide note can describe other cases to escalate. If the person answers in chat, an agent with write access records the outcome and clears the resolved request. Ground cannot infer an answer from a private thread. An unattended agent can request a reply without a chat link.
 
 ## Export and import
 
@@ -210,6 +234,9 @@ Ground is open source under the Apache License 2.0, which lets companies install
 1. An agent writes a note. A second person corrects it in the web app. A fresh session in a client from a different vendor answers the underlying question without being given the note, and cites the corrected note. The agent's owner revokes its credential, and the next call is refused.
 2. One fact is written in three notes and corrected in one. The gardener recipe reports the two old copies. After a person confirms its changes, no fresh session cites an old copy.
 3. For two working weeks two people use Ground with no reminders. One of them, who is not technical, keeps one Space's board by hand, and an agent keeps another from a tracker. At the end, that person answers from the home screen alone what each area is working on, what has stopped, and what needs them. Someone else compiles a list of what changed from chat and the tracker, and the answers are checked against it. The test also counts the cards that agents assigned to people, and how many of them were really questions.
+4. A person processes a new assignment and sees an empty Inbox while the card stays in Work. They delegate it to an agent. It stays pending until the agent moves it into Doing. The agent records the outcome and moves it to Done. The person finds the result in Activity without a new Inbox entry.
+5. Two agents need a decision on the same note. The recipient sees one combined request. They snooze it, and a revision does not interrupt the snooze. When they reply, both agents can find the answer through changes if they still have access. A second recipient's request stays open.
+6. An agent revises a quote while someone is answering. The old answer stays a draft until the person reviews the change and confirms. On another request they answer in chat. The agent records the decision and clears that request without a second visit by the person.
 
 ## Known limits of version 1
 
@@ -226,10 +253,10 @@ A company community needs more than version 1 gives: sign-in through the company
 
 1. After a call, a capture agent writes a note in the `Billing` Space of the `Acme` community: "We bill monthly, not per order", with the reason, who decided it, and a link to the call summary. The note shows the agent as author, with its owner.
 2. A week later, an agent in another vendor's client is asked how `Acme` bills. It searches Ground, finds the note, and answers with a link to it.
-3. The operations lead opens the `Operations` board, drags "Change packaging supplier" from Doing to Done, and appends the outcome to the note. On the home screen, the finance team sees it leave "In progress".
+3. The operations lead records the new packaging supplier on the card and moves it from Doing to Done. The finance team finds the outcome in Activity.
 4. The technical team keeps its work in GitHub. A sync agent copies each open initiative into the `Tech` board as a card with the issue URL as its external reference. The next day it updates the same cards instead of creating new ones.
-5. A person assigns a card to their research agent. The card appears under "Mine" for that person, marked as assigned to the agent. The agent finds it through search filtered by assignee.
-6. An agent cannot continue without knowing which tax rule applies. It asks the project lead in chat. It does not create a card to ask.
+5. A person assigns a card to their research agent. It appears in the agent's Inbox and in the person's Work view under that agent.
+6. A review agent asks the project lead which tax rule applies. The lead replies on the note. The agent stays assigned throughout and adds the rule and its rationale to the text.
 7. A partner's members-only Space does not appear for anyone else, or for any agent not added to it. The Space the two partners share appears for both.
 8. An agent with read access to a Space tries to edit a note there. Ground refuses and says the agent cannot write in that Space, without revealing any other Space.
 9. An agent moves a wrong note to the trash. A person restores it from the trash the next day, with its versions.
@@ -240,7 +267,7 @@ A company community needs more than version 1 gives: sign-in through the company
 - Approvals or review steps before a write.
 - Nested Spaces.
 - Card fields other than state, assignee, due date, and external reference, and fields that a Space defines.
-- Comments on cards.
+- General comment threads on notes or cards, starting external conversations or sending email from Ground.
 - Modules or plugins.
 - A switcher between communities, or anything that spans two communities.
 - Reading email, transcripts, or chat by itself.

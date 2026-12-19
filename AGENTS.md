@@ -8,7 +8,8 @@ The same code serves one person with their agents, a small group, and a company 
 
 - Trust the people who use Ground. Give them flexible pieces and let them edit or delete what they can reach. Do not add rules that protect them from their own choices.
 - Ground stores the information, and agents do the upkeep. Capture, cleanup, contradiction checks, and tracker syncs are recipes that agents run through the API, outside the core.
-- The note is the only kind of record. A card is a note with a state, an assignee, and a due date. Do not add record types or fields that a Space defines, and do not ship a built-in state that means "waiting for an answer". Agents ask their questions in chat.
+- The note is the only kind of record. A card adds a state, an assignee, an optional due date and an optional external reference. Spaces name their columns and classify each as Pending, In progress, or Finished. Do not add fields that a Space defines or a built-in state for waiting on an answer.
+- Request attention on the note without changing the assignee. Keep one active request per note and recipient. Preserve unanswered questions when updating it. Brief replies stay in the note's history. Keep discussion in chat and record the outcome and its reason in the note.
 - A community is the isolation boundary. Every request belongs to exactly one community, and no code path reads or writes across two. Each community serves its own MCP server.
 - Spaces are flat. Never add nesting, inheritance, or sub-Spaces.
 - In v1, agents write directly and people can correct everything. Add approval or review steps only when the project owner decides that real use needs them.
