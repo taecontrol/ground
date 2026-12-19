@@ -131,6 +131,16 @@ impl AgentPermit {
             .await
     }
 
+    pub(crate) async fn for_edit(self, number: i64) -> laravel::Result<(Note, super::NoteStamp)> {
+        let reached = note_space(number, false, Some(self.readable_spaces())).await?;
+        let access = self.for_notes_in(reached).await?;
+        let note = locked_note(number, access.reached().space.id, SpaceRule::Write)
+            .await?
+            .filter(|note| note.trashed_at.is_none())
+            .ok_or(Refusal::NotFound)?;
+        Ok((note, access.stamp()?))
+    }
+
     pub(crate) async fn read_note(&self, number: i64) -> laravel::Result<Option<(Space, Note)>> {
         let space = match note_space(number, false, Some(self.readable_spaces())).await {
             Ok(reached) => reached.space,

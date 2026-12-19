@@ -8,7 +8,9 @@ use laravel::time::{Timestamp, civil::Date};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 
-use crate::access::{CreatePermit, NoteOperation, NotePermit, Refusal, SpaceOperation, SpacePermit, SpaceRule};
+use crate::access::{
+    NoteAccess, NoteOperation, NotePermit, NoteStamp, Refusal, SpaceOperation, SpacePermit, SpaceRule,
+};
 use crate::actions::attachments::{self, File};
 use crate::actions::citations::{self, Citable, Citation};
 use crate::actions::trash::Mover;
@@ -357,6 +359,25 @@ pub struct NoteText {
     pub tags: Vec<String>,
 }
 
+impl NoteText {
+    pub(super) async fn invalid_field(&self) -> laravel::Result<Option<String>> {
+        use laravel::validation::{Validate, ValidationError};
+        match self.validate().await {
+            Ok(()) => Ok(None),
+            Err(ValidationError::Invalid(errors)) => {
+                let field = errors
+                    .errors()
+                    .keys()
+                    .next()
+                    .and_then(|name| name.split('.').next())
+                    .unwrap_or("arguments");
+                Ok(Some(field.to_owned()))
+            }
+            Err(ValidationError::Failed(error)) => Err(error),
+        }
+    }
+}
+
 pub struct CreateNote {
     pub card: Option<cards::InitialCard>,
     pub space: Uuid,
@@ -400,7 +421,7 @@ pub(super) enum Origin {
 }
 
 pub(super) async fn create(
-    permit: CreatePermit,
+    permit: NoteAccess,
     text: NoteText,
     origin: Origin,
 ) -> laravel::Result<(Note, Option<Receipt>)> {
@@ -434,7 +455,12 @@ pub(super) async fn create(
         return Ok((note, Some(receipt)));
     }
 
-    let (author, client, credential, at) = permit.stamp()?;
+    let NoteStamp {
+        author,
+        client,
+        credential,
+        at,
+    } = permit.stamp()?;
     let card = card.as_ref();
     let state = card.map(|c| c.state);
     let assignee = card.map(|c| c.assignee);
@@ -454,7 +480,7 @@ pub(super) async fn create(
         number,
         space_id: space,
         created_by: author,
-        created_client: client,
+        created_client: &client,
         created_credential: credential,
         created_at: at,
         title: text.title,
@@ -527,34 +553,12 @@ impl NoteOperation for SaveNote {
             return answer(note, &receipt, stamp.author(), readable).await;
         }
 
-        let wrote = note.title != self.title || note.body != self.body || note.tags.0 != self.tags;
-        if wrote {
-            let continues = note.text_credential.is_none()
-                && stamp.client() == Client::Web
-                && note.text_by == stamp.author()
-                && note.text_opening == Some(self.opening)
-                && (0..SESSION_MICROSECONDS).contains(&(stamp.at().as_microsecond() - note.text_at.as_microsecond()));
-            let text_version = note.text_version + 1;
-            let body_changed = note.body != self.body;
-
-            archive(&note).await?;
-            update!(note {
-                title: self.title,
-                body: self.body,
-                tags: Json(self.tags),
-                text_version,
-                text_group: if continues { note.text_group } else { text_version },
-                text_by: stamp.author(),
-                text_client: String::from(stamp.client()),
-                text_credential: None::<i64>,
-                text_at: stamp.at(),
-                text_opening: self.opening,
-            })
-            .await?;
-            if body_changed {
-                citations::record(&note).await?;
-            }
-        }
+        let text = NoteText {
+            title: self.title,
+            body: self.body,
+            tags: self.tags,
+        };
+        let wrote = write_text(&mut note, text, stamp.into(), Some(self.opening)).await?;
         let receipt = create!(Receipt {
             key_digest,
             input_digest,
@@ -565,11 +569,45 @@ impl NoteOperation for SaveNote {
         })
         .await?;
 
-        if wrote {
-            super::changes::text(&note).await?;
-        }
         answer(note, &receipt, stamp.author(), readable).await
     }
+}
+
+pub(super) async fn write_text(
+    note: &mut Note,
+    text: NoteText,
+    stamp: NoteStamp,
+    opening: Option<Uuid>,
+) -> laravel::Result<bool> {
+    let body_changed = note.body != text.body;
+    if !body_changed && note.title == text.title && note.tags.0 == text.tags {
+        return Ok(false);
+    }
+    let continues = opening.is_some()
+        && note.text_opening == opening
+        && note.text_by == stamp.author
+        && note.text_credential.is_none()
+        && (0..SESSION_MICROSECONDS).contains(&(stamp.at.as_microsecond() - note.text_at.as_microsecond()));
+    let text_version = note.text_version + 1;
+    archive(note).await?;
+    update!(note {
+        title: text.title,
+        body: text.body,
+        tags: Json(text.tags),
+        text_version,
+        text_group: if continues { note.text_group } else { text_version },
+        text_by: stamp.author,
+        text_client: stamp.client,
+        text_credential: stamp.credential,
+        text_at: stamp.at,
+        text_opening: opening,
+    })
+    .await?;
+    if body_changed {
+        citations::record(note).await?;
+    }
+    super::changes::text(note).await?;
+    Ok(true)
 }
 
 pub struct LeaveNote {

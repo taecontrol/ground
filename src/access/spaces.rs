@@ -245,7 +245,25 @@ async fn lists() -> laravel::Result<HashMap<Uuid, Vec<i64>>> {
     Ok(lists)
 }
 
-pub(crate) struct CreatePermit {
+pub(crate) struct NoteStamp {
+    pub author: i64,
+    pub client: String,
+    pub credential: Option<i64>,
+    pub at: laravel::time::Timestamp,
+}
+
+impl From<Stamp> for NoteStamp {
+    fn from(stamp: Stamp) -> Self {
+        Self {
+            author: stamp.author(),
+            client: stamp.client().into(),
+            credential: None,
+            at: stamp.at(),
+        }
+    }
+}
+
+pub(crate) struct NoteAccess {
     reached: Reached,
     author: i64,
     client: String,
@@ -253,7 +271,7 @@ pub(crate) struct CreatePermit {
     writable: bool,
 }
 
-impl CreatePermit {
+impl NoteAccess {
     pub(crate) fn reached(&self) -> &Reached {
         &self.reached
     }
@@ -262,23 +280,37 @@ impl CreatePermit {
         self.author
     }
 
-    pub(crate) fn stamp(&self) -> laravel::Result<(i64, &str, Option<i64>, laravel::time::Timestamp)> {
+    pub(crate) fn stamp(&self) -> laravel::Result<NoteStamp> {
         if !self.writable {
             return Err(Refusal::NotOnList.into());
         }
-        Ok((self.author, &self.client, self.credential, laravel::now().timestamp()))
+        Ok(NoteStamp {
+            author: self.author,
+            client: self.client.clone(),
+            credential: self.credential,
+            at: laravel::now().timestamp(),
+        })
     }
 }
 
 impl AgentPermit {
-    pub(crate) async fn for_creation(self, space: Uuid) -> laravel::Result<CreatePermit> {
+    pub(crate) async fn for_creation(self, space: Uuid) -> laravel::Result<NoteAccess> {
         let visible = self.list_spaces().filter(col("s.id").eq(space));
-        if !visible.clone().exists().await? {
+        if !visible.exists().await? {
             return Err(Refusal::NotFound.into());
         }
         let reached = lock_space(space, false).await?;
-        let grant: Access = visible.value("g.access").await?.ok_or(Refusal::NotFound)?;
-        Ok(CreatePermit {
+        self.for_notes_in(reached).await
+    }
+
+    pub(super) async fn for_notes_in(self, reached: Reached) -> laravel::Result<NoteAccess> {
+        let grant: Access = self
+            .list_spaces()
+            .filter(col("s.id").eq(reached.space.id))
+            .value("g.access")
+            .await?
+            .ok_or(Refusal::NotFound)?;
+        Ok(NoteAccess {
             writable: grant == Access::Write && reached.people.contains(&self.owner),
             reached,
             author: self.agent(),
@@ -289,8 +321,8 @@ impl AgentPermit {
 }
 
 impl SpacePermit<crate::actions::notes::CreateNote> {
-    pub(crate) fn for_creation(self) -> CreatePermit {
-        CreatePermit {
+    pub(crate) fn for_creation(self) -> NoteAccess {
+        NoteAccess {
             writable: self.may(SpaceRule::Write),
             author: self.stamp.author(),
             client: self.stamp.client().into(),
