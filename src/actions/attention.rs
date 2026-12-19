@@ -1,3 +1,4 @@
+pub mod agent;
 pub(super) mod read;
 
 use crate::models::{AttentionRevision, Note};

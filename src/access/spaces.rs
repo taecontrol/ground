@@ -296,12 +296,16 @@ impl NoteAccess {
     }
 
     pub(crate) fn write_stamp(&self) -> Option<NoteStamp> {
-        self.writable.then(|| NoteStamp {
+        self.writable.then(|| self.recipient_stamp())
+    }
+
+    pub(crate) fn recipient_stamp(&self) -> NoteStamp {
+        NoteStamp {
             author: self.author,
             client: self.client.clone(),
             credential: self.credential,
             at: laravel::now().timestamp(),
-        })
+        }
     }
 }
 

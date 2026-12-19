@@ -1,3 +1,4 @@
+use super::attention::agent::Act;
 use super::notes::{self, cards::agent as cards};
 use crate::access::{Refusal, credentials::AgentPermit};
 use crate::models::{Community, Note};
@@ -28,9 +29,10 @@ pub enum Operation {
     SearchNotes,
     BriefSpace,
     ListInbox,
+    Attention(Act),
 }
 
-pub const OPERATIONS: [Operation; 12] = [
+pub const OPERATIONS: [Operation; 18] = [
     Operation::ListSpaces,
     Operation::ReadNote,
     Operation::CreateNote,
@@ -43,6 +45,12 @@ pub const OPERATIONS: [Operation; 12] = [
     Operation::SearchNotes,
     Operation::BriefSpace,
     Operation::ListInbox,
+    Operation::Attention(Act::Request),
+    Operation::Attention(Act::Update),
+    Operation::Attention(Act::Withdraw),
+    Operation::Attention(Act::Process),
+    Operation::Attention(Act::Snooze),
+    Operation::Attention(Act::Reply),
 ];
 
 pub(crate) enum Output {
@@ -73,6 +81,7 @@ impl Operation {
             Self::DeleteNote => "delete_note",
             Self::BriefSpace => "brief_space",
             Self::ListInbox => "list_inbox",
+            Self::Attention(act) => act.name(),
             Self::UpdateCard => "update_card",
             Self::ListAssignees => "list_assignees",
             Self::AttachFile => "attach_file",
@@ -80,6 +89,9 @@ impl Operation {
     }
 
     fn input(self) -> Value {
+        if let Self::Attention(act) = self {
+            return act.input();
+        }
         if matches!(self, Self::DeleteNote) {
             return delete_note::input();
         }
@@ -132,18 +144,24 @@ impl Operation {
             Self::AttachFile => attach_file::tool(),
             Self::BriefSpace => brief_space::tool(),
             Self::ListInbox => list_inbox::tool(),
+            Self::Attention(act) => act.tool(),
             Self::UpdateCard => cards::update_tool(),
             Self::ListAssignees => cards::list_tool(),
         };
         tool["name"] = json!(self.name());
         tool["inputSchema"] = self.input();
-        let destructive = matches!(self, Self::EditNote | Self::UpdateCard | Self::DeleteNote);
-        tool["annotations"] = json!({"readOnlyHint":!destructive && !matches!(self,Self::CreateNote|Self::AttachFile),"destructiveHint":destructive,"openWorldHint":false});
+        let destructive = match self {
+            Self::EditNote | Self::UpdateCard | Self::DeleteNote => true,
+            Self::Attention(act) => act.destructive(),
+            _ => false,
+        };
+        tool["annotations"] = json!({"readOnlyHint":!destructive && !matches!(self,Self::CreateNote|Self::AttachFile|Self::Attention(_)),"destructiveHint":destructive,"openWorldHint":false});
         let output = &mut tool["outputSchema"];
         let errors: &[&str] = match self {
             Self::ListSpaces | Self::ListChanges | Self::SearchNotes | Self::ListInbox => {
                 &["invalid_arguments", "stale_cursor"]
             }
+            Self::Attention(act) => act.errors(),
             Self::DeleteNote => &["invalid_arguments", "not_found", "read_only", "stale_version"],
             Self::EditNote => &[
                 "invalid_arguments",
@@ -183,7 +201,7 @@ impl Operation {
         properties["next_cursor"] = json!({"type":["string","null"]});
         properties["error"] = json!({"type":["object","null"],"required":["code","field","retryable"],
             "properties":{"code":{"enum":errors},"field":{"type":"string"},"retryable":{"type":"boolean"}}});
-        if destructive {
+        if errors.contains(&"stale_version") {
             let detail = &mut properties["error"]["properties"];
             detail["by"] = json!({"type":"object","required":["name","kind","client"],"properties":{"name":{"type":"string"},"kind":{"enum":["agent","person"]},"client":{"type":"string"}}});
             detail["at"] = json!({"type":"string","format":"date-time"});
@@ -201,6 +219,9 @@ impl Operation {
         }
         let community = Community::query().first_or_fail().await?.name;
         let mut result = envelope(community);
+        if matches!(self, Self::Attention(_)) {
+            result["attention"] = Value::Null;
+        }
         if matches!(self, Self::ListAssignees) {
             result["assignees"] = json!([]);
         }
@@ -245,7 +266,9 @@ impl Operation {
             Self::ListChanges => list_changes::run(permit, args, result).await,
             Self::ListSpaces => list_spaces::run(permit, args, result).await,
             Self::ReadNote => return read_note::run(permit, args, result).await,
-            Self::EditNote | Self::UpdateCard | Self::DeleteNote => self.write(permit, args, result).await,
+            Self::EditNote | Self::UpdateCard | Self::DeleteNote | Self::Attention(_) => {
+                self.write(permit, args, result).await
+            }
             Self::ListAssignees => cards::list(permit, args, result).await,
             Self::AttachFile => return attach_file::run(permit, args, result).await,
             Self::CreateNote => create_note::run(permit, args, result).await,
@@ -268,6 +291,9 @@ impl Operation {
             Err(error) => return Err(error),
         };
         result["spaces"] = json!([{"id":note.space_id}]);
+        if let Self::Attention(act) = self {
+            return act.run(note, access, args, result).await;
+        }
         let Some(target) = access.into_write(note) else {
             return Ok(failure(result, "read_only", "number"));
         };
@@ -320,7 +346,8 @@ pub fn status(result: &Value) -> StatusCode {
         None => StatusCode::OK,
         Some("not_found") => StatusCode::NOT_FOUND,
         Some(
-            "reference_in_use" | "retry_key_conflict" | "stale_version" | "passage_not_found" | "ambiguous_passage",
+            "stale_revision" | "already_requested" | "not_requested" | "reference_in_use" | "retry_key_conflict"
+            | "stale_version" | "passage_not_found" | "ambiguous_passage",
         ) => StatusCode::CONFLICT,
         Some("read_only") => StatusCode::FORBIDDEN,
         Some("upload_expired") => StatusCode::GONE,
