@@ -490,3 +490,50 @@ async fn reassignment_preserves_a_snoozed_question_and_completion_clears_every_r
     }
     Ok(())
 }
+
+#[laravel::test]
+async fn creating_a_finished_card_and_reclassifying_a_column_preserve_open_requests(
+    app: Application,
+) -> laravel::Result<()> {
+    use app::actions::attention::Change;
+    use app::models::{AttentionRevision, Note};
+    let person = support::community().await?;
+    let owner = support::sign_in(&app, &person).await;
+    let billing = space(&app, &owner, "members_only").await;
+    let agent = create_agent(&app, &owner).await;
+    grant(&app, &owner, &billing, agent).await;
+    let number = create(&app, &owner, &billing).await;
+    let note = Note::query().filter(Note::number.eq(number)).first_or_fail().await?;
+    Change {
+        recipient_id: agent,
+        action: "requested",
+        explicit: true,
+        message: Some("Is the quote final?".into()),
+        ..Change::default()
+    }
+    .record(&note, (person.member_id, "web", None, laravel::now().timestamp()))
+    .await?;
+    let convert = async |number: i64, state: i32| {
+        let response = app.put(format!("/notes/{number}/card")).with_cookies_from(&owner)
+            .json(json!({"request":Uuid::new_v4(),"seen_card":0,"change":{"kind":"create","state":state,"assignee":agent}})).await;
+        response.assert_ok();
+        response.json()
+    };
+    convert(number, 3).await;
+    let question = AttentionRevision::latest(note.id, agent).await?.unwrap();
+    assert!(question.explicit && !question.assigned);
+    assert_eq!(question.revision, 1);
+    let open = create(&app, &owner, &billing).await;
+    let current = convert(open, 2).await;
+    let seen = &current["states"][1];
+    app.put(format!("/spaces/{billing}/states"))
+        .with_cookies_from(&owner)
+        .json(json!({"change":{"kind":"edit","seen":seen,"finished":true}}))
+        .await
+        .assert_ok();
+    let card = Note::query().filter(Note::number.eq(open)).first_or_fail().await?;
+    let assignment = AttentionRevision::latest(card.id, agent).await?.unwrap();
+    assert!(assignment.active && assignment.assigned);
+    assert_eq!(assignment.revision, 1);
+    Ok(())
+}
