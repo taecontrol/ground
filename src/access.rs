@@ -11,6 +11,7 @@ use crate::config::session::SessionLimits;
 use crate::models::{Client, Community, Person};
 
 mod agents;
+pub mod credentials;
 mod notes;
 mod spaces;
 

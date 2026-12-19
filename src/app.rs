@@ -19,7 +19,10 @@ pub fn configure() -> ApplicationBuilder {
             auth.session::<People>();
         })
         .with_routing(|routing, _| {
-            routing.web(routes::web::routes).health("/up");
+            routing
+                .web(routes::web::routes)
+                .routes(routes::api::routes)
+                .health("/up");
         })
         .with_middleware(|middleware, config| {
             let proxies = &config.section::<Proxies>().trusted;

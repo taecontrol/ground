@@ -41,7 +41,7 @@ interface ProfileProps extends Controls {
 }
 
 export function Profile({ member: m, members, listing, community, viewer, select, open, mutate }: ProfileProps) {
-    const { copy } = useLocale();
+    const { copy, locale } = useLocale();
     const own = m.agent && m.owner_id === viewer;
     const agents = members.filter((a) => a.agent && a.owner_id === m.id);
     const admin = listing.is_admin;
@@ -79,6 +79,38 @@ export function Profile({ member: m, members, listing, community, viewer, select
                             {copy.adminBlocked}
                         </p>
                     )}
+                </div>
+            )}
+            {m.agent && !!m.connections?.length && (
+                <div className="mt-6">
+                    <h3 className="mb-2 font-semibold">{copy.connections}</h3>
+                    {m.connections.map((c) => (
+                        <div
+                            className="flex flex-wrap items-center justify-between gap-2 border-t border-rule py-2"
+                            key={c.id}
+                        >
+                            <div className="min-w-0 flex-1 basis-40 wrap-anywhere">
+                                <bdi>{c.name}</bdi> · {c.destination}
+                                <p className="text-[14px] text-sub">{c.callback}</p>
+                                <p className="text-[14px] text-sub">
+                                    {day(c.created_at, locale)} ·{' '}
+                                    {c.expires_at
+                                        ? fill(copy.expires, { date: day(c.expires_at, locale) })
+                                        : copy.noExpiry}
+                                </p>
+                            </div>
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="text-red hover:bg-blush"
+                                aria-label={fill(copy.revokeNamed, { name: c.name, destination: c.destination })}
+                                pendingAnnouncement={copy.revokeConnection}
+                                onClick={() => mutate('delete', '/credentials/' + c.id)}
+                            >
+                                {copy.revokeConnection}
+                            </Button>
+                        </div>
+                    ))}
                 </div>
             )}
             {own && (

@@ -15,7 +15,7 @@ const listing: Listing = {
     former: [],
     spaces: [{ id: 's', name: 'Sales', on_list: true, purpose: null, visibility: 'open' }],
     people: [{ id: 1, name: 'Li Wei', email: 'li@acme.example', is_admin: true, is_you: true }],
-    agents: [{ id: 2, name: 'Atlas', owner_id: 1, paused: false, blocked: false, grants: [] }],
+    agents: [{ id: 2, name: 'Atlas', owner_id: 1, paused: false, blocked: false, grants: [], connections: [] }],
 };
 
 function directory(members = listing) {
@@ -34,7 +34,7 @@ test("an admin can open the agent from an owner found by email without seeing th
             { id: 1, name: 'Ana', email: 'ana@acme.example', is_admin: true, is_you: true },
             { id: 2, name: 'Li Wei', email: 'li@acme.example', is_admin: false, is_you: false },
         ],
-        agents: [{ id: 3, name: 'Atlas', owner_id: 2, paused: true, blocked: true, grants: null }],
+        agents: [{ id: 3, name: 'Atlas', owner_id: 2, paused: true, blocked: true, grants: null, connections: null }],
     });
     const search = container.querySelector('input')!;
     enter(search, 'li@acme.example');

@@ -39,3 +39,6 @@ pub mod space_trash;
 pub mod space_visibility;
 pub mod spaces;
 pub mod unattended_spaces;
+
+pub mod machines;
+pub mod oauth;

@@ -1,3 +1,4 @@
+use crate::http::handlers::oauth;
 use laravel::auth::{Authenticate, RedirectIfAuthenticated};
 use laravel::http::middleware::{LimitUploads, Throttle, Timeout};
 use laravel::prelude::*;
@@ -15,6 +16,11 @@ use crate::http::middleware::close_finished_setup;
 pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.get("/", home::show);
+        route
+            .get("/oauth/authorize", oauth::authorize)
+            .middleware(Throttle::per_minute(30).bucket("oauth-consent"));
+        route.post("/oauth/authorize", oauth::decide);
+        route.delete("/credentials/{credential}", oauth::revoke);
         route.get("/about", communities::show);
         route.post("/sign-out", sessions::destroy);
 

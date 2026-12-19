@@ -3,6 +3,7 @@ pub mod agents;
 pub mod attachments;
 pub mod citations;
 pub mod confirmations;
+pub mod consent;
 pub mod invites;
 pub mod membership;
 pub mod notes;

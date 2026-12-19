@@ -178,6 +178,16 @@ export interface SpaceAgent extends Agent {
 }
 export interface ListedAgent extends Agent {
     owner_id: number;
+    connections:
+        | {
+              id: number;
+              name: string;
+              callback: string;
+              destination: string;
+              created_at: string;
+              expires_at: string | null;
+          }[]
+        | null;
     grants: { space_id: string; access: Grant }[] | null;
 }
 export interface Listing {
