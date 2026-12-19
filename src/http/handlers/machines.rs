@@ -71,7 +71,10 @@ pub(crate) fn transfer_ticket(request: &Request) -> Option<TransferTicket> {
     struct Query {
         ticket: String,
     }
-    let raw = request.uri().query().filter(|q| q.len() <= 2048)?;
+    let raw = request
+        .uri()
+        .query()
+        .filter(|q| q.len() <= credentials::MAX_TICKET_QUERY)?;
     let query: Query = serde_urlencoded::from_str(raw).ok()?;
     TransferTicket::open(&query.ticket)
 }
@@ -79,8 +82,9 @@ pub(crate) fn transfer_ticket(request: &Request) -> Option<TransferTicket> {
 pub async fn download(request: Request) -> laravel::Result<Response> {
     let response = if request.header("origin").is_some_and(|origin| origin != issuer()) {
         Response::new(StatusCode::FORBIDDEN)
-    } else if let Some(ticket) = transfer_ticket(&request) {
-        let Transfer::Download { number, file } = *ticket.transfer();
+    } else if let Some(ticket) = transfer_ticket(&request)
+        && let Transfer::Download { number, file } = *ticket.transfer()
+    {
         let attachment = db::transaction(async |_| {
             if let Some(permit) = ticket.redeem().await?
                 && let Some((_, note)) = permit.read_note(number).await?
@@ -100,6 +104,18 @@ pub async fn download(request: Request) -> laravel::Result<Response> {
         Response::new(StatusCode::NOT_FOUND)
     };
     Ok(response
+        .with_header("cache-control", "private, no-store")
+        .with_header("referrer-policy", "no-referrer"))
+}
+
+pub async fn upload(request: Request) -> laravel::Result<Response> {
+    let body = match request.extension::<TransferTicket>().cloned() {
+        Some(ticket) => crate::actions::attach_file::upload(ticket, request).await?,
+        None => crate::actions::attach_file::expired_result().await?,
+    };
+    let status = catalog::status(&body);
+    Ok(Json(body)
+        .with_status(status)
         .with_header("cache-control", "private, no-store")
         .with_header("referrer-policy", "no-referrer"))
 }
