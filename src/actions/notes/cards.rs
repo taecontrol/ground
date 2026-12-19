@@ -79,6 +79,26 @@ pub struct Card {
     pub(crate) value: Option<Values>,
 }
 
+impl Values {
+    pub(in crate::actions) fn new(
+        state: i32,
+        assignee: &Member,
+        due: Option<Date>,
+        external_reference: Option<String>,
+    ) -> Self {
+        Self {
+            state,
+            assignee: Assignee {
+                id: assignee.id,
+                name: assignee.name.clone(),
+                kind: assignee.kind,
+            },
+            due,
+            external_reference,
+        }
+    }
+}
+
 impl Card {
     pub(super) fn new(
         version: i32,
@@ -88,16 +108,9 @@ impl Card {
         external_reference: Option<String>,
         members: &HashMap<i64, Member>,
     ) -> Self {
-        let value = state.zip(assignee).map(|(state, id)| Values {
-            state,
-            assignee: Assignee {
-                id,
-                name: members[&id].name.clone(),
-                kind: members[&id].kind,
-            },
-            due,
-            external_reference,
-        });
+        let value = state
+            .zip(assignee)
+            .map(|(state, id)| Values::new(state, &members[&id], due, external_reference));
         Self { version, value }
     }
 

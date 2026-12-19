@@ -8,8 +8,8 @@ use laravel::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-pub(super) fn tool() -> Value {
-    let change = json!({"type":"object","required":["space","number","kind","by","at"],"properties":{
+pub(super) fn change_schema() -> Value {
+    json!({"type":"object","required":["space","number","kind","by","at"],"properties":{
         "space":{"type":"string","format":"uuid"},"number":{"type":"integer"},
         "kind":{"enum":["created","edited","card_created","card_removed","moved","assignee_changed",
             "due_changed","reference_changed","file_added","file_removed","note_trashed","note_restored","note_purged",
@@ -22,14 +22,17 @@ pub(super) fn tool() -> Value {
         "reply":{"type":"string"},
         "at":{"type":"string","format":"date-time"},"text_version":{"type":"integer"},"card_version":{"type":"integer"},
         "file":{"type":"string","format":"uuid"},"from":{"type":"integer"},"to":{"type":"integer"},"moves":{"type":"integer"}
-    }});
+    }})
+}
+
+pub(super) fn tool() -> Value {
     json!({
         "title":"List changes",
         "description":"Check changes in readable Spaces. Start with since (inclusive RFC 3339 time). Pass next_cursor as cursor until caught_up, then save it for the next check. On stale_cursor restart from the original time. Combine spaces across pages. Moves show the first and last columns and count per card per UTC day in this interval, with the last mover and time. Web edits show the last save per session. Replies stay separate. Verify the author and the proposal identified by number, recipient and reply_to_revision before acting. Use read_note for current content.",
         "outputSchema":{"type":"object","properties":{
             "spaces":{"type":"array","items":{"type":"object","required":["id","name"],
                 "properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"}}}},
-            "changes":{"type":"array","items":change},"caught_up":{"type":"boolean"}
+            "changes":{"type":"array","items":change_schema()},"caught_up":{"type":"boolean"}
         }}
     })
 }
@@ -183,11 +186,22 @@ impl Row {
     }
 }
 
-fn page(permit: &AgentPermit, window: &Window, upper: i64) -> db::Builder {
+pub(super) async fn recent(permit: &AgentPermit, space: Uuid) -> laravel::Result<Vec<Value>> {
+    let rows = grouped(permit, &Window::new(None, 0), i64::MAX, Some(space))
+        .filter(col("s.id").eq(space))
+        .order_by(col("c.position").desc())
+        .limit(20)
+        .get::<Row>()
+        .await?;
+    Ok(rows.iter().filter_map(Row::line).collect())
+}
+
+fn grouped(permit: &AgentPermit, window: &Window, upper: i64, space: Option<Uuid>) -> db::Builder {
     let groups = db::table("note_changes as c")
         .left_join("notes as n", col("c.note_id").eq(col("n.id")))
         .left_join("space_events as e", col("c.event_id").eq(col("e.id")))
         .filter(col("c.space_id").is_in(permit.readable_spaces()))
+        .filter(col("c.space_id").eq_if_some(space))
         .filter(col("c.position").gt(window.lower) & col("c.position").le(upper))
         .filter(
             window
@@ -204,7 +218,7 @@ fn page(permit: &AgentPermit, window: &Window, upper: i64) -> db::Builder {
         .group_by(["c.space_id", "c.note_id", "c.kind", "c.group_key"])
         .group_by([db::raw!("CASE WHEN c.group_key IS NULL THEN c.position END")]);
 
-    let rows = permit
+    permit
         .list_spaces()
         .left_join(db::sub(groups, "batch"), col("s.id").eq(col("batch.space_id")))
         .left_join("note_changes as c", col("batch.last_change").eq(col("c.position")))
@@ -242,6 +256,10 @@ fn page(permit: &AgentPermit, window: &Window, upper: i64) -> db::Builder {
             db::raw!("coalesce(c.client,e.client)").alias("client"),
             db::raw!("(first_entry.detail->>'from')::integer").alias("first_state"),
         ])
+}
+
+fn page(permit: &AgentPermit, window: &Window, upper: i64) -> db::Builder {
+    let rows = grouped(permit, window, upper, None)
         .order_by(col("c.position").asc())
         .order_by(col("s.id").asc());
     match window.quiet_space {
