@@ -68,6 +68,7 @@ async fn one_creation_survives_retries_and_both_connections_can_resume(app: Appl
         json!({}),
         json!({"since":"2026-12-01"}),
         json!({"since":"2026-12-19T12:34Z"}),
+        json!({"since":"2026-12-19X12:34:00Z"}),
         json!({"cursor":"abc","since":"2020-01-01T00:00:00Z"}),
     ] {
         assert_eq!(changes(&app, &mcp, bad).await["error"]["code"], "invalid_arguments");

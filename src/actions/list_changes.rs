@@ -62,6 +62,9 @@ impl Window {
 }
 
 fn start_time(raw: &str) -> Option<Timestamp> {
+    if !matches!(raw.as_bytes().get(10), Some(b'T' | b't')) {
+        return None;
+    }
     let start = time::OffsetDateTime::parse(raw, &time::format_description::well_known::Rfc3339).ok()?;
     let nanos = start.unix_timestamp_nanos();
     let micros = nanos.div_euclid(1000) + i128::from(nanos.rem_euclid(1000) != 0);
