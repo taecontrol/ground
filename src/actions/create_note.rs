@@ -2,19 +2,21 @@ use super::catalog::{failure, invalid};
 use super::notes::{self, NoteText, Origin, Rejected};
 use crate::access::{Refusal, credentials::AgentPermit};
 use laravel::str::Uuid;
-use laravel::validation::{Validate, ValidationError};
 use serde_json::{Value, json};
 
-pub(super) fn input() -> Value {
-    json!({"type":"object","required":["space","title","body"],"additionalProperties":false,
-        "properties":{
-            "space":{"type":"string","format":"uuid"},
-            "title":{"type":"string","maxLength":200},
-            "body":{"type":"string","maxLength":200000},
-            "tags":{"type":"array","maxItems":30,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":60}},
-            "retry_key":{"type":"string","format":"uuid"}
-        }
+pub(super) fn text_properties() -> Value {
+    json!({
+        "title":{"type":"string","maxLength":200},
+        "body":{"type":"string","maxLength":200000},
+        "tags":{"type":"array","maxItems":30,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":60}}
     })
+}
+
+pub(super) fn input() -> Value {
+    let mut properties = text_properties();
+    properties["space"] = json!({"type":"string","format":"uuid"});
+    properties["retry_key"] = json!({"type":"string","format":"uuid"});
+    json!({"type":"object","required":["space","title","body"],"additionalProperties":false,"properties":properties})
 }
 
 pub(super) fn tool() -> Value {
@@ -70,18 +72,8 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
         body: body.into(),
         tags,
     };
-    match text.validate().await {
-        Ok(()) => (),
-        Err(ValidationError::Invalid(errors)) => {
-            let field = errors
-                .errors()
-                .keys()
-                .next()
-                .and_then(|name| name.split('.').next())
-                .unwrap_or("arguments");
-            return Ok(invalid(result, field));
-        }
-        Err(ValidationError::Failed(error)) => return Err(error),
+    if let Some(field) = text.invalid_field().await? {
+        return Ok(invalid(result, &field));
     }
     match notes::create(permit, text, Origin::Agent { retry_key }).await {
         Ok((note, _)) => {

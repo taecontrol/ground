@@ -4,7 +4,7 @@ use laravel::str::Uuid;
 
 const PATH: &str = "/api/create_note";
 
-async fn allow(app: &Application, owner: &TestResponse, space: &str, agent: i64) {
+pub(super) async fn allow(app: &Application, owner: &TestResponse, space: &str, agent: i64) {
     app.put(format!("/spaces/{space}/agents/{agent}"))
         .with_cookies_from(owner)
         .json(json!({"access":"write"}))
