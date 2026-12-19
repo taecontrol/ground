@@ -394,6 +394,9 @@ mod read_note;
 #[path = "oauth/create_note.rs"]
 mod create_note;
 
+#[path = "oauth/list_changes.rs"]
+mod list_changes;
+
 async fn create(app: &Application, owner: &TestResponse, space: &str, title: &str, body: &str) -> i64 {
     let response = app
         .post(format!("/spaces/{space}/notes"))

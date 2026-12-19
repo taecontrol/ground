@@ -1,0 +1,99 @@
+use crate::access::Stamp;
+use crate::models::{Attachment, Note, SpaceEvent};
+use laravel::db;
+use laravel::time::Timestamp;
+use serde_json::{Value, json};
+
+async fn next_position() -> laravel::Result<i64> {
+    db::query!("UPDATE change_counter SET last = last + 1 WHERE id = 1 RETURNING last")
+        .scalar::<i64>()
+        .await?
+        .ok_or_else(|| laravel::abort(500))
+}
+
+pub(super) async fn trash(event: SpaceEvent) -> laravel::Result<()> {
+    let position = next_position().await?;
+    db::table("note_changes")
+        .insert(db::values! {
+            position:position, space_id:event.space_id, event_id:event.id
+        })
+        .await?;
+    Ok(())
+}
+
+struct Entry<'a> {
+    kind: &'static str,
+    author: i64,
+    client: &'a str,
+    at: Timestamp,
+    group: Option<i64>,
+    detail: Value,
+}
+
+impl Entry<'_> {
+    async fn record(self, note: &Note) -> laravel::Result<()> {
+        let position = next_position().await?;
+        db::table("note_changes")
+            .insert(db::values! {
+                position:position, space_id:note.space_id, note_id:note.id, kind:self.kind,
+                author:self.author, client:self.client, at:self.at, group_key:self.group, detail:db::Json(self.detail)
+            })
+            .await?;
+        Ok(())
+    }
+}
+
+pub(super) async fn text(note: &Note) -> laravel::Result<()> {
+    let created = note.text_version == 1;
+    let mut detail = json!({"text_version":note.text_version});
+    if created {
+        detail["card_version"] = json!(note.card_version);
+    }
+    Entry {
+        kind: if created { "created" } else { "edited" },
+        author: note.text_by,
+        client: &note.text_client,
+        at: note.text_at,
+        group: Some(i64::from(note.text_group)),
+        detail,
+    }
+    .record(note)
+    .await
+}
+
+pub(super) async fn file(note: &Note, file: &Attachment) -> laravel::Result<()> {
+    Entry {
+        kind: if file.removed_at.is_some() {
+            "file_removed"
+        } else {
+            "file_added"
+        },
+        author: file.removed_by.unwrap_or(file.added_by),
+        client: &String::from(file.removed_client.unwrap_or(file.added_client)),
+        at: file.removed_at.unwrap_or(file.created_at),
+        group: None,
+        detail: json!({"file":file.id}),
+    }
+    .record(note)
+    .await
+}
+
+pub(super) async fn card(note: &Note, stamp: Stamp, kind: &'static str, previous: Option<i32>) -> laravel::Result<()> {
+    let mut detail = json!({"card_version":note.card_version});
+    let mut group = None;
+    if kind == "moved" {
+        group = Some(stamp.at().as_second().div_euclid(86400));
+        detail["from"] = json!(previous);
+        detail["to"] = json!(note.state);
+    }
+    Entry {
+        kind,
+        author: stamp.author(),
+        client: &String::from(stamp.client()),
+        at: stamp.at(),
+        group,
+        detail,
+    }
+    .record(note)
+    .await
+}

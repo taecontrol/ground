@@ -395,6 +395,15 @@ impl NoteOperation for UpdateCard {
         let next = self.change.apply(current)?;
         validate(permit.reached(), next.state, next.due, assignment).await?;
         let wrote = next != current;
+        let kind = match self.change {
+            Change::Create { .. } => "card_created",
+            Change::Remove => "card_removed",
+            Change::State { .. } => "moved",
+            Change::Assignee { .. } => "assignee_changed",
+            Change::Date { .. } | Change::ClearDate => "due_changed",
+            Change::Reference { .. } => "reference_changed",
+        };
+        let previous = current.state;
         let Fields {
             state,
             assignee,
@@ -428,6 +437,9 @@ impl NoteOperation for UpdateCard {
         })
         .await?;
         let current = Card::of(&note, &members(note.assignee).await?);
+        if wrote {
+            crate::actions::changes::card(&note, stamp, kind, previous).await?;
+        }
         Ok(Answer {
             states,
             current,

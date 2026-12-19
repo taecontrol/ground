@@ -161,6 +161,7 @@ async fn save(
         Some(Change::Grant { from: old, to: next }),
     )
     .await
+    .map(|_| ())
 }
 
 pub(super) enum Loss<'a> {
