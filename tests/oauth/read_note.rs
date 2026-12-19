@@ -84,6 +84,10 @@ async fn a_read_only_agent_gets_the_same_note_card_and_files_on_both_transports(
     let http = app.post(PATH).token(&api).json(json!({"number":number})).await;
     http.assert_ok();
     assert_eq!(http.json(), result);
+    assert_eq!(
+        invoke(&app, &mcp, "read_note", json!({"number":number as f64})).await,
+        result
+    );
     assert_eq!(result["community"], "Acme");
     assert_eq!(
         result["notice"],
@@ -110,6 +114,7 @@ async fn a_read_only_agent_gets_the_same_note_card_and_files_on_both_transports(
     for (args, field) in [
         (json!({}), "number"),
         (json!({"number":0}), "number"),
+        (json!({"number":1.5}), "number"),
         (json!({"number":"1"}), "number"),
         (json!({"number":number,"cursor":false}), "cursor"),
         (json!({"number":number,"community":"other"}), "community"),
@@ -151,11 +156,30 @@ async fn only_jointly_readable_notes_can_supply_titles_or_backlinks(app: Applica
     );
     assert_eq!(result["note"]["cited_by"].as_array().unwrap().len(), 1);
     assert_eq!(result["note"]["cited_by"][0]["number"], back);
+    assert_eq!(result["spaces"], json!([{"id":billing,"name":"Billing"}]));
     let missing = read(&app, &mcp, 99999).await;
     assert_eq!(missing["error"]["code"], "not_found");
     assert_eq!(missing["spaces"], json!([]));
     assert!(missing["note"].is_null());
     assert_eq!(read(&app, &mcp, hidden).await, missing);
+    grant(&app, &owner, &other, agent).await;
+    let linked = read(&app, &mcp, number).await;
+    assert_eq!(
+        linked["spaces"],
+        json!([{"id":billing,"name":"Billing"},{"id":other,"name":"Billing"}])
+    );
+    assert_eq!(linked["note"]["citations"][0]["title"], "Budget");
+    assert_eq!(linked["note"]["cited_by"].as_array().unwrap().len(), 2);
+    let outgoing = create(&app, &owner, &billing, "Outgoing", &format!("See #{hidden}")).await;
+    assert_eq!(read(&app, &mcp, outgoing).await["spaces"], linked["spaces"]);
+    let incoming = create(&app, &owner, &billing, "Incoming", "Target").await;
+    create(&app, &owner, &other, "Report", &format!("See #{incoming}")).await;
+    assert_eq!(read(&app, &mcp, incoming).await["spaces"], linked["spaces"]);
+    app.delete(format!("/spaces/{other}/agents/{agent}"))
+        .with_cookies_from(&owner)
+        .await
+        .assert_no_content();
+    assert_eq!(read(&app, &mcp, number).await, result);
     app.delete(format!("/notes/{visible}"))
         .with_cookies_from(&owner)
         .await
@@ -223,6 +247,7 @@ async fn each_page_requires_the_same_agent_current_snapshot_and_live_access(app:
     let stale = invoke(&app, &token, "read_note", first.clone()).await;
     assert_eq!(stale["error"]["code"], "stale_cursor");
     assert!(stale["note"].is_null());
+    assert_eq!(stale["spaces"], json!([{"id":billing,"name":"Billing"}]));
     app.delete(format!("/spaces/{billing}/agents/{agent}"))
         .with_cookies_from(&owner)
         .await

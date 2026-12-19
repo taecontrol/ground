@@ -1,11 +1,11 @@
 use super::catalog::{PAGE_BYTES, continuation, failure, invalid};
-use super::{attachments, citations, notes};
+use super::{attachments, citations, citations::Citable, notes};
 use crate::access::credentials::AgentPermit;
 use crate::support::secrets;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde_json::{Value, json};
 
-const DESCRIPTION: &str = "Read a note by number, with its card and current file metadata. Repeat with the same number and next_cursor as cursor until null. Append body, tags, files, citations and cited_by in page order. On stale_cursor discard earlier pages and restart. A missing or inaccessible note returns not_found.";
+const DESCRIPTION: &str = "Read a note by number, with its card and current file metadata. Repeat with the same number and next_cursor as cursor until null. Append body, tags, files, citations and cited_by in page order. Each page lists the note's Space first, then the other Spaces that supplied links on that page. On stale_cursor discard earlier pages and restart. A missing or inaccessible note returns not_found.";
 
 pub(super) fn tool() -> Value {
     let writer = json!({"type":"object","required":["name","kind","client"],"properties":{
@@ -42,15 +42,15 @@ pub(super) fn tool() -> Value {
     })
 }
 
-pub(super) async fn run(permit: AgentPermit, args: &Value, result: Value) -> laravel::Result<Value> {
-    let Some(number) = args["number"].as_i64().filter(|n| *n > 0) else {
+pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) -> laravel::Result<Value> {
+    let Some(number) = note_number(&args["number"]) else {
         return Ok(invalid(result, "number"));
     };
     let Some((space, note)) = permit.read_note(number).await? else {
         return Ok(failure(result, "not_found", "number"));
     };
     let members = notes::members([note.created_by, note.text_by].into_iter().chain(note.assignee)).await?;
-    let citations = citations::resolve(permit.readable_spaces(), &note.body).await?;
+    let citations = citations::targets(permit.readable_spaces(), &note.body).await?;
     let mut cited_by = citations::citers(permit.readable_spaces(), number).await?;
     cited_by.sort_unstable_by_key(|item| item.number);
     let files = attachments::of(&note).await?;
@@ -61,10 +61,10 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, result: Value) -> lar
         "by":notes::writer(&members,note.text_by,note.text_client),"at":note.text_at,
         "text_version":note.text_version,"card_version":card.version,"card":card.value
     });
-    let spaces = json!([{"id":space.id,"name":space.name}]);
+    result["spaces"] = json!([{"id":space.id,"name":space.name}]);
     let snapshot = serde_json::to_string(&(
         permit.agent(),
-        &spaces,
+        &result["spaces"],
         &page,
         &note.tags.0,
         &files,
@@ -72,22 +72,32 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, result: Value) -> lar
         &cited_by,
     ))?;
     let revision = URL_SAFE_NO_PAD.encode(secrets::digest(&snapshot));
-    let chunks = body_chunks(&note.body);
-    let items = chunks
-        .chain(note.tags.0.iter().map(|v| ("tags", json!(v))))
-        .chain(files.iter().map(|v| ("files", json!(v))))
-        .chain(citations.iter().map(|v| ("citations", json!(v))))
-        .chain(cited_by.iter().map(|v| ("cited_by", json!(v))));
-    paginate(args, result, spaces, page, &revision, items)
+    let items = body_chunks(&note.body)
+        .map(|chunk| ("body", json!(chunk), None))
+        .chain(note.tags.0.iter().map(|v| ("tags", json!(v), None)))
+        .chain(files.iter().map(|v| ("files", json!(v), None)))
+        .chain(citations.iter().map(|(number, target)| {
+            let title = target.as_ref().map(|n| &n.title);
+            ("citations", json!({"number":number,"title":title}), target.as_ref())
+        }))
+        .chain(cited_by.iter().map(|v| ("cited_by", json!(v), Some(v))));
+    paginate(args, result, page, &revision, items)
 }
 
-fn paginate(
+fn note_number(value: &Value) -> Option<i64> {
+    if let Some(n) = value.as_i64() {
+        return (n > 0).then_some(n);
+    }
+    let n = value.as_f64()?;
+    (n > 0.0 && n.fract() == 0.0 && n < (1u64 << f64::MANTISSA_DIGITS) as f64).then_some(n as i64)
+}
+
+fn paginate<'a>(
     args: &Value,
     mut result: Value,
-    spaces: Value,
     mut page: Value,
     revision: &str,
-    items: impl Iterator<Item = (&'static str, Value)>,
+    items: impl Iterator<Item = (&'static str, Value, Option<&'a Citable>)>,
 ) -> laravel::Result<Value> {
     let start = if let Some(cursor) = args.get("cursor") {
         let Some((offset, seen)) = cursor.as_str().and_then(continuation) else {
@@ -101,14 +111,24 @@ fn paginate(
         0
     };
 
-    let mut bytes = result.to_string().len() + spaces.to_string().len() + page.to_string().len() + 64;
+    let mut bytes = result.to_string().len() + page.to_string().len() + 64;
     let mut text = String::new();
     let mut has_items = false;
-    for (index, (field, item)) in items.enumerate().skip(start) {
+    for (index, (field, item, source)) in items.enumerate().skip(start) {
+        let spaces = result["spaces"].as_array_mut().unwrap();
+        let extra = source
+            .map(|n| json!({"id":n.space,"name":n.space_name}))
+            .filter(|s| !spaces.iter().any(|existing| existing["id"] == s["id"]));
+        if let Some(space) = &extra {
+            bytes += space.to_string().len() + 1;
+        }
         bytes += item.to_string().len() + 1;
         if bytes > PAGE_BYTES {
             result["next_cursor"] = json!(format!("{index}:{revision}"));
             break;
+        }
+        if let Some(space) = extra {
+            spaces.push(space);
         }
         if field == "body" {
             text.push_str(item.as_str().unwrap());
@@ -121,18 +141,17 @@ fn paginate(
         return Ok(invalid(result, "cursor"));
     }
     page["body"] = Value::String(text);
-    result["spaces"] = spaces;
     result["note"] = page;
     Ok(result)
 }
 
-fn body_chunks(mut body: &str) -> impl Iterator<Item = (&'static str, Value)> {
+fn body_chunks(mut body: &str) -> impl Iterator<Item = &str> {
     std::iter::from_fn(move || {
         if body.is_empty() {
             return None;
         }
         let (chunk, rest) = body.split_at(body.floor_char_boundary(1024));
         body = rest;
-        Some(("body", json!(chunk)))
+        Some(chunk)
     })
 }
