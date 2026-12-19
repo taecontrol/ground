@@ -155,7 +155,7 @@ export function TrashedBand({
         <div className="w-full px-1 pt-1 pb-2">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-3 rounded-field bg-tint px-4 py-3">
                 <Icon name="trash" className="size-5 flex-none text-sub max-[520px]:hidden" />
-                <p className="min-w-[min(100%,240px)] flex-1 text-[15px] leading-[1.45] text-ink">
+                <p className="min-w-[min(100%,240px)] flex-1 text-[15px] leading-[1.45] wrap-anywhere text-ink">
                     {before}
                     {mover.name}
                     {mover.kind === 'agent' && (
