@@ -76,6 +76,7 @@ pub struct Receipt {
     pub key_digest: Vec<u8>,
     pub input_digest: Vec<u8>,
     pub note_id: Option<Uuid>,
+    pub attachment_id: Option<Uuid>,
     pub text_version: i32,
     pub seen_text: i32,
     pub card_version: Option<i32>,

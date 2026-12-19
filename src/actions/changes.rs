@@ -63,6 +63,10 @@ pub(super) async fn text(note: &Note) -> laravel::Result<()> {
 }
 
 pub(super) async fn file(note: &Note, file: &Attachment) -> laravel::Result<()> {
+    let client = match file.removed_client {
+        Some(client) => String::from(client),
+        None => file.added_client.clone(),
+    };
     Entry {
         kind: if file.removed_at.is_some() {
             "file_removed"
@@ -70,7 +74,7 @@ pub(super) async fn file(note: &Note, file: &Attachment) -> laravel::Result<()> 
             "file_added"
         },
         author: file.removed_by.unwrap_or(file.added_by),
-        client: &String::from(file.removed_client.unwrap_or(file.added_client)),
+        client: &client,
         at: file.removed_at.unwrap_or(file.created_at),
         group: None,
         detail: json!({"file":file.id}),

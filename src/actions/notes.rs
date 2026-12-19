@@ -652,7 +652,7 @@ impl NoteOperation for LeaveNote {
     }
 }
 
-async fn receipt(key_digest: &[u8], input_digest: &[u8]) -> laravel::Result<Option<Receipt>> {
+pub(super) async fn receipt(key_digest: &[u8], input_digest: &[u8]) -> laravel::Result<Option<Receipt>> {
     let Some(receipt) = Receipt::query()
         .filter(Receipt::key_digest.eq(key_digest.to_vec()))
         .first()
@@ -837,7 +837,7 @@ pub(super) fn writer(members: &HashMap<i64, Member>, id: i64, client: impl Into<
     }
 }
 
-fn digest(value: &impl Serialize) -> Vec<u8> {
+pub(super) fn digest(value: &impl Serialize) -> Vec<u8> {
     let bytes = serde_json::to_vec(value).expect("note digests serialize plain values");
 
     Sha256::digest(bytes).to_vec()

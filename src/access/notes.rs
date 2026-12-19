@@ -153,7 +153,7 @@ impl AgentPermit {
             .await
     }
 
-    pub(crate) async fn for_edit(self, number: i64) -> laravel::Result<(Note, super::NoteAccess)> {
+    pub(crate) async fn for_edit(&self, number: i64) -> laravel::Result<(Note, super::NoteAccess)> {
         let reached = note_space(number, false, Some(self.readable_spaces())).await?;
         let access = self.for_notes_in(reached).await?;
         let note = locked_note(number, access.reached().space.id, SpaceRule::Write)

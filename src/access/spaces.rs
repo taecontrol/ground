@@ -253,7 +253,7 @@ pub(crate) struct NoteStamp {
 }
 
 impl NoteStamp {
-    pub(super) fn web(stamp: Stamp) -> Self {
+    pub(crate) fn web(stamp: Stamp) -> Self {
         Self {
             author: stamp.author(),
             client: stamp.client().into(),
@@ -315,7 +315,7 @@ impl AgentPermit {
         self.for_notes_in(reached).await
     }
 
-    pub(super) async fn for_notes_in(self, reached: Reached) -> laravel::Result<NoteAccess> {
+    pub(super) async fn for_notes_in(&self, reached: Reached) -> laravel::Result<NoteAccess> {
         let grant: Access = self
             .list_spaces()
             .filter(col("s.id").eq(reached.space.id))
@@ -327,7 +327,7 @@ impl AgentPermit {
             reached,
             author: self.agent(),
             credential: Some(self.credential()),
-            client: self.client,
+            client: self.client.clone(),
         })
     }
 }
