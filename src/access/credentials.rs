@@ -1,6 +1,7 @@
 use super::{Operation, Permit, Refusal, Rule, Stamp};
 use crate::models::{Agent, Credential, OAuthDecision, Person};
 use crate::support::secrets;
+use laravel::db::{self, col};
 use laravel::model::{create, update};
 use laravel::prelude::*;
 use serde::Serialize;
@@ -13,11 +14,18 @@ pub enum Admission {
 }
 
 pub struct AgentPermit {
+    owner: i64,
     agent: i64,
     credential: i64,
 }
 
 impl AgentPermit {
+    pub(crate) fn list_spaces(self) -> db::Builder {
+        db::table("spaces as s")
+            .join("agent_grants as g", col("g.space_id").eq(col("s.id")))
+            .filter(col("g.agent_id").eq(self.agent) & col("s.id").is_in(super::spaces::readable_by(self.owner)))
+    }
+
     pub fn agent(&self) -> i64 {
         self.agent
     }
@@ -80,6 +88,7 @@ pub async fn admit(token: &str, resource: &str) -> laravel::Result<Admission> {
         return Ok(Admission::Suspended);
     }
     Ok(Admission::Granted(AgentPermit {
+        owner: agent.owner_id,
         agent: agent.member_id,
         credential: credential.id,
     }))

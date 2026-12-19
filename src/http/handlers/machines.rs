@@ -1,5 +1,6 @@
 use super::oauth::issuer;
 use crate::access::credentials::{self, Admission, AgentPermit};
+use crate::actions::list_spaces as spaces;
 use laravel::db;
 use laravel::prelude::*;
 use serde_json::{Value, json};
@@ -19,15 +20,32 @@ pub async fn api_metadata() -> Json<Value> {
 }
 
 pub async fn api(request: Request) -> laravel::Result<Response> {
-    protected(request, "api", |_, permit| {
-        Json(json!({"agent_id":permit.agent(),"credential_id":permit.credential()})).into_response()
+    protected(request, "api", |_, permit| async move {
+        Ok(Json(json!({"agent_id":permit.agent(),"credential_id":permit.credential()})).into_response())
+    })
+    .await
+}
+
+pub async fn list_spaces(request: Request) -> laravel::Result<Response> {
+    protected(request, "api", |request, permit| async move {
+        let args = request
+            .content()
+            .and_then(|bytes| serde_json::from_slice(bytes).ok())
+            .unwrap_or(Value::Null);
+        let body = spaces::run(permit, &args).await?;
+        let status = if body["error"].is_null() {
+            StatusCode::OK
+        } else {
+            StatusCode::UNPROCESSABLE_ENTITY
+        };
+        Ok(Json(body).with_status(status))
     })
     .await
 }
 
 pub async fn stream(request: Request) -> laravel::Result<Response> {
-    protected(request, "mcp", |_, _| {
-        Response::new(StatusCode::METHOD_NOT_ALLOWED).with_header("allow", "POST")
+    protected(request, "mcp", |_, _| async {
+        Ok(Response::new(StatusCode::METHOD_NOT_ALLOWED).with_header("allow", "POST"))
     })
     .await
 }
@@ -36,10 +54,10 @@ pub async fn mcp(request: Request) -> laravel::Result<Response> {
     protected(request, "mcp", rpc).await
 }
 
-async fn protected(
+async fn protected<F: Future<Output = laravel::Result<Response>> + Send>(
     request: Request,
     path: &str,
-    respond: impl FnOnce(&Request, AgentPermit) -> Response + Send,
+    respond: impl FnOnce(Request, AgentPermit) -> F + Send,
 ) -> laravel::Result<Response> {
     let base = issuer();
     if request.header("origin").is_some_and(|origin| origin != base) {
@@ -58,27 +76,27 @@ async fn protected(
                 format!("Bearer resource_metadata=\"{base}/.well-known/oauth-protected-resource/{path}\""),
             ),
             Admission::Suspended => Json(json!({"error":"agent_suspended"})).with_status(StatusCode::FORBIDDEN),
-            Admission::Granted(permit) => respond(&request, permit),
+            Admission::Granted(permit) => respond(request, permit).await?,
         };
         Ok(response.with_header("cache-control", "no-store"))
     })
     .await
 }
 
-fn rpc(request: &Request, _permit: AgentPermit) -> Response {
+async fn rpc(request: Request, permit: AgentPermit) -> laravel::Result<Response> {
     let Some(message) = request.content().and_then(|b| serde_json::from_slice::<Value>(b).ok()) else {
-        return Response::new(StatusCode::BAD_REQUEST);
+        return Ok(Response::new(StatusCode::BAD_REQUEST));
     };
     let id = &message["id"];
     let method = message["method"].as_str().unwrap_or_default();
     if message["jsonrpc"] != "2.0" || method.is_empty() {
-        return Response::new(StatusCode::BAD_REQUEST);
+        return Ok(Response::new(StatusCode::BAD_REQUEST));
     }
     if method.starts_with("notifications/") && message.get("id").is_none() {
-        return Response::new(StatusCode::ACCEPTED);
+        return Ok(Response::new(StatusCode::ACCEPTED));
     }
     if !id.is_string() && !id.is_number() {
-        return Response::new(StatusCode::BAD_REQUEST);
+        return Ok(Response::new(StatusCode::BAD_REQUEST));
     }
     let result = match method {
         "initialize" => {
@@ -90,11 +108,21 @@ fn rpc(request: &Request, _permit: AgentPermit) -> Response {
             json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"Ground","version":env!("CARGO_PKG_VERSION")}})
         }
         "ping" => json!({}),
-        "tools/list" => json!({"tools":[]}),
-        _ => {
-            return Json(json!({"jsonrpc":"2.0","id":id,"error":{"code":-32601,"message":"Method not found"}}))
-                .into_response();
+        "tools/list" => json!({"tools":[spaces::tool()]}),
+        "tools/call" => {
+            let params = &message["params"];
+            if params["name"] != spaces::NAME {
+                return Ok(rpc_error(id, -32602, "Unknown tool"));
+            }
+            let empty = json!({});
+            let body = spaces::run(permit, params.get("arguments").unwrap_or(&empty)).await?;
+            json!({"isError":!body["error"].is_null(),"content":[{"type":"text","text":body.to_string()}],"structuredContent":body})
         }
+        _ => return Ok(rpc_error(id, -32601, "Method not found")),
     };
-    Json(json!({"jsonrpc":"2.0","id":id,"result":result})).into_response()
+    Ok(Json(json!({"jsonrpc":"2.0","id":id,"result":result})).into_response())
+}
+
+fn rpc_error(id: &Value, code: i32, message: &str) -> Response {
+    Json(json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})).into_response()
 }

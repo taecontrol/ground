@@ -92,7 +92,7 @@ impl<O> SpacePermit<O> {
     }
 
     pub fn readable_spaces(&self) -> db::Builder {
-        readable_by(&self.actor)
+        readable_by(self.actor.member_id)
     }
 }
 
@@ -120,7 +120,7 @@ impl Reach {
 
 impl<O> Permit<O> {
     pub fn readable_spaces(&self) -> db::Builder {
-        readable_by(self.actor())
+        readable_by(self.actor().member_id)
     }
 
     pub async fn joined_spaces(&self) -> laravel::Result<Vec<Space>> {
@@ -215,9 +215,9 @@ pub(super) fn admits(rule: SpaceRule, actor: &Person, reached: &Reached) -> Resu
     if admitted { Ok(()) } else { Err(Refusal::NotFound) }
 }
 
-pub(super) fn readable_by(actor: &Person) -> db::Builder {
-    let on_list = active_entries()
-        .filter(col("entry.space_id").eq(col("readable.id")) & col("entry.member_id").eq(actor.member_id));
+pub(super) fn readable_by(person: i64) -> db::Builder {
+    let on_list =
+        active_entries().filter(col("entry.space_id").eq(col("readable.id")) & col("entry.member_id").eq(person));
 
     db::table("spaces as readable")
         .filter(col("readable.deleted_at").is_null() & (col("readable.visibility").eq("open") | db::exists(on_list)))

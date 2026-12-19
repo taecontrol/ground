@@ -5,6 +5,7 @@ pub mod citations;
 pub mod confirmations;
 pub mod consent;
 pub mod invites;
+pub mod list_spaces;
 pub mod membership;
 pub mod notes;
 pub mod pairing;

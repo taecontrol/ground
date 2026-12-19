@@ -23,6 +23,16 @@ pub struct State {
     pub request: Option<Uuid>,
 }
 
+impl State {
+    pub fn category(&self) -> &'static str {
+        match (self.finished, self.id) {
+            (true, _) => "finished",
+            (false, 2) => "in_progress",
+            _ => "pending",
+        }
+    }
+}
+
 #[model]
 pub struct Space {
     #[default]
