@@ -15,8 +15,9 @@ pub fn routes(route: &mut Router) {
     route.post("/mcp", machines::mcp);
     route.get("/mcp", machines::stream);
     route.get("/api", machines::api);
-    route.post(
-        &format!("/api/{}", crate::actions::list_spaces::NAME),
-        machines::list_spaces,
-    );
+    for operation in crate::actions::catalog::OPERATIONS {
+        route.post(&format!("/api/{}", operation.name()), move |request: Request| {
+            machines::run(request, operation)
+        });
+    }
 }

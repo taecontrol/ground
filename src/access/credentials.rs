@@ -20,7 +20,7 @@ pub struct AgentPermit {
 }
 
 impl AgentPermit {
-    pub(crate) fn list_spaces(self) -> db::Builder {
+    pub(crate) fn list_spaces(&self) -> db::Builder {
         db::table("spaces as s")
             .join("agent_grants as g", col("g.space_id").eq(col("s.id")))
             .filter(col("g.agent_id").eq(self.agent) & col("s.id").is_in(super::spaces::readable_by(self.owner)))

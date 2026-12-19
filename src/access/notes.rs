@@ -3,6 +3,7 @@ use std::marker::PhantomData;
 use laravel::db::{self, col};
 use laravel::str::Uuid;
 
+use super::credentials::AgentPermit;
 use super::spaces::{admits, lock_space, readable_by};
 use super::{Admitted, Evidence, Refusal, Stamp, admit};
 use crate::access::{Reached, SpaceRule};
@@ -67,25 +68,11 @@ pub async fn execute_on_note<O: NoteOperation>(evidence: Evidence, operation: O)
         let Admitted { actor, .. } = admit(evidence, false).await?;
         let number = operation.number();
 
-        let space: Option<Uuid> = db::table("notes")
-            .filter(col("number").eq(number))
-            .value("space_id")
-            .await?;
-        let Some(space) = space else {
-            return Err(Refusal::NotFound.into());
-        };
-        let reached = lock_space(space, O::CHANGES_SPACE).await?;
+        let reached = note_space(number, O::CHANGES_SPACE, None).await?;
         admits(SpaceRule::Read, &actor, &reached)?;
-
-        let note = Note::query().filter(Note::number.eq(number) & Note::space_id.eq(space));
-        let note = if O::RULE == SpaceRule::Read {
-            note.shared_lock()
-        } else {
-            note.lock_for_update()
-        };
-        let Some(note) = note.first().await? else {
-            return Err(Refusal::NotFound.into());
-        };
+        let note = locked_note(number, reached.space.id, O::RULE)
+            .await?
+            .ok_or(Refusal::NotFound)?;
         let reaches = O::REACHES_TRASH && admits(SpaceRule::Write, &actor, &reached).is_ok();
         if note.trashed_at.is_some() && !reaches {
             return Err(Refusal::NotFound.into());
@@ -104,4 +91,44 @@ pub async fn execute_on_note<O: NoteOperation>(evidence: Evidence, operation: O)
             .await
     })
     .await
+}
+
+async fn note_space(number: i64, changes_space: bool, readable: Option<db::Builder>) -> laravel::Result<Reached> {
+    let space: Uuid = db::table("notes")
+        .filter(col("number").eq(number))
+        .filter(readable.map(|spaces| col("space_id").is_in(spaces)))
+        .value("space_id")
+        .await?
+        .ok_or(Refusal::NotFound)?;
+    lock_space(space, changes_space).await
+}
+
+async fn locked_note(number: i64, space: Uuid, rule: SpaceRule) -> laravel::Result<Option<Note>> {
+    let note = Note::query().filter(Note::number.eq(number) & Note::space_id.eq(space));
+    if rule == SpaceRule::Read {
+        note.shared_lock().first().await
+    } else {
+        note.lock_for_update().first().await
+    }
+}
+
+impl AgentPermit {
+    pub(crate) fn readable_spaces(&self) -> db::Builder {
+        self.list_spaces().select(["s.id"])
+    }
+
+    pub(crate) async fn read_note(&self, number: i64) -> laravel::Result<Option<(Space, Note)>> {
+        let space = match note_space(number, false, Some(self.readable_spaces())).await {
+            Ok(reached) => reached.space,
+            Err(e) if matches!(e.downcast_ref::<Refusal>(), Some(Refusal::NotFound)) => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        if !self.list_spaces().filter(col("s.id").eq(space.id)).exists().await? {
+            return Ok(None);
+        }
+        Ok(locked_note(number, space.id, SpaceRule::Read)
+            .await?
+            .filter(|note| note.trashed_at.is_none())
+            .map(|note| (space, note)))
+    }
 }
