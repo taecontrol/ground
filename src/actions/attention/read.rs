@@ -61,7 +61,6 @@ pub(in crate::actions) async fn entries(note: &Note, agent: i64, limit: usize) -
             ("reply", row.reply),
         ] {
             let Some(value) = value else { continue };
-            part[field] = json!("");
             for piece in body_chunks(&value) {
                 let cost = json!(piece).to_string().len() - 2;
                 if bytes + cost > limit {
@@ -69,11 +68,13 @@ pub(in crate::actions) async fn entries(note: &Note, agent: i64, limit: usize) -
                     index += 1;
                     part = entry.clone();
                     part["part"] = json!(index);
-                    part[field] = json!("");
                     bytes = part.to_string().len();
                 }
                 bytes += cost;
-                part[field] = json!(format!("{}{piece}", part[field].as_str().unwrap()));
+                match &mut part[field] {
+                    Value::String(text) => text.push_str(piece),
+                    slot => *slot = json!(piece),
+                }
             }
         }
         entries.push(part);

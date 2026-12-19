@@ -196,3 +196,47 @@ async fn a_reply_stays_with_the_request_the_recipient_saw_even_after_the_next_pr
     assert_eq!(closed["note"]["attention"][0]["active"], false);
     Ok(())
 }
+
+#[laravel::test]
+async fn only_unfinished_work_gets_priority_by_due_date(app: Application) -> laravel::Result<()> {
+    app.travel_to("2027-01-03T12:00:00Z".parse::<laravel::time::Timestamp>().unwrap());
+    let person = support::community().await?;
+    let owner = support::sign_in(&app, &person).await;
+    let agent = create_agent(&app, &owner).await;
+    let token = connect(&app, &owner, &register(&app).await, agent).await;
+    let billing = space(&app, &owner, "members_only").await;
+    grant(&app, &owner, &billing, agent).await;
+    for (title, state, due) in [
+        ("Later", 1, "2027-01-11"),
+        ("Finished", 3, "2026-12-01"),
+        ("Soon", 1, "2027-01-10"),
+        ("Overdue", 1, "2027-01-02"),
+    ] {
+        let number = create(&app, &owner, &billing, title, "Review").await;
+        app.put(format!("/notes/{number}/card"))
+            .with_cookies_from(&owner)
+            .json(json!({"request":laravel::str::Uuid::new_v4(),"seen_card":0,
+                "change":{"kind":"create","state":state,"assignee":person.member_id,"due":due}}))
+            .await
+            .assert_ok();
+        let note = Note::query().filter(Note::number.eq(number)).first_or_fail().await?;
+        Change {
+            recipient_id: agent,
+            action: "requested",
+            explicit: true,
+            ..Change::default()
+        }
+        .record(&note, (person.member_id, "web", None, laravel::now().timestamp()))
+        .await?;
+        app.travel(1.seconds());
+    }
+    let inbox = invoke(&app, &token, "list_inbox", json!({})).await;
+    let titles = inbox["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["title"].as_str().unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(titles, ["Overdue", "Soon", "Later", "Finished"]);
+    Ok(())
+}
