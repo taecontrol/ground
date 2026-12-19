@@ -7,7 +7,7 @@ use laravel::str::Uuid;
 use serde_json::{Value, json};
 
 use super::{
-    attach_file, brief_space, create_note, edit_note, list_changes, list_inbox, list_spaces, read_note,
+    attach_file, brief_space, create_note, delete_note, edit_note, list_changes, list_inbox, list_spaces, read_note,
     search::agent as search_notes,
 };
 
@@ -20,6 +20,7 @@ pub enum Operation {
     ReadNote,
     CreateNote,
     EditNote,
+    DeleteNote,
     UpdateCard,
     ListAssignees,
     AttachFile,
@@ -29,11 +30,12 @@ pub enum Operation {
     ListInbox,
 }
 
-pub const OPERATIONS: [Operation; 11] = [
+pub const OPERATIONS: [Operation; 12] = [
     Operation::ListSpaces,
     Operation::ReadNote,
     Operation::CreateNote,
     Operation::EditNote,
+    Operation::DeleteNote,
     Operation::UpdateCard,
     Operation::ListAssignees,
     Operation::AttachFile,
@@ -68,6 +70,7 @@ impl Operation {
             Self::CreateNote => "create_note",
             Self::SearchNotes => "search_notes",
             Self::EditNote => "edit_note",
+            Self::DeleteNote => "delete_note",
             Self::BriefSpace => "brief_space",
             Self::ListInbox => "list_inbox",
             Self::UpdateCard => "update_card",
@@ -77,6 +80,9 @@ impl Operation {
     }
 
     fn input(self) -> Value {
+        if matches!(self, Self::DeleteNote) {
+            return delete_note::input();
+        }
         if matches!(self, Self::UpdateCard) {
             return cards::update_input();
         }
@@ -122,6 +128,7 @@ impl Operation {
             Self::CreateNote => create_note::tool(),
             Self::SearchNotes => search_notes::tool(),
             Self::EditNote => edit_note::tool(),
+            Self::DeleteNote => delete_note::tool(),
             Self::AttachFile => attach_file::tool(),
             Self::BriefSpace => brief_space::tool(),
             Self::ListInbox => list_inbox::tool(),
@@ -130,13 +137,14 @@ impl Operation {
         };
         tool["name"] = json!(self.name());
         tool["inputSchema"] = self.input();
-        let destructive = matches!(self, Self::EditNote | Self::UpdateCard);
+        let destructive = matches!(self, Self::EditNote | Self::UpdateCard | Self::DeleteNote);
         tool["annotations"] = json!({"readOnlyHint":!destructive && !matches!(self,Self::CreateNote|Self::AttachFile),"destructiveHint":destructive,"openWorldHint":false});
         let output = &mut tool["outputSchema"];
         let errors: &[&str] = match self {
             Self::ListSpaces | Self::ListChanges | Self::SearchNotes | Self::ListInbox => {
                 &["invalid_arguments", "stale_cursor"]
             }
+            Self::DeleteNote => &["invalid_arguments", "not_found", "read_only", "stale_version"],
             Self::EditNote => &[
                 "invalid_arguments",
                 "not_found",
@@ -198,7 +206,7 @@ impl Operation {
         }
         if matches!(
             self,
-            Self::ReadNote | Self::CreateNote | Self::EditNote | Self::UpdateCard
+            Self::ReadNote | Self::CreateNote | Self::EditNote | Self::UpdateCard | Self::DeleteNote
         ) {
             result["note"] = Value::Null;
         }
@@ -237,7 +245,7 @@ impl Operation {
             Self::ListChanges => list_changes::run(permit, args, result).await,
             Self::ListSpaces => list_spaces::run(permit, args, result).await,
             Self::ReadNote => return read_note::run(permit, args, result).await,
-            Self::EditNote | Self::UpdateCard => self.write(permit, args, result).await,
+            Self::EditNote | Self::UpdateCard | Self::DeleteNote => self.write(permit, args, result).await,
             Self::ListAssignees => cards::list(permit, args, result).await,
             Self::AttachFile => return attach_file::run(permit, args, result).await,
             Self::CreateNote => create_note::run(permit, args, result).await,
@@ -266,6 +274,7 @@ impl Operation {
 
         match self {
             Self::EditNote => edit_note::run(target, args, result).await,
+            Self::DeleteNote => delete_note::run(target, args, result).await,
             Self::UpdateCard => cards::update(target, args, result).await,
             _ => unreachable!(),
         }

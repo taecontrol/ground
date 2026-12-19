@@ -10,6 +10,7 @@ pub mod citations;
 pub mod confirmations;
 pub mod consent;
 mod create_note;
+mod delete_note;
 mod edit_note;
 pub mod invites;
 mod list_changes;

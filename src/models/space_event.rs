@@ -38,7 +38,9 @@ pub struct SpaceEvent {
     pub space_id: Uuid,
     pub kind: SpaceEventKind,
     pub actor_id: i64,
-    pub client: Client,
+    pub client: String,
+    #[serde(skip)]
+    pub credential_id: Option<i64>,
     pub subject_id: Option<i64>,
     pub detail: Option<serde_json::Value>,
     pub created_at: Timestamp,
@@ -80,7 +82,7 @@ impl SpaceEvent {
             space_id,
             kind,
             actor_id,
-            client,
+            client: String::from(client),
             subject_id,
             detail,
         })

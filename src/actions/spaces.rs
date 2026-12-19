@@ -14,7 +14,7 @@ use crate::actions::{
     attachments, notes, trash,
 };
 use crate::models::{
-    Change, Member, Note, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, SpacePurge, Visibility,
+    Change, MemberKind, Note, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, SpacePurge, Visibility,
 };
 
 #[derive(Serialize)]
@@ -170,14 +170,17 @@ impl Operation for DeletedSpaces {
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Self::Output> {
         let reach = permit.reach().await?;
         let deleted: Vec<&Reached> = reach.under(SpaceRule::Recover).collect();
-        let names = names(deleted.iter().filter_map(|reached| reached.space.deleted_by).collect()).await?;
+        let members = notes::members(deleted.iter().filter_map(|reached| reached.space.deleted_by)).await?;
 
         let mut trashed: Vec<Trashed> = deleted
             .into_iter()
             .map(|reached| Trashed {
                 space: Listed::of(&reached.space),
                 deleted_at: reached.space.deleted_at,
-                deleted_by: reached.space.deleted_by.and_then(|by| names.get(&by).cloned()),
+                deleted_by: reached
+                    .space
+                    .deleted_by
+                    .and_then(|by| members.get(&by).map(|member| member.name.clone())),
             })
             .collect();
         trashed.sort_by_key(|space| std::cmp::Reverse(space.deleted_at));
@@ -267,6 +270,7 @@ pub enum LineKind {
 pub struct HistoryLine {
     pub kind: LineKind,
     pub actor: Option<String>,
+    pub actor_kind: Option<MemberKind>,
     pub subject: Option<String>,
     pub from: Option<serde_json::Value>,
     pub to: Option<serde_json::Value>,
@@ -812,20 +816,6 @@ async fn record(
         .map(|_| ())
 }
 
-async fn names(members: Vec<i64>) -> laravel::Result<HashMap<i64, String>> {
-    if members.is_empty() {
-        return Ok(HashMap::new());
-    }
-
-    Ok(Member::query()
-        .filter(Member::id.is_in(members))
-        .get()
-        .await?
-        .into_iter()
-        .map(|member| (member.id, member.name))
-        .collect())
-}
-
 fn departures() -> db::Builder {
     db::table("space_members as entry")
         .join("people as person", col("person.member_id").eq(col("entry.member_id")))
@@ -849,21 +839,23 @@ async fn history(space: Uuid) -> laravel::Result<Vec<HistoryLine>> {
         .select(["a.member_id", "a.removed_at"])
         .get()
         .await?;
-    let names = names(
+    let members = notes::members(
         events
             .iter()
             .flat_map(|event| [Some(event.actor_id), event.subject_id])
             .flatten()
             .chain(departed.iter().chain(&retired).map(|(person, _)| *person))
-            .collect(),
+            .collect::<Vec<_>>(),
     )
     .await?;
+    let name = |id: &i64| members.get(id).map(|member| member.name.clone());
     let mut lines: Vec<HistoryLine> = events
         .iter()
         .map(|event| HistoryLine {
             kind: LineKind::Recorded(event.kind),
-            actor: names.get(&event.actor_id).cloned(),
-            subject: event.subject_id.and_then(|subject| names.get(&subject).cloned()),
+            actor: name(&event.actor_id),
+            actor_kind: members.get(&event.actor_id).map(|member| member.kind),
+            subject: event.subject_id.as_ref().and_then(name),
             from: event.detail.as_ref().and_then(|d| d.get("from")).cloned(),
             to: event.detail.as_ref().and_then(|d| d.get("to")).cloned(),
             at: event.created_at,
@@ -871,7 +863,8 @@ async fn history(space: Uuid) -> laravel::Result<Vec<HistoryLine>> {
         .chain(retired.iter().map(|(agent, at)| HistoryLine {
             kind: LineKind::Derived("agent_departed"),
             actor: None,
-            subject: names.get(agent).cloned(),
+            actor_kind: None,
+            subject: name(agent),
             from: None,
             to: None,
             at: *at,
@@ -879,7 +872,8 @@ async fn history(space: Uuid) -> laravel::Result<Vec<HistoryLine>> {
         .chain(departed.iter().map(|(person, at)| HistoryLine {
             kind: LineKind::Derived("departed"),
             actor: None,
-            subject: names.get(person).cloned(),
+            actor_kind: None,
+            subject: name(person),
             from: None,
             to: None,
             at: *at,

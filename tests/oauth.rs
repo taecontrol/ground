@@ -419,5 +419,7 @@ mod brief_space;
 
 #[path = "oauth/cards.rs"]
 mod cards;
+#[path = "oauth/delete_note.rs"]
+mod delete_note;
 #[path = "oauth/list_inbox.rs"]
 mod list_inbox;

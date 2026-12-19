@@ -1,10 +1,10 @@
 use laravel::db::{self, col};
-use laravel::model::update;
+use laravel::model::{create, update};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use serde::Serialize;
 
-use crate::access::{NoteOperation, NotePermit, Refusal, SpaceRule, Stamp};
+use crate::access::{NoteOperation, NotePermit, NoteStamp, Refusal, SpaceRule};
 use crate::actions::attachments;
 use crate::models::{Change, MemberKind, Note, SpaceEvent, SpaceEventKind};
 
@@ -37,19 +37,23 @@ impl NoteOperation for TrashNote {
     }
 
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<()> {
-        let stamp = permit.stamp();
+        let stamp = NoteStamp::web(permit.stamp());
         let mut note = permit.into_note();
-        if note.trashed_at.is_some() {
-            return Ok(());
-        }
-
-        update!(note {
-            trashed_at: stamp.at(),
-            trashed_by: stamp.author(),
-        })
-        .await?;
-        record(&note, SpaceEventKind::NoteTrashed, stamp).await
+        move_to_trash(&mut note, stamp).await
     }
+}
+
+pub(super) async fn move_to_trash(note: &mut Note, stamp: NoteStamp) -> laravel::Result<()> {
+    if note.trashed_at.is_some() {
+        return Ok(());
+    }
+
+    update!(note {
+        trashed_at: stamp.at,
+        trashed_by: stamp.author,
+    })
+    .await?;
+    record(note, SpaceEventKind::NoteTrashed, stamp).await
 }
 
 pub struct RestoreNote {
@@ -68,7 +72,7 @@ impl NoteOperation for RestoreNote {
     }
 
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<()> {
-        let stamp = permit.stamp();
+        let stamp = NoteStamp::web(permit.stamp());
         let mut note = in_trash_of(permit, self.space)?;
         if note.trashed_at.is_none() {
             return Ok(());
@@ -100,7 +104,7 @@ impl NoteOperation for PurgeNote {
     }
 
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<()> {
-        let stamp = permit.stamp();
+        let stamp = NoteStamp::web(permit.stamp());
         let note = in_trash_of(permit, self.space)?;
         if note.trashed_at.is_none() {
             return Err(Refusal::NotFound.into());
@@ -174,12 +178,20 @@ async fn forget_in_history(note: &Note) -> laravel::Result<()> {
     Ok(())
 }
 
-async fn record(note: &Note, kind: SpaceEventKind, stamp: Stamp) -> laravel::Result<()> {
-    let change = Change::Text {
+async fn record(note: &Note, kind: SpaceEventKind, stamp: NoteStamp) -> laravel::Result<()> {
+    let detail = serde_json::json!(Change::Text {
         from: None,
         to: Some(note.number.to_string()),
-    };
-
-    let event = SpaceEvent::record(note.space_id, kind, stamp.author(), stamp.client(), None, Some(change)).await?;
+    });
+    let event = create!(SpaceEvent {
+        space_id: note.space_id,
+        kind,
+        actor_id: stamp.author,
+        client: stamp.client,
+        credential_id: stamp.credential,
+        detail,
+        created_at: stamp.at,
+    })
+    .await?;
     super::changes::trash(event).await
 }
