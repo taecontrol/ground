@@ -18,7 +18,6 @@ pub(super) fn tool() -> Value {
             "id":{"type":"integer"},"name":{"type":"string"},"kind":{"enum":["person","agent"]},"client":{"type":"string"}}},
         "recipient":{"type":"integer"},"revision":{"type":"integer"},"active":{"type":"boolean"},
         "action":{"enum":["requested","updated","saved","snoozed","processed","withdrawn","replied","assigned","unassigned","completed"]},
-        "snoozed_until":{"type":"string","format":"date"},
         "reply_to_revision":{"type":"integer","description":"The request revision this recipient saw on this note."},
         "reply":{"type":"string"},
         "at":{"type":"string","format":"date-time"},"text_version":{"type":"integer"},"card_version":{"type":"integer"},
@@ -233,7 +232,7 @@ fn page(permit: &AgentPermit, window: &Window, upper: i64) -> db::Builder {
             db::raw!(
                 "CASE WHEN ar.id IS NULL THEN c.detail ELSE jsonb_strip_nulls(jsonb_build_object(
                 'recipient', ar.recipient_id, 'revision', ar.revision, 'action', ar.action, 'active', ar.active,
-                'snoozed_until', ar.snoozed_until, 'reply', ar.reply, 'reply_to_revision', ar.reply_to_revision,
+                'reply', ar.reply, 'reply_to_revision', ar.reply_to_revision,
                 'text_version', ar.text_version, 'card_version', ar.card_version)) END"
             )
             .alias("detail"),

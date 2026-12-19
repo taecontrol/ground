@@ -348,6 +348,20 @@ async fn both_agents_find_the_reply_between_moves_even_after_a_new_request(app: 
     };
     ask(0, 0, "Send the quote").await?;
     let seen = ask(1, 1, "Send the $500 quote to both contacts").await?;
+    let conflicting = Change {
+        recipient_id,
+        previous: seen.revision,
+        action: "replied",
+        reply: Some("Yes, both.".into()),
+        proposal: Some("Send an $800 quote".into()),
+        ..Change::default()
+    };
+    assert!(
+        conflicting
+            .record(&note, (recipient_id, "web", None, laravel::now().timestamp()))
+            .await
+            .is_err()
+    );
     let answer = Change {
         recipient_id,
         previous: seen.revision,
@@ -461,6 +475,7 @@ async fn reassignment_preserves_a_snoozed_question_and_completion_clears_every_r
     );
     update(3, json!({"kind":"create","state":1,"assignee":other})).await;
     let before = changes(&app, &c, start()).await;
+    assert!(!before.to_string().contains("2027-01-10"));
     update(4, json!({"kind":"state","state":3})).await;
     let after = changes(&app, &c, json!({"cursor":before["next_cursor"]})).await;
     let completed = after["changes"]

@@ -37,7 +37,8 @@ pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
             table.check("attention_active_reasons", db::raw!("active = (assigned OR explicit)"));
             table.check("attention_reply_answers_request", db::raw!(
                 "(action = 'replied' AND NOT active AND reply IS NOT NULL AND reply_to_revision IS NOT NULL
-                     AND reply_to_revision = revision - 1)
+                     AND reply_to_revision = revision - 1 AND message IS NULL AND proposal IS NULL
+                     AND conversation_url IS NULL AND snoozed_until IS NULL)
                  OR (action <> 'replied' AND reply IS NULL AND reply_to_revision IS NULL)"
             ));
         })
