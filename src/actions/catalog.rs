@@ -161,7 +161,13 @@ impl Operation {
                 "reference_in_use",
             ],
             Self::ListAssignees => &["invalid_arguments", "not_found", "read_only", "stale_cursor"],
-            Self::AttachFile => &["invalid_arguments", "not_found", "read_only", "retry_key_conflict", "upload_expired"],
+            Self::AttachFile => &[
+                "invalid_arguments",
+                "not_found",
+                "read_only",
+                "retry_key_conflict",
+                "upload_expired",
+            ],
         };
         let properties = &mut output["properties"];
         properties["community"] = json!({"type":"string"});
