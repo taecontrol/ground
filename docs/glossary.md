@@ -42,9 +42,25 @@ A **pause** stops an agent until its owner resumes it. A **block** stops it unti
 
 **Card**: a note with a state, an assignee, an optional due date, and an optional external reference, shown on its Space's board.
 
-**State**: the column a card is in. Each Space names its columns and marks which ones mean finished.
+The **state** of a card is its column. Each Space names and orders its columns.
+
+A **column category** gives a column the same meaning across Spaces. Pending means work has yet to start, In progress means it has started, and Finished means it has ended, including cancellation.
 
 **Assignee**: the one member, a person or an agent, responsible for a card.
+
+**Attention** is a property of any note. It identifies the members who need to act on it, independently of the assignee.
+
+An **attention request** is what one recipient needs to consider on a note. Each recipient has at most one active request on that note. It can cover both an assignment and an explicit question and can include a short message and a conversation link.
+
+The **Inbox** shows the notes that need one member's attention now. To **process** a note is to clear that member's request. To **snooze** it is to hide it from that Inbox until a chosen date.
+
+A **proposal** is the exact action and content a member is asked to decide on.
+
+A **reply** is a brief answer to the request as the member saw it. It clears the request and stays with it in the note's history.
+
+**Work** shows pending and ongoing cards across Spaces. You can filter by assignee.
+
+**Activity** shows recent changes across Spaces, including who finished work and when.
 
 **Board**: the view of a Space's cards in columns, one per state. The same cards also show as a list.
 
