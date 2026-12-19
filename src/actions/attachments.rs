@@ -13,7 +13,7 @@ use crate::actions::notes::{Writer, members, writer};
 use crate::jobs::ForgetAttachments;
 use crate::models::{Attachment, Note};
 
-const LONGEST_NAME: usize = 255;
+pub(super) const LONGEST_NAME: usize = 255;
 
 #[derive(Serialize)]
 pub struct File {

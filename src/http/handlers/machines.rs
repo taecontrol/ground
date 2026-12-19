@@ -114,10 +114,7 @@ pub async fn upload(request: Request) -> laravel::Result<Response> {
         None => crate::actions::attach_file::expired_result().await?,
     };
     let status = catalog::status(&body);
-    Ok(Json(body)
-        .with_status(status)
-        .with_header("cache-control", "private, no-store")
-        .with_header("referrer-policy", "no-referrer"))
+    Ok(Json(body).with_status(status))
 }
 
 pub async fn stream(request: Request) -> laravel::Result<Response> {

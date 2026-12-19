@@ -1,7 +1,7 @@
 # ADR-0007: Ground serves every attachment itself, from private storage
 
 Date: 2026-12-18
-Status: Accepted. [ADR 0014](0014-temporary-downloads-check-the-original-connection.md) supersedes the ban on links for large attachments that agents request.
+Status: Accepted. [ADR 0014](0014-temporary-downloads-check-the-original-connection.md) allows temporary download links for large attachments. [ADR 0015](0015-upload-links-bind-one-file-to-one-note.md) allows temporary upload links for one file and one note.
 
 ## Context
 

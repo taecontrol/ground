@@ -298,7 +298,7 @@ async fn upload_url_streams_large_and_unicode_files_verifies_digest_and_replays(
     let path = upload_path(url);
 
     let wrong = app
-        .post(&path)
+        .put(&path)
         .header("accept", "application/json")
         .attach(
             "file",
@@ -313,7 +313,7 @@ async fn upload_url_streams_large_and_unicode_files_verifies_digest_and_replays(
     assert_eq!(stored_files().await?.len(), 0);
 
     let missing_field = app
-        .post(&path)
+        .put(&path)
         .header("accept", "application/json")
         .json(json!({"file":"not-multipart"}))
         .await;
@@ -322,14 +322,14 @@ async fn upload_url_streams_large_and_unicode_files_verifies_digest_and_replays(
     assert_eq!(missing_field.json()["error"]["field"], "file");
 
     let over_file = app
-        .post(&path)
+        .put(&path)
         .header("accept", "application/json")
         .attach("file", Attachment::fake("big.bin", 25 * 1024 + 1))
         .await;
     over_file.assert_unprocessable();
     assert_eq!(over_file.json()["error"]["code"], "invalid_arguments");
 
-    app.post(&path)
+    app.put(&path)
         .header("accept", "application/json")
         .attach("file", Attachment::fake("huge.bin", 27 * 1024))
         .await
@@ -337,11 +337,11 @@ async fn upload_url_streams_large_and_unicode_files_verifies_digest_and_replays(
     assert_eq!(stored_files().await?.len(), 0);
 
     let (first, second) = tokio::join!(
-        app.post(&path).header("accept", "application/json").attach(
+        app.put(&path).header("accept", "application/json").attach(
             "file",
             Attachment::from_data(big.clone(), "untrusted.jpg").mime("image/jpeg"),
         ),
-        app.post(&path).header("accept", "application/json").attach(
+        app.put(&path).header("accept", "application/json").attach(
             "file",
             Attachment::from_data(big.clone(), "untrusted.jpg").mime("image/jpeg"),
         ),
@@ -361,7 +361,7 @@ async fn upload_url_streams_large_and_unicode_files_verifies_digest_and_replays(
     assert_eq!(replay_http.json(), saved);
 
     let replay_upload = app
-        .post(&path)
+        .put(&path)
         .header("accept", "application/json")
         .attach("file", Attachment::from_data(big.clone(), "again.bin"))
         .await;
@@ -370,12 +370,22 @@ async fn upload_url_streams_large_and_unicode_files_verifies_digest_and_replays(
     assert_eq!(stored_files().await?.len(), 1);
 
     let replay_wrong = app
-        .post(&path)
+        .put(&path)
         .header("accept", "application/json")
         .attach("file", Attachment::from_data(b"not matching".to_vec(), "again.bin"))
         .await;
     replay_wrong.assert_unprocessable();
     assert_eq!(replay_wrong.json()["error"]["code"], "invalid_arguments");
+    assert_eq!(replay_wrong.json(), wrong.json());
+    let replay_missing = app.put(&path).json(json!({})).await;
+    replay_missing.assert_unprocessable();
+    assert_eq!(replay_missing.json(), missing_field.json());
+    let replay_oversized = app
+        .put(&path)
+        .attach("file", Attachment::fake("big.bin", 25 * 1024 + 1))
+        .await;
+    replay_oversized.assert_unprocessable();
+    assert_eq!(replay_oversized.json(), over_file.json());
 
     let read = invoke(&app, &mcp, "read_note", json!({"number":number})).await;
     assert_eq!(read["note"]["files"].as_array().unwrap().len(), 1);
@@ -397,13 +407,13 @@ async fn upload_url_streams_large_and_unicode_files_verifies_digest_and_replays(
     .await;
     let unicode_path = upload_path(unicode_issue["upload_url"].as_str().unwrap());
     let unicode_saved = app
-        .post(&unicode_path)
+        .put(&unicode_path)
         .header("accept", "application/json")
         .attach("file", Attachment::from_data(unicode_bytes.to_vec(), "ignored.txt"))
         .await;
     unicode_saved.assert_ok();
     let unicode_replay = app
-        .post(&unicode_path)
+        .put(&unicode_path)
         .header("accept", "application/json")
         .attach("file", Attachment::from_data(unicode_bytes.to_vec(), "ignored.txt"))
         .await;
@@ -427,7 +437,7 @@ async fn upload_url_streams_large_and_unicode_files_verifies_digest_and_replays(
         json!({"number":number,"name":escaped_name,"sha256":sha256_hex(unicode_bytes)}),
     )
     .await;
-    app.post(upload_path(escaped_issue["upload_url"].as_str().unwrap()))
+    app.put(upload_path(escaped_issue["upload_url"].as_str().unwrap()))
         .header("accept", "application/json")
         .attach("file", Attachment::from_data(unicode_bytes.to_vec(), "ignored.txt"))
         .await
@@ -450,13 +460,13 @@ async fn upload_url_streams_large_and_unicode_files_verifies_digest_and_replays(
     )
     .await;
     let up_a = app
-        .post(upload_path(ticket_a["upload_url"].as_str().unwrap()))
+        .put(upload_path(ticket_a["upload_url"].as_str().unwrap()))
         .header("accept", "application/json")
         .attach("file", Attachment::from_data(race_bytes.to_vec(), "a.txt"))
         .await;
     up_a.assert_ok();
     let up_b = app
-        .post(upload_path(ticket_b["upload_url"].as_str().unwrap()))
+        .put(upload_path(ticket_b["upload_url"].as_str().unwrap()))
         .header("accept", "application/json")
         .attach("file", Attachment::from_data(race_bytes.to_vec(), "b.txt"))
         .await;
@@ -523,7 +533,7 @@ async fn upload_endpoint_enforces_origin_purpose_expiry_and_live_credentials_bef
     .await;
     let upload_url = upload_path(issued["upload_url"].as_str().unwrap());
 
-    app.post(&upload_url)
+    app.put(&upload_url)
         .header("origin", "https://evil.example")
         .attach("file", Attachment::from_data(payload.to_vec(), "hello.txt"))
         .await
@@ -550,7 +560,7 @@ async fn upload_endpoint_enforces_origin_purpose_expiry_and_live_credentials_bef
             .to_owned();
     let download_as_upload = upload_path(&download_url).replace("/downloads?", "/uploads?");
 
-    let expected_expired = app.post("/uploads").await;
+    let expected_expired = app.put("/uploads").await;
     expected_expired.assert_status(410);
     assert_eq!(
         expected_expired.json()["error"],
@@ -567,7 +577,7 @@ async fn upload_endpoint_enforces_origin_purpose_expiry_and_live_credentials_bef
         download_as_upload,
     ] {
         let reply = app
-            .post(&bad_path)
+            .put(&bad_path)
             .header("content-type", "multipart/form-data; boundary=broken")
             .body("--broken\r\nnot-closed")
             .await;
@@ -582,7 +592,7 @@ async fn upload_endpoint_enforces_origin_purpose_expiry_and_live_credentials_bef
             .await
             .assert_no_content();
         let suspended = app
-            .post(&upload_url)
+            .put(&upload_url)
             .attach("file", Attachment::from_data(payload.to_vec(), "hello.txt"))
             .await;
         suspended.assert_status(410);
@@ -595,7 +605,7 @@ async fn upload_endpoint_enforces_origin_purpose_expiry_and_live_credentials_bef
 
     app.travel(15.minutes());
     let expired_reply = app
-        .post(&upload_url)
+        .put(&upload_url)
         .attach("file", Attachment::from_data(payload.to_vec(), "hello.txt"))
         .await;
     expired_reply.assert_status(410);
@@ -630,7 +640,7 @@ async fn upload_endpoint_enforces_origin_purpose_expiry_and_live_credentials_bef
         .await
         .assert_no_content();
     let revoked = app
-        .post(&fresh_url)
+        .put(&fresh_url)
         .attach("file", Attachment::from_data(payload.to_vec(), "hello.txt"))
         .await;
     revoked.assert_status(410);
@@ -641,7 +651,7 @@ async fn upload_endpoint_enforces_origin_purpose_expiry_and_live_credentials_bef
         .await
         .assert_no_content();
     let owner_gone = app
-        .post(&second_url)
+        .put(&second_url)
         .attach("file", Attachment::from_data(payload.to_vec(), "hello2.txt"))
         .await;
     owner_gone.assert_status(410);
@@ -663,7 +673,7 @@ async fn upload_endpoint_enforces_origin_purpose_expiry_and_live_credentials_bef
     let clamped_url = upload_path(clamped["upload_url"].as_str().unwrap());
     app.travel(5.minutes());
     let clamped_expired = app
-        .post(&clamped_url)
+        .put(&clamped_url)
         .attach("file", Attachment::from_data(payload.to_vec(), "late.txt"))
         .await;
     clamped_expired.assert_status(410);
@@ -713,7 +723,7 @@ async fn permissions_removal_trash_purge_and_storage_failure_preserve_invariants
 
     grant(&app, &owner, &billing, agent).await;
     let read_only_upload = app
-        .post(&pending_url)
+        .put(&pending_url)
         .attach("file", Attachment::from_data(payload.to_vec(), "pending.csv"))
         .await;
     read_only_upload.assert_forbidden();
@@ -755,7 +765,7 @@ async fn permissions_removal_trash_purge_and_storage_failure_preserve_invariants
     trashed_replay.assert_not_found();
     assert_eq!(trashed_replay.json()["error"]["code"], "not_found");
     let trashed_upload = app
-        .post(&pending_url)
+        .put(&pending_url)
         .attach("file", Attachment::from_data(payload.to_vec(), "pending.csv"))
         .await;
     trashed_upload.assert_not_found();
@@ -817,7 +827,7 @@ async fn permissions_removal_trash_purge_and_storage_failure_preserve_invariants
     )
     .await;
     let fail_upload = app
-        .post(upload_path(fail_ticket["upload_url"].as_str().unwrap()))
+        .put(upload_path(fail_ticket["upload_url"].as_str().unwrap()))
         .attach("file", Attachment::from_data(b"data".to_vec(), "fail2.txt"))
         .await;
     fail_upload.assert_status(500);

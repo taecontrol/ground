@@ -188,6 +188,9 @@ impl Operation {
     }
 
     async fn result(self) -> laravel::Result<Value> {
+        if matches!(self, Self::AttachFile) {
+            return attach_file::blank_result().await;
+        }
         let community = Community::query().first_or_fail().await?.name;
         let mut result = envelope(community);
         if matches!(self, Self::ListAssignees) {
@@ -198,10 +201,6 @@ impl Operation {
             Self::ReadNote | Self::CreateNote | Self::EditNote | Self::UpdateCard
         ) {
             result["note"] = Value::Null;
-        }
-        if matches!(self, Self::AttachFile) {
-            result["file"] = Value::Null;
-            result["upload_url"] = Value::Null;
         }
         if matches!(self, Self::SearchNotes) {
             result["hits"] = json!([]);

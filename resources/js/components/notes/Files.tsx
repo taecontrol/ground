@@ -7,7 +7,7 @@ import { fill, useLocale } from '@/i18n/locale';
 import type { Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import type { Locale, NoteFile } from '@/types';
-import { AgentBadge, fullTime, shortTime } from './Attribution';
+import { AgentBadge, clientName, fullTime, shortTime } from './Attribution';
 import { dismiss, focused, remove, retry, useShelf, type Upload } from './uploads';
 
 type Kept = NoteFile & { key: string; fresh: boolean };
@@ -233,7 +233,7 @@ function FileSlip({
                 href={url}
                 {...main}
                 data-main=""
-                title={`${file.name}\n${sizeOf(file.size, locale)} · ${file.by.name} · ${fullTime(file.at, locale)}`}
+                title={`${file.name}\n${sizeOf(file.size, locale)} · ${file.by.name} · ${clientName(file.by, copy)} · ${fullTime(file.at, locale)}`}
                 className="flex min-w-0 flex-1 items-center gap-3 outline-none after:absolute after:inset-[-1px] after:rounded-field focus-visible:after:outline-3 focus-visible:after:outline-offset-2 focus-visible:after:outline-focus"
             >
                 <span
@@ -250,10 +250,10 @@ function FileSlip({
                 </span>
                 <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <FileName name={file.name} />
-                    <span className="flex min-w-0 items-center gap-1.5 text-[13px] leading-snug text-sub">
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[13px] leading-snug text-sub">
                         <span className="flex-none tabular-nums">{sizeOf(file.size, locale)}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="min-w-0 truncate">{file.by.name}</span>
+                        <span className="min-w-0 wrap-anywhere">{file.by.name}</span>
                         <AgentBadge writer={file.by} />
                         <span aria-hidden="true">·</span>
                         <time dateTime={file.at} className="flex-none">

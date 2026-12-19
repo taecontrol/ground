@@ -13,19 +13,18 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncReadExt;
 
-use super::attachments::{self, Staged};
+use super::attachments::{self, LONGEST_NAME, Staged};
 use super::catalog::{Output, envelope, failure, invalid, positive_integer, retryable, space_ids_schema, uuid};
 use super::notes::{self, Rejected};
 use crate::access::credentials::{AgentPermit, Transfer, TransferTicket};
-use crate::access::{NoteAccess, NoteStamp, Refusal};
+use crate::access::{NoteStamp, Refusal};
 use crate::models::{Attachment, Community, Note, Receipt};
 
 const INLINE_BYTES: usize = 256 * 1024;
 const INLINE_ENCODED_LIMIT: usize = INLINE_BYTES.div_ceil(3) * 4;
-const LONGEST_NAME: usize = 255;
 const SNIFFED: usize = 8192;
 
-const DESCRIPTION: &str = "Attach a file to a note in a writable Space. Pass content (base64, up to 256 KiB decoded) to attach directly, or sha256 (64-character hex SHA-256 digest) to receive a temporary upload_url valid for up to fifteen minutes. POST the file as multipart/form-data field 'file' (up to 25 MiB; larger bodies return 413) to upload_url without credentials. Keep upload_url private. Generate a fresh retry_key UUID per attachment and reuse it with the same input if a reply is lost, even across connections of this agent. On upload_expired call attach_file again. Text and card versions stay unchanged.";
+const DESCRIPTION: &str = "Attach a file to a note in a writable Space. Pass content (base64, up to 256 KiB decoded) to attach directly, or sha256 (64-character hex SHA-256 digest) to receive a temporary upload_url valid for up to fifteen minutes. Send up to 25 MiB to upload_url with PUT, in the multipart/form-data field 'file'. Omit credentials. Ground returns 413 for requests over 26 MiB and 422 for files over 25 MiB within that request limit. Keep upload_url private. Generate a fresh retry_key UUID per attachment and reuse it with the same input if a reply is lost, even across connections of this agent. On upload_expired call attach_file again. Text and card versions stay unchanged.";
 
 pub(super) fn input() -> Value {
     json!({
@@ -86,23 +85,10 @@ impl PendingUpload {
     }
 }
 
-pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) -> laravel::Result<Output> {
+pub(super) async fn run(permit: AgentPermit, args: &Value, result: Value) -> laravel::Result<Output> {
     let Some(number) = positive_integer(&args["number"]) else {
         return Ok(Output::Ready(invalid(result, "number")));
     };
-    let (note, access) = match permit.for_edit(number).await {
-        Ok(pair) => pair,
-        Err(error) if matches!(error.downcast_ref::<Refusal>(), Some(Refusal::NotFound)) => {
-            return Ok(Output::Ready(failure(result, "not_found", "number")));
-        }
-        Err(error) => return Err(error),
-    };
-    if permit.expired() {
-        return Ok(Output::Ready(expired(result)));
-    }
-    let space = note.space_id;
-    result["spaces"] = json!([{"id": space}]);
-
     let retry_key = match args.get("retry_key") {
         None => None,
         Some(value) => match uuid(value) {
@@ -145,9 +131,11 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
         (None, None) => return Ok(Output::Ready(invalid(result, "arguments"))),
     };
 
-    match admit_write(note, &access, number, &name, &sha256, retry_key, result).await? {
-        Preflight::Replay(body) | Preflight::Refused(body) => Ok(Output::Ready(body)),
-        Preflight::Write { mut result, .. } => {
+    match preflight(&permit, number, &name, &sha256, retry_key, result).await? {
+        Preflight::Replay(result, id) => Ok(Output::Ready(attached(result, id))),
+        Preflight::Refused(body) => Ok(Output::Ready(body)),
+        Preflight::Write { note, mut result, .. } => {
+            let space = note.space_id;
             let key = retry_key.unwrap_or_else(Uuid::new_v4);
             let transfer = Transfer::Upload {
                 number,
@@ -188,14 +176,18 @@ pub(crate) async fn upload(ticket: TransferTicket, request: Request) -> laravel:
         let Some(permit) = ticket.redeem().await? else {
             return Ok(Preflight::Refused(expired(result)));
         };
-        preflight(&permit, number, &name, &sha256, key, result).await
+        preflight(&permit, number, &name, &sha256, Some(key), result).await
     })
     .await?;
 
-    let (space, result) = match step {
+    enum Destination {
+        Space(Uuid),
+        ExistingFile(Uuid),
+    }
+    let (destination, result) = match step {
         Preflight::Refused(body) => return Ok(body),
-        Preflight::Replay(result) => (None, result),
-        Preflight::Write { note, result, .. } => (Some(note.space_id), result),
+        Preflight::Replay(result, id) => (Destination::ExistingFile(id), result),
+        Preflight::Write { note, result, .. } => (Destination::Space(note.space_id), result),
     };
 
     let Some(file) = valid_file(&request).await? else {
@@ -205,8 +197,9 @@ pub(crate) async fn upload(ticket: TransferTicket, request: Request) -> laravel:
         return Ok(invalid(result, "file"));
     }
 
-    let Some(space) = space else {
-        return Ok(result);
+    let space = match destination {
+        Destination::ExistingFile(id) => return Ok(attached(result, id)),
+        Destination::Space(id) => id,
     };
     let id = str::uuid7();
     let disk = storage::disk(Attachment::DISK)?;
@@ -248,12 +241,8 @@ pub async fn publish(
         let Some(permit) = ticket.redeem().await? else {
             return Ok(Outcome::Discard(expired(result)));
         };
-        match preflight(&permit, *number, name, sha256, *key, result).await? {
-            Preflight::Write {
-                note,
-                stamp,
-                mut result,
-            } => {
+        match preflight(&permit, *number, name, sha256, Some(*key), result).await? {
+            Preflight::Write { note, stamp, result } => {
                 let (key_digest, input_digest) = digests(stamp.author, *key, *number, name, sha256);
                 let attachment = attachments::record(&note, staged, stamp).await?;
                 create!(Receipt {
@@ -266,10 +255,10 @@ pub async fn publish(
                     wrote: true,
                 })
                 .await?;
-                result["file"] = json!({"id": attachment.id});
-                Ok(Outcome::Created(result))
+                Ok(Outcome::Created(attached(result, attachment.id)))
             }
-            Preflight::Replay(body) | Preflight::Refused(body) => Ok(Outcome::Discard(body)),
+            Preflight::Replay(result, id) => Ok(Outcome::Discard(attached(result, id))),
+            Preflight::Refused(body) => Ok(Outcome::Discard(body)),
         }
     })
     .await;
@@ -300,7 +289,7 @@ enum Preflight {
         stamp: NoteStamp,
         result: Value,
     },
-    Replay(Value),
+    Replay(Value, Uuid),
     Refused(Value),
 }
 
@@ -309,7 +298,7 @@ async fn preflight(
     number: i64,
     name: &str,
     sha256: &str,
-    key: Uuid,
+    retry_key: Option<Uuid>,
     mut result: Value,
 ) -> laravel::Result<Preflight> {
     let (note, access) = match permit.for_edit(number).await {
@@ -323,27 +312,12 @@ async fn preflight(
         return Ok(Preflight::Refused(expired(result)));
     }
     result["spaces"] = json!([{"id": note.space_id}]);
-    admit_write(note, &access, number, name, sha256, Some(key), result).await
-}
-
-async fn admit_write(
-    note: Note,
-    access: &NoteAccess,
-    number: i64,
-    name: &str,
-    sha256: &str,
-    retry_key: Option<Uuid>,
-    mut result: Value,
-) -> laravel::Result<Preflight> {
     if let Some(key) = retry_key {
         let (key_digest, input_digest) = digests(access.author(), key, number, name, sha256);
         match notes::receipt(&key_digest, &input_digest).await {
             Ok(Some(receipt)) => {
                 return Ok(match (receipt.note_id, receipt.attachment_id) {
-                    (Some(note_id), Some(file)) if note_id == note.id => {
-                        result["file"] = json!({"id": file});
-                        Preflight::Replay(result)
-                    }
+                    (Some(note_id), Some(file)) if note_id == note.id => Preflight::Replay(result, file),
                     _ => {
                         result["spaces"] = json!([]);
                         Preflight::Refused(failure(result, "not_found", "number"))
@@ -367,12 +341,17 @@ async fn admit_write(
     })
 }
 
-async fn blank_result() -> laravel::Result<Value> {
+pub(super) async fn blank_result() -> laravel::Result<Value> {
     let community = Community::query().first().await?.map(|c| c.name).unwrap_or_default();
     let mut result = envelope(community);
     result["file"] = Value::Null;
     result["upload_url"] = Value::Null;
     Ok(result)
+}
+
+fn attached(mut result: Value, id: Uuid) -> Value {
+    result["file"] = json!({"id": id});
+    result
 }
 
 fn expired(result: Value) -> Value {

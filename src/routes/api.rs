@@ -18,7 +18,7 @@ pub fn routes(route: &mut Router) {
     route.get("/api", machines::api);
     route.get("/downloads", machines::download);
     route
-        .post("/uploads", machines::upload)
+        .put("/uploads", machines::upload)
         .middleware(require_upload_ticket)
         .middleware(LimitUploads::megabytes(26))
         .middleware(Timeout::after(10.minutes()));
