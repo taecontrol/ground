@@ -155,16 +155,15 @@ impl NoteOperation for OpenFile {
     }
 
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<Attachment> {
-        Ok(Attachment::query()
-            .filter(
-                Attachment::id.eq(self.attachment)
-                    & Attachment::note_id.eq(permit.note().id)
-                    & Attachment::removed_at.is_null(),
-            )
-            .first()
-            .await?
-            .ok_or(Refusal::NotFound)?)
+        Ok(active(permit.note(), self.attachment).await?.ok_or(Refusal::NotFound)?)
     }
+}
+
+pub(crate) async fn active(note: &Note, id: Uuid) -> laravel::Result<Option<Attachment>> {
+    Attachment::query()
+        .filter(Attachment::id.eq(id) & Attachment::note_id.eq(note.id) & Attachment::removed_at.is_null())
+        .first()
+        .await
 }
 
 pub async fn of(note: &Note) -> laravel::Result<Vec<File>> {

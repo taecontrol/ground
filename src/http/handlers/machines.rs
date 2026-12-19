@@ -1,5 +1,6 @@
 use super::oauth::issuer;
 use crate::access::credentials::{self, Admission, AgentPermit};
+use crate::access::credentials::{Transfer, TransferTicket};
 use crate::actions::catalog::{self, OPERATIONS, Operation};
 use laravel::db;
 use laravel::prelude::*;
@@ -19,9 +20,36 @@ pub async fn api_metadata() -> Json<Value> {
     metadata("api")
 }
 
+enum Reply {
+    Direct(Response),
+    Api(catalog::Output),
+    Mcp(Value, catalog::Output),
+}
+
+impl Reply {
+    async fn send(self) -> laravel::Result<Response> {
+        let response = match self {
+            Self::Direct(response) => response,
+            Self::Api(output) => {
+                let body = output.finish().await?;
+                let status = catalog::status(&body);
+                Json(body).with_status(status)
+            }
+            Self::Mcp(id, output) => {
+                let body = output.finish().await?;
+                let result = json!({"isError":!body["error"].is_null(),"content":[{"type":"text","text":body.to_string()}],"structuredContent":body});
+                Json(json!({"jsonrpc":"2.0","id":id,"result":result})).into_response()
+            }
+        };
+        Ok(response.with_header("cache-control", "no-store"))
+    }
+}
+
 pub async fn api(request: Request) -> laravel::Result<Response> {
     protected(request, "api", |_, permit| async move {
-        Ok(Json(json!({"agent_id":permit.agent(),"credential_id":permit.credential()})).into_response())
+        Ok(Reply::Direct(
+            Json(json!({"agent_id":permit.agent(),"credential_id":permit.credential()})).into_response(),
+        ))
     })
     .await
 }
@@ -32,16 +60,55 @@ pub async fn run(request: Request, operation: Operation) -> laravel::Result<Resp
             Some(bytes) if !bytes.is_empty() => serde_json::from_slice(bytes).unwrap_or(Value::Null),
             _ => json!({}),
         };
-        let body = operation.run(permit, &args).await?;
-        let status = catalog::status(&body);
-        Ok(Json(body).with_status(status))
+        operation.run(permit, &args).await.map(Reply::Api)
     })
     .await
 }
 
+pub(crate) fn transfer_ticket(request: &Request) -> Option<TransferTicket> {
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Query {
+        ticket: String,
+    }
+    let raw = request.uri().query().filter(|q| q.len() <= 2048)?;
+    let query: Query = serde_urlencoded::from_str(raw).ok()?;
+    TransferTicket::open(&query.ticket)
+}
+
+pub async fn download(request: Request) -> laravel::Result<Response> {
+    let response = if request.header("origin").is_some_and(|origin| origin != issuer()) {
+        Response::new(StatusCode::FORBIDDEN)
+    } else if let Some(ticket) = transfer_ticket(&request) {
+        let Transfer::Download { number, file } = *ticket.transfer();
+        let attachment = db::transaction(async |_| {
+            if let Some(permit) = ticket.redeem().await?
+                && let Some((_, note)) = permit.read_note(number).await?
+                && let Some(attachment) = crate::actions::attachments::active(&note, file).await?
+                && !permit.expired()
+            {
+                return Ok(Some(attachment));
+            }
+            Ok(None)
+        })
+        .await?;
+        match attachment {
+            Some(file) => super::attachments::serve(file)?,
+            None => Response::new(StatusCode::NOT_FOUND),
+        }
+    } else {
+        Response::new(StatusCode::NOT_FOUND)
+    };
+    Ok(response
+        .with_header("cache-control", "private, no-store")
+        .with_header("referrer-policy", "no-referrer"))
+}
+
 pub async fn stream(request: Request) -> laravel::Result<Response> {
     protected(request, "mcp", |_, _| async {
-        Ok(Response::new(StatusCode::METHOD_NOT_ALLOWED).with_header("allow", "POST"))
+        Ok(Reply::Direct(
+            Response::new(StatusCode::METHOD_NOT_ALLOWED).with_header("allow", "POST"),
+        ))
     })
     .await
 }
@@ -50,7 +117,7 @@ pub async fn mcp(request: Request) -> laravel::Result<Response> {
     protected(request, "mcp", rpc).await
 }
 
-async fn protected<F: Future<Output = laravel::Result<Response>> + Send>(
+async fn protected<F: Future<Output = laravel::Result<Reply>> + Send>(
     request: Request,
     path: &str,
     respond: impl FnOnce(Request, AgentPermit) -> F + Send,
@@ -72,27 +139,29 @@ async fn protected<F: Future<Output = laravel::Result<Response>> + Send>(
                 format!("Bearer resource_metadata=\"{base}/.well-known/oauth-protected-resource/{path}\""),
             ),
             Admission::Suspended => Json(json!({"error":"agent_suspended"})).with_status(StatusCode::FORBIDDEN),
-            Admission::Granted(permit) => respond(request, permit).await?,
+            Admission::Granted(permit) => return respond(request, permit).await,
         };
-        Ok(response.with_header("cache-control", "no-store"))
+        Ok(Reply::Direct(response))
     })
+    .await?
+    .send()
     .await
 }
 
-async fn rpc(request: Request, permit: AgentPermit) -> laravel::Result<Response> {
+async fn rpc(request: Request, permit: AgentPermit) -> laravel::Result<Reply> {
     let Some(message) = request.content().and_then(|b| serde_json::from_slice::<Value>(b).ok()) else {
-        return Ok(Response::new(StatusCode::BAD_REQUEST));
+        return Ok(Reply::Direct(Response::new(StatusCode::BAD_REQUEST)));
     };
     let id = &message["id"];
     let method = message["method"].as_str().unwrap_or_default();
     if message["jsonrpc"] != "2.0" || method.is_empty() {
-        return Ok(Response::new(StatusCode::BAD_REQUEST));
+        return Ok(Reply::Direct(Response::new(StatusCode::BAD_REQUEST)));
     }
     if method.starts_with("notifications/") && message.get("id").is_none() {
-        return Ok(Response::new(StatusCode::ACCEPTED));
+        return Ok(Reply::Direct(Response::new(StatusCode::ACCEPTED)));
     }
     if !id.is_string() && !id.is_number() {
-        return Ok(Response::new(StatusCode::BAD_REQUEST));
+        return Ok(Reply::Direct(Response::new(StatusCode::BAD_REQUEST)));
     }
     let result = match method {
         "initialize" => {
@@ -111,14 +180,16 @@ async fn rpc(request: Request, permit: AgentPermit) -> laravel::Result<Response>
                 return Ok(rpc_error(id, -32602, "Unknown tool"));
             };
             let empty = json!({});
-            let body = operation.run(permit, params.get("arguments").unwrap_or(&empty)).await?;
-            json!({"isError":!body["error"].is_null(),"content":[{"type":"text","text":body.to_string()}],"structuredContent":body})
+            let output = operation.run(permit, params.get("arguments").unwrap_or(&empty)).await?;
+            return Ok(Reply::Mcp(id.clone(), output));
         }
         _ => return Ok(rpc_error(id, -32601, "Method not found")),
     };
-    Ok(Json(json!({"jsonrpc":"2.0","id":id,"result":result})).into_response())
+    Ok(Reply::Direct(
+        Json(json!({"jsonrpc":"2.0","id":id,"result":result})).into_response(),
+    ))
 }
 
-fn rpc_error(id: &Value, code: i32, message: &str) -> Response {
-    Json(json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})).into_response()
+fn rpc_error(id: &Value, code: i32, message: &str) -> Reply {
+    Reply::Direct(Json(json!({"jsonrpc":"2.0","id":id,"error":{"code":code,"message":message}})).into_response())
 }

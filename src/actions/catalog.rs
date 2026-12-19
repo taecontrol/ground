@@ -28,6 +28,20 @@ pub const OPERATIONS: [Operation; 6] = [
     Operation::SearchNotes,
 ];
 
+pub(crate) enum Output {
+    Ready(Value),
+    File(read_note::FilePage),
+}
+
+impl Output {
+    pub(crate) async fn finish(self) -> laravel::Result<Value> {
+        match self {
+            Self::Ready(body) => Ok(body),
+            Self::File(page) => page.read().await,
+        }
+    }
+}
+
 impl Operation {
     pub fn name(self) -> &'static str {
         match self {
@@ -51,6 +65,7 @@ impl Operation {
             json!({"type":"object","properties":{"cursor":{"type":"string"}},"additionalProperties":false});
         if matches!(self, Self::ReadNote) {
             schema["required"] = json!(["number"]);
+            schema["properties"]["file"] = json!({"type":"string","format":"uuid","description":"An ID from note.files. Return this file instead of the note."});
             schema["properties"]["number"] = json!({"type":"integer","minimum":1});
         }
         if matches!(self, Self::SearchNotes) {
@@ -101,10 +116,13 @@ impl Operation {
             detail["at"] = json!({"type":"string","format":"date-time"});
         }
         output["required"] = json!(properties.as_object().unwrap().keys().collect::<Vec<_>>());
+        if matches!(self, Self::ReadNote) {
+            output["properties"]["file"] = read_note::file_schema();
+        }
         tool
     }
 
-    pub async fn run(self, permit: AgentPermit, args: &Value) -> laravel::Result<Value> {
+    async fn result(self) -> laravel::Result<Value> {
         let community = Community::query().first_or_fail().await?.name;
         let mut result = json!({"community":community,"notice":NOTICE,"spaces":[],"next_cursor":null,"error":null});
         if matches!(self, Self::ReadNote | Self::CreateNote | Self::EditNote) {
@@ -118,21 +136,30 @@ impl Operation {
             result["changes"] = json!([]);
             result["caught_up"] = json!(false);
         }
+        Ok(result)
+    }
+
+    pub(crate) async fn run(self, permit: AgentPermit, args: &Value) -> laravel::Result<Output> {
+        let result = self.result().await?;
         let Some(fields) = args.as_object() else {
-            return Ok(invalid(result, "arguments"));
+            return Ok(Output::Ready(invalid(result, "arguments")));
         };
         let input = self.input();
         if let Some(key) = fields.keys().find(|k| input["properties"].get(*k).is_none()) {
-            return Ok(invalid(result, if key.len() <= 80 { key } else { "arguments" }));
+            return Ok(Output::Ready(invalid(
+                result,
+                if key.len() <= 80 { key } else { "arguments" },
+            )));
         }
         match self {
             Self::ListChanges => list_changes::run(permit, args, result).await,
             Self::ListSpaces => list_spaces::run(permit, args, result).await,
-            Self::ReadNote => read_note::run(permit, args, result).await,
+            Self::ReadNote => return read_note::run(permit, args, result).await,
             Self::EditNote => edit_note::run(permit, args, result).await,
             Self::CreateNote => create_note::run(permit, args, result).await,
             Self::SearchNotes => search_notes::run(permit, args, result).await,
         }
+        .map(Output::Ready)
     }
 }
 
