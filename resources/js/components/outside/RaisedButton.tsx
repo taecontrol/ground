@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn';
 const raised = cn(
     'min-h-[58px] w-full rounded-button bg-white px-[22px] py-3 text-[18px] font-bold tracking-[-0.012em] text-field',
     'shadow-[0_5px_0_var(--color-shade),0_9px_17px_#0a288f38]',
+    'relative hover:before:absolute hover:before:inset-x-0 hover:before:-inset-y-[3px]',
     'motion-safe:transition-[translate,box-shadow] motion-safe:duration-150',
     'not-aria-busy:hover:-translate-y-[3px] not-aria-busy:hover:shadow-[0_8px_0_var(--color-shade),0_11px_18px_#0c29944d]',
     'not-aria-busy:active:translate-y-[3px] not-aria-busy:active:shadow-[0_2px_0_var(--color-shade)]',

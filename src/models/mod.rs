@@ -31,3 +31,5 @@ pub use security_event::{SecurityActor, SecurityEvent, SecurityEventKind};
 pub use space::{Space, SpaceMember, SpacePurge, State, Visibility};
 pub use space_event::{Change, SpaceEvent, SpaceEventKind};
 pub use webauthn_ceremony::{CeremonyPurpose, WebauthnCeremony};
+mod credential;
+pub use credential::{Credential, OAuthClient, OAuthDecision};

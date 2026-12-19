@@ -14,17 +14,21 @@ impl Operation for CreateAgent {
     const RULE: Rule = Rule::Anyone;
     const CHANGES_MEMBERSHIP: bool = true;
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<i64> {
-        let agent = create!(Agent {
-            member: Member {
-                kind: MemberKind::Agent,
-                name: self.name.clone()
-            },
-            owner_id: permit.actor().member_id,
-        })
-        .await?;
-        record(&agent, self.name, permit.stamp()).await?;
-        Ok(agent.member_id)
+        create(self.name, permit.stamp()).await
     }
+}
+
+pub(super) async fn create(name: String, stamp: Stamp) -> laravel::Result<i64> {
+    let agent = create!(Agent {
+        member: Member {
+            kind: MemberKind::Agent,
+            name: name.clone()
+        },
+        owner_id: stamp.author(),
+    })
+    .await?;
+    record(&agent, name, stamp).await?;
+    Ok(agent.member_id)
 }
 
 pub enum Edit {
@@ -80,6 +84,7 @@ async fn record(agent: &Agent, name: String, stamp: Stamp) -> laravel::Result<()
 async fn remove(mut agent: Agent, stamp: Stamp) -> laravel::Result<()> {
     let name = agent.member.name.clone();
     update!(agent { removed_at: stamp.at() }).await?;
+    crate::access::credentials::end(agent.member_id, stamp).await?;
     record(&agent, name, stamp).await
 }
 
@@ -188,6 +193,7 @@ pub struct Listed {
     paused: bool,
     blocked: bool,
     grants: Option<Vec<Grant>>,
+    connections: Option<Vec<crate::access::credentials::Connection>>,
 }
 
 #[derive(Serialize)]
@@ -234,6 +240,7 @@ pub(super) async fn directory(
         })
         .collect::<Vec<_>>();
     spaces.sort_by_key(|s| s.space.name.to_lowercase());
+    let mut connections = crate::access::credentials::listed(permit).await?;
     let listed = agents
         .into_iter()
         .map(|a| Listed {
@@ -242,6 +249,8 @@ pub(super) async fn directory(
             name: a.member.name.clone(),
             paused: a.paused,
             blocked: a.blocked,
+            connections: (viewer == a.owner_id || permit.actor().is_admin)
+                .then(|| connections.remove(&a.member_id).unwrap_or_default()),
             grants: (viewer == a.owner_id).then(|| {
                 grants
                     .iter()
