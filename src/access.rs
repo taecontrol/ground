@@ -16,6 +16,7 @@ mod notes;
 mod spaces;
 
 pub use notes::{NoteOperation, NotePermit, execute_on_note};
+pub(crate) use spaces::CreatePermit;
 pub use spaces::{Reach, Reached, SpaceOperation, SpacePermit, SpaceRule, execute_in};
 
 #[derive(Clone)]

@@ -3,9 +3,10 @@ use laravel::inertia::Page;
 use laravel::prelude::*;
 use laravel::session::Session;
 use laravel::str::Uuid;
+use laravel::validation::Validate;
 
 use crate::access::{self, Evidence};
-use crate::actions::notes::{CreateNote, SaveNote, Saved, ShowNote};
+use crate::actions::notes::{CreateNote, NoteText, SaveNote, Saved, ShowNote};
 use crate::actions::trash::TrashNote;
 use crate::http::handlers::spaces;
 use crate::models::Person;
@@ -16,11 +17,8 @@ pub struct NewNote {
     pub card: Option<serde_json::Value>,
     pub opening: Uuid,
     pub request: Uuid,
-    #[validate(max_length(200), not_regex(r"\p{Cc}"))]
     pub title: String,
-    #[validate(max_length(200000), not_regex(r"\x00"))]
     pub body: String,
-    #[validate(max_items(30), distinct, each(required, max_length(60), not_regex(r"\p{Cc}")))]
     pub tags: Vec<String>,
 }
 
@@ -45,6 +43,12 @@ pub async fn store(
     Params(space): Params<Uuid>,
     Valid(input): Valid<NewNote>,
 ) -> laravel::Result<Json<Saved>> {
+    let text = NoteText {
+        title: input.title,
+        body: input.body,
+        tags: input.tags,
+    };
+    text.validate().await?;
     let create = CreateNote {
         card: input
             .card
@@ -54,9 +58,7 @@ pub async fn store(
         space,
         opening: input.opening,
         request: input.request,
-        title: input.title,
-        body: input.body,
-        tags: input.tags,
+        text,
     };
 
     Ok(Json(access::execute_in(Evidence::of(&person, &session), create).await?))

@@ -4,8 +4,9 @@ use std::marker::PhantomData;
 use laravel::db::{self, col};
 use laravel::str::Uuid;
 
+use super::credentials::AgentPermit;
 use super::{Admitted, Evidence, Permit, Refusal, Stamp, admit};
-use crate::models::{Member, Person, Space};
+use crate::models::{Access, Member, Person, Space};
 
 #[derive(Clone, Copy, PartialEq)]
 pub enum SpaceRule {
@@ -242,4 +243,59 @@ async fn lists() -> laravel::Result<HashMap<Uuid, Vec<i64>>> {
     }
 
     Ok(lists)
+}
+
+pub(crate) struct CreatePermit {
+    reached: Reached,
+    author: i64,
+    client: String,
+    credential: Option<i64>,
+    writable: bool,
+}
+
+impl CreatePermit {
+    pub(crate) fn reached(&self) -> &Reached {
+        &self.reached
+    }
+
+    pub(crate) fn author(&self) -> i64 {
+        self.author
+    }
+
+    pub(crate) fn stamp(&self) -> laravel::Result<(i64, &str, Option<i64>, laravel::time::Timestamp)> {
+        if !self.writable {
+            return Err(Refusal::NotOnList.into());
+        }
+        Ok((self.author, &self.client, self.credential, laravel::now().timestamp()))
+    }
+}
+
+impl AgentPermit {
+    pub(crate) async fn for_creation(self, space: Uuid) -> laravel::Result<CreatePermit> {
+        let visible = self.list_spaces().filter(col("s.id").eq(space));
+        if !visible.clone().exists().await? {
+            return Err(Refusal::NotFound.into());
+        }
+        let reached = lock_space(space, false).await?;
+        let grant: Access = visible.value("g.access").await?.ok_or(Refusal::NotFound)?;
+        Ok(CreatePermit {
+            writable: grant == Access::Write && reached.people.contains(&self.owner),
+            reached,
+            author: self.agent(),
+            credential: Some(self.credential()),
+            client: self.client,
+        })
+    }
+}
+
+impl SpacePermit<crate::actions::notes::CreateNote> {
+    pub(crate) fn for_creation(self) -> CreatePermit {
+        CreatePermit {
+            writable: self.may(SpaceRule::Write),
+            author: self.stamp.author(),
+            client: self.stamp.client().into(),
+            credential: None,
+            reached: self.reached,
+        }
+    }
 }

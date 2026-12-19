@@ -11,14 +11,18 @@ pub struct Note {
     pub number: i64,
     pub space_id: Uuid,
     pub created_by: i64,
-    pub created_client: Client,
+    pub created_client: String,
+    #[serde(skip)]
+    pub created_credential: Option<i64>,
     pub title: String,
     pub body: String,
     pub tags: Json<Vec<String>>,
     pub text_version: i32,
     pub text_group: i32,
     pub text_by: i64,
-    pub text_client: Client,
+    pub text_client: String,
+    #[serde(skip)]
+    pub text_credential: Option<i64>,
     pub text_at: Timestamp,
     pub text_opening: Option<Uuid>,
     #[default]
@@ -46,7 +50,9 @@ pub struct NoteVersion {
     pub text_version: i32,
     pub text_group: i32,
     pub text_by: i64,
-    pub text_client: Client,
+    pub text_client: String,
+    #[serde(skip)]
+    pub text_credential: Option<i64>,
     pub text_at: Timestamp,
     pub text_opening: Option<Uuid>,
     #[default]

@@ -268,7 +268,7 @@ export interface ListedSecurityEvent {
 export interface NoteWriter {
     name: string;
     kind: 'person' | 'agent';
-    client: 'web';
+    client: string;
 }
 
 export interface NoteRow {

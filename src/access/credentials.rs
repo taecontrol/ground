@@ -14,9 +14,10 @@ pub enum Admission {
 }
 
 pub struct AgentPermit {
-    owner: i64,
+    pub(super) owner: i64,
     agent: i64,
     credential: i64,
+    pub(super) client: String,
 }
 
 impl AgentPermit {
@@ -91,6 +92,7 @@ pub async fn admit(token: &str, resource: &str) -> laravel::Result<Admission> {
         owner: agent.owner_id,
         agent: agent.member_id,
         credential: credential.id,
+        client: credential.name,
     }))
 }
 

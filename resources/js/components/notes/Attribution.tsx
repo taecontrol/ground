@@ -5,7 +5,8 @@ import { cn } from '@/lib/cn';
 import { clock, day } from '@/lib/dates';
 import type { Locale, NoteWriter } from '@/types';
 
-export const clientName = (writer: NoteWriter, copy: Copy) => (writer.client === 'web' ? copy.webClient : '');
+export const clientName = (writer: NoteWriter, copy: Copy) =>
+    writer.kind === 'agent' ? writer.client : copy.webClient;
 
 export const fullTime = (at: string, locale: Locale) => `${day(at, locale)} · ${clock(at)}`;
 
@@ -79,7 +80,7 @@ export function EditLine({ by, at, edited, fresh = false }: EditLineProps) {
             <span className="wrap-anywhere">{edited ? fill(copy.editedBy, { name: by.name }) : copy.noteCreated}</span>
             {edited && <AgentBadge writer={by} />}
             <span aria-hidden="true">·</span>
-            <span>{clientName(by, copy)}</span>
+            <span className="min-w-0 wrap-anywhere">{clientName(by, copy)}</span>
             <span aria-hidden="true">·</span>
             <time dateTime={at}>{fullTime(at, locale)}</time>
         </div>
