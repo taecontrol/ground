@@ -12,6 +12,9 @@ use crate::access::{NoteOperation, NotePermit, Operation, Permit, Rule, SpaceRul
 use crate::actions::{citations, notes, notes::cards::Assignee};
 use crate::models::{Community, Space, State};
 
+pub(super) mod agent;
+
+#[derive(Serialize)]
 pub struct FindNotes {
     pub query: String,
     pub space: Option<Uuid>,
@@ -59,30 +62,39 @@ struct Hit {
     finished: bool,
 }
 
+fn search_spaces(spaces: Vec<Space>) -> BTreeMap<Uuid, SearchSpace> {
+    spaces
+        .into_iter()
+        .map(|space| {
+            (
+                space.id,
+                SearchSpace {
+                    name: space.name,
+                    purpose: space.purpose,
+                    states: space.states.0,
+                },
+            )
+        })
+        .collect()
+}
+
+fn current_notes() -> db::Builder {
+    db::table("notes").filter(col("trashed_at").is_null())
+}
+
 impl Operation for FindNotes {
     type Output = Results;
     const RULE: Rule = Rule::Anyone;
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Results> {
         let community = Community::query().first_or_fail().await?.name;
-        let spaces = Space::query()
-            .filter(Space::id.is_in(permit.readable_spaces()))
-            .get()
-            .await?
-            .into_iter()
-            .map(|space| {
-                (
-                    space.id,
-                    SearchSpace {
-                        name: space.name,
-                        purpose: space.purpose,
-                        states: space.states.0,
-                    },
-                )
-            })
-            .collect();
-        let visible =
-            db::table("notes").filter(col("space_id").is_in(permit.readable_spaces()) & col("trashed_at").is_null());
+        let spaces = search_spaces(
+            Space::query()
+                .filter(Space::id.is_in(permit.readable_spaces()))
+                .get()
+                .await?,
+        );
+        let visible = current_notes().filter(col("space_id").is_in(permit.readable_spaces()));
         let choices = visible
             .clone()
             .select(["tags", "assignee"])
@@ -95,18 +107,34 @@ impl Operation for FindNotes {
             .map(|(id, member)| (id, Assignee::from(member)))
             .collect();
         let tags = choices.into_iter().flat_map(|(tags, _)| tags.0).collect();
-        let mut results = Results {
+        let hits = if self.query.trim().is_empty() && !self.filtered() {
+            Vec::new()
+        } else {
+            self.hits(visible, &spaces, None).await?
+        };
+        Ok(Results {
             community,
             spaces,
             tags,
             assignees,
-            hits: vec![],
-        };
+            hits,
+        })
+    }
+}
+
+impl FindNotes {
+    async fn hits(
+        &self,
+        visible: db::Builder,
+        spaces: &BTreeMap<Uuid, SearchSpace>,
+        category: Option<&str>,
+    ) -> laravel::Result<Vec<Hit>> {
+        let mut hits = Vec::new();
         let Some(terms) = Terms::new(&self.query) else {
-            return Ok(results);
+            return Ok(hits);
         };
-        if terms.words.is_empty() && terms.number.is_none() && (!self.query.trim().is_empty() || !self.filtered()) {
-            return Ok(results);
+        if terms.words.is_empty() && terms.number.is_none() && !self.query.trim().is_empty() {
+            return Ok(hits);
         }
 
         let mut rows = visible
@@ -122,21 +150,20 @@ impl Operation for FindNotes {
             .select(["number", "space_id", "state", "title", "body", "tags"])
             .cursor::<Candidate>();
         while let Some(note) = rows.try_next().await? {
-            let Some(space) = results.spaces.get(&note.space_id) else {
+            let Some(space) = spaces.get(&note.space_id) else {
                 continue;
             };
             let state = space.states.iter().find(|state| Some(state.id) == note.state);
             if self.includes(state)
+                && category.is_none_or(|wanted| state.is_some_and(|s| s.category() == wanted))
                 && let Some(hit) = terms.hit(note, state.is_some_and(|s| s.finished))
             {
-                results.hits.push(hit);
+                hits.push(hit);
             }
         }
-        Ok(results)
+        Ok(hits)
     }
-}
 
-impl FindNotes {
     fn filtered(&self) -> bool {
         self.space.is_some()
             || self.tag.is_some()

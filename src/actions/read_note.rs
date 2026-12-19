@@ -1,4 +1,4 @@
-use super::catalog::{PAGE_BYTES, continuation, failure, invalid};
+use super::catalog::{failure, invalid, paginate, positive_integer, spaces_schema};
 use super::{attachments, citations, citations::Citable, notes};
 use crate::access::credentials::AgentPermit;
 use crate::support::secrets;
@@ -35,15 +35,14 @@ pub(super) fn tool() -> Value {
     json!({
         "title":"Read note","description":DESCRIPTION,
         "outputSchema":{"type":"object","properties":{
-            "spaces":{"type":"array","items":{"type":"object","required":["id","name"],
-                "properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"}}}},
+            "spaces":spaces_schema(),
             "note":{"type":["object","null"],"required":properties.as_object().unwrap().keys().collect::<Vec<_>>(),"properties":properties}
         }}
     })
 }
 
 pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) -> laravel::Result<Value> {
-    let Some(number) = note_number(&args["number"]) else {
+    let Some(number) = positive_integer(&args["number"]) else {
         return Ok(invalid(result, "number"));
     };
     let Some((space, note)) = permit.read_note(number).await? else {
@@ -55,7 +54,7 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
     cited_by.sort_unstable_by_key(|item| item.number);
     let files = attachments::of(&note).await?;
     let card = notes::cards::Card::of(&note, &members);
-    let page = json!({
+    let mut page = json!({
         "number":number,"title":note.title,"body":"","tags":[],"files":[],"citations":[],"cited_by":[],
         "origin":notes::writer(&members,note.created_by,note.created_client.clone()),"created_at":note.created_at,
         "by":notes::writer(&members,note.text_by,note.text_client.clone()),"at":note.text_at,
@@ -78,71 +77,30 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
         .chain(files.iter().map(|v| ("files", json!(v), None)))
         .chain(citations.iter().map(|(number, target)| {
             let title = target.as_ref().map(|n| &n.title);
-            ("citations", json!({"number":number,"title":title}), target.as_ref())
+            (
+                "citations",
+                json!({"number":number,"title":title}),
+                target.as_ref().map(source),
+            )
         }))
-        .chain(cited_by.iter().map(|v| ("cited_by", json!(v), Some(v))));
-    paginate(args, result, page, &revision, items)
-}
-
-fn note_number(value: &Value) -> Option<i64> {
-    if let Some(n) = value.as_i64() {
-        return (n > 0).then_some(n);
-    }
-    let n = value.as_f64()?;
-    (n > 0.0 && n.fract() == 0.0 && n < (1u64 << f64::MANTISSA_DIGITS) as f64).then_some(n as i64)
-}
-
-fn paginate<'a>(
-    args: &Value,
-    mut result: Value,
-    mut page: Value,
-    revision: &str,
-    items: impl Iterator<Item = (&'static str, Value, Option<&'a Citable>)>,
-) -> laravel::Result<Value> {
-    let start = if let Some(cursor) = args.get("cursor") {
-        let Some((offset, seen)) = cursor.as_str().and_then(continuation) else {
-            return Ok(invalid(result, "cursor"));
-        };
-        if seen != revision {
-            return Ok(failure(result, "stale_cursor", "cursor"));
-        }
-        offset
-    } else {
-        0
-    };
-
-    let mut bytes = result.to_string().len() + page.to_string().len() + 64;
+        .chain(cited_by.iter().map(|v| ("cited_by", json!(v), Some(source(v)))));
     let mut text = String::new();
-    let mut has_items = false;
-    for (index, (field, item, source)) in items.enumerate().skip(start) {
-        let spaces = result["spaces"].as_array_mut().unwrap();
-        let extra = source
-            .map(|n| json!({"id":n.space,"name":n.space_name}))
-            .filter(|s| !spaces.iter().any(|existing| existing["id"] == s["id"]));
-        if let Some(space) = &extra {
-            bytes += space.to_string().len() + 1;
-        }
-        bytes += item.to_string().len() + 1;
-        if bytes > PAGE_BYTES {
-            result["next_cursor"] = json!(format!("{index}:{revision}"));
-            break;
-        }
-        if let Some(space) = extra {
-            spaces.push(space);
-        }
+    let mut result = paginate(args, result, &revision, page.to_string().len(), items, |field, item| {
         if field == "body" {
             text.push_str(item.as_str().unwrap());
         } else {
             page[field].as_array_mut().unwrap().push(item);
         }
-        has_items = true;
+    });
+    if result["error"].is_null() {
+        page["body"] = Value::String(text);
+        result["note"] = page;
     }
-    if start > 0 && !has_items {
-        return Ok(invalid(result, "cursor"));
-    }
-    page["body"] = Value::String(text);
-    result["note"] = page;
     Ok(result)
+}
+
+fn source(note: &Citable) -> Value {
+    json!({"id":note.space,"name":note.space_name})
 }
 
 fn body_chunks(mut body: &str) -> impl Iterator<Item = &str> {

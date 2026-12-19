@@ -5,16 +5,6 @@ use laravel::str::Uuid;
 
 const PATH: &str = "/api/read_note";
 
-async fn create(app: &Application, owner: &TestResponse, space: &str, title: &str, body: &str) -> i64 {
-    let response = app
-        .post(format!("/spaces/{space}/notes"))
-        .with_cookies_from(owner)
-        .json(json!({"opening":Uuid::new_v4(),"request":Uuid::new_v4(),"title":title,"body":body,"tags":["rates"]}))
-        .await;
-    response.assert_ok();
-    response.json()["number"].as_i64().unwrap()
-}
-
 async fn read(app: &Application, token: &str, number: i64) -> Value {
     invoke(app, token, "read_note", json!({"number":number})).await
 }

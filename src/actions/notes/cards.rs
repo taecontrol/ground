@@ -309,7 +309,7 @@ impl Change {
     }
 }
 
-fn reference(value: Option<&str>) -> laravel::Result<Option<&str>> {
+pub(in crate::actions) fn reference(value: Option<&str>) -> laravel::Result<Option<&str>> {
     let Some(text) = value else {
         return Ok(None);
     };
