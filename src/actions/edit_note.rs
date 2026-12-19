@@ -77,17 +77,17 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
     let Some(number) = positive_integer(&args["number"]) else {
         return Ok(invalid(result, "number"));
     };
-    let (mut note, stamp) = match permit.for_edit(number).await {
+    let (mut note, access) = match permit.for_edit(number).await {
         Ok(pair) => pair,
-        Err(error) => {
-            return match error.downcast_ref::<Refusal>() {
-                Some(Refusal::NotFound) => Ok(failure(result, "not_found", "number")),
-                Some(Refusal::NotOnList) => Ok(failure(result, "read_only", "number")),
-                _ => Err(error),
-            };
+        Err(error) if matches!(error.downcast_ref::<Refusal>(), Some(Refusal::NotFound)) => {
+            return Ok(failure(result, "not_found", "number"));
         }
+        Err(error) => return Err(error),
     };
     result["spaces"] = json!([{"id":note.space_id}]);
+    let Some(stamp) = access.write_stamp() else {
+        return Ok(failure(result, "read_only", "number"));
+    };
     let Some(version) = positive_integer(&args["text_version"]) else {
         return Ok(invalid(result, "text_version"));
     };

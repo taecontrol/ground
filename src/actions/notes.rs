@@ -460,7 +460,7 @@ pub(super) async fn create(
         client,
         credential,
         at,
-    } = permit.stamp()?;
+    } = permit.write_stamp().ok_or(Refusal::NotOnList)?;
     let card = card.as_ref();
     let state = card.map(|c| c.state);
     let assignee = card.map(|c| c.assignee);
@@ -545,7 +545,7 @@ impl NoteOperation for SaveNote {
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<Saved> {
         let stamp = permit.stamp();
         let readable = permit.readable_spaces();
-        let mut note = permit.into_note();
+        let (mut note, source) = permit.into_edit();
         let key_digest = digest(&("save", stamp.author(), note.id, self.request));
         let input_digest = digest(&(&self.title, &self.body, &self.tags));
 
@@ -558,7 +558,7 @@ impl NoteOperation for SaveNote {
             body: self.body,
             tags: self.tags,
         };
-        let wrote = write_text(&mut note, text, stamp.into(), Some(self.opening)).await?;
+        let wrote = write_text(&mut note, text, source, Some(self.opening)).await?;
         let receipt = create!(Receipt {
             key_digest,
             input_digest,

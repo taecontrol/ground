@@ -112,6 +112,12 @@ async fn locked_note(number: i64, space: Uuid, rule: SpaceRule) -> laravel::Resu
     }
 }
 
+impl NotePermit<crate::actions::notes::SaveNote> {
+    pub(crate) fn into_edit(self) -> (Note, super::NoteStamp) {
+        (self.note, super::NoteStamp::web(self.stamp))
+    }
+}
+
 impl AgentPermit {
     pub(crate) fn readable_spaces(&self) -> db::Builder {
         self.list_spaces().select(["s.id"])
@@ -131,14 +137,14 @@ impl AgentPermit {
             .await
     }
 
-    pub(crate) async fn for_edit(self, number: i64) -> laravel::Result<(Note, super::NoteStamp)> {
+    pub(crate) async fn for_edit(self, number: i64) -> laravel::Result<(Note, super::NoteAccess)> {
         let reached = note_space(number, false, Some(self.readable_spaces())).await?;
         let access = self.for_notes_in(reached).await?;
         let note = locked_note(number, access.reached().space.id, SpaceRule::Write)
             .await?
             .filter(|note| note.trashed_at.is_none())
             .ok_or(Refusal::NotFound)?;
-        Ok((note, access.stamp()?))
+        Ok((note, access))
     }
 
     pub(crate) async fn read_note(&self, number: i64) -> laravel::Result<Option<(Space, Note)>> {

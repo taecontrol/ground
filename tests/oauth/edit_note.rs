@@ -71,13 +71,20 @@ async fn a_card_move_preserves_a_text_edit_but_an_intervening_save_requires_a_ne
     );
     assert!(stale.json()["note"].is_null());
     grant(&app, &owner, &billing, agent).await;
-    assert_eq!(edit(append.clone()).await["error"]["code"], "read_only");
+    let denied = edit(append.clone()).await;
+    assert_eq!(denied["error"]["code"], "read_only");
+    assert_eq!(denied["spaces"], json!([{"id":billing}]));
+    assert_eq!(
+        denied,
+        app.post("/api/edit_note").token(api).json(append.clone()).await.json()
+    );
     app.delete(format!("/spaces/{billing}/agents/{agent}"))
         .with_cookies_from(&owner)
         .await
         .assert_successful();
     let hidden = edit(append).await;
     assert_eq!(hidden["error"]["code"], "not_found");
+    assert_eq!(hidden["spaces"], json!([]));
     assert_eq!(hidden, edit(json!({"number":number+1})).await);
     app.assert_database_has("notes", json!({"number":number,"body":"Paid.","text_version":4}))
         .await;

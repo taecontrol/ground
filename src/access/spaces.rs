@@ -252,8 +252,8 @@ pub(crate) struct NoteStamp {
     pub at: laravel::time::Timestamp,
 }
 
-impl From<Stamp> for NoteStamp {
-    fn from(stamp: Stamp) -> Self {
+impl NoteStamp {
+    pub(super) fn web(stamp: Stamp) -> Self {
         Self {
             author: stamp.author(),
             client: stamp.client().into(),
@@ -280,11 +280,8 @@ impl NoteAccess {
         self.author
     }
 
-    pub(crate) fn stamp(&self) -> laravel::Result<NoteStamp> {
-        if !self.writable {
-            return Err(Refusal::NotOnList.into());
-        }
-        Ok(NoteStamp {
+    pub(crate) fn write_stamp(&self) -> Option<NoteStamp> {
+        self.writable.then(|| NoteStamp {
             author: self.author,
             client: self.client.clone(),
             credential: self.credential,
