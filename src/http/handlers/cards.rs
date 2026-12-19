@@ -1,11 +1,11 @@
 use laravel::auth::Authenticated;
-use laravel::db;
+
 use laravel::prelude::*;
 use laravel::session::Session;
 use laravel::str::Uuid;
 
 use crate::access::{self, Evidence};
-use crate::actions::notes::cards::UpdateCard;
+use crate::actions::notes::cards::{UpdateCard, reference_in_use};
 use crate::models::Person;
 
 #[laravel::input]
@@ -45,11 +45,4 @@ pub async fn update(
     Ok(Json(answer)
         .with_status(status)
         .with_header("cache-control", "private, no-store"))
-}
-
-fn reference_in_use(error: &laravel::Error) -> bool {
-    let Some(db::DatabaseError::Database(detail)) = error.downcast_ref::<db::DatabaseError>() else {
-        return false;
-    };
-    detail.constraint.as_deref() == Some("notes_space_external_reference_unique")
 }

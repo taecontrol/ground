@@ -15,6 +15,7 @@ pub mod credentials;
 mod notes;
 mod spaces;
 
+pub(crate) use notes::WritableNote;
 pub use notes::{NoteOperation, NotePermit, execute_on_note};
 pub(crate) use spaces::{NoteAccess, NoteStamp};
 pub use spaces::{Reach, Reached, SpaceOperation, SpacePermit, SpaceRule, execute_in};

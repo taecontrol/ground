@@ -1101,7 +1101,7 @@ async fn a_board_create_starts_both_histories_and_replays_without_overwriting_a_
     assert_eq!((first.text_version, first.card_version), (1, 1));
     assert_eq!(first.card_by, Some(first.text_by));
     assert_eq!(first.card_at, Some(first.text_at));
-    assert_eq!(first.card_client.map(String::from), Some(first.text_client));
+    assert_eq!(first.card_client, Some(first.text_client));
     assert_eq!(first.assignee, Some(a.li_id));
     assert!(versions(n).await?.is_empty());
     card(&app, &a.marta, n, 1, json!({"kind":"state","state":1}))

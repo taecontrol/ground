@@ -1,7 +1,6 @@
-use super::catalog::{failure, invalid};
-use super::notes::{self, NoteText, Origin, Rejected};
+use super::catalog::{failure, invalid, space_ids_schema, uuid};
+use super::notes::{self, NoteText, Origin, Rejected, cards::agent as cards};
 use crate::access::{Refusal, credentials::AgentPermit};
-use laravel::str::Uuid;
 use serde_json::{Value, json};
 
 pub(super) fn text_properties() -> Value {
@@ -14,6 +13,7 @@ pub(super) fn text_properties() -> Value {
 
 pub(super) fn input() -> Value {
     let mut properties = text_properties();
+    properties["card"] = cards::initial_schema();
     properties["space"] = json!({"type":"string","format":"uuid"});
     properties["retry_key"] = json!({"type":"string","format":"uuid"});
     json!({"type":"object","required":["space","title","body"],"additionalProperties":false,"properties":properties})
@@ -22,24 +22,19 @@ pub(super) fn input() -> Value {
 pub(super) fn tool() -> Value {
     json!({
         "title":"Create note",
-        "description":"Create a plain Markdown note in a writable Space. Generate a fresh retry_key UUID per note and reuse it with the same input if the reply is lost, even across connections of this agent. Without a key, resending can create duplicates. Use read_note with the returned number for current contents.",
+        "description":"Create a Markdown note in a writable Space. To create a card, include card with a state from list_spaces and an assignee from list_assignees. Generate a fresh retry_key UUID per note and reuse it with the same input if the reply is lost, even across connections of this agent. Without a key, resending can create duplicates. Use read_note with the returned number for current contents.",
         "outputSchema":{"type":"object","properties":{
-            "spaces":{"type":"array","items":{"type":"object","required":["id"],
-                "properties":{"id":{"type":"string","format":"uuid"}}}},
+            "spaces":space_ids_schema(),
             "note":{"type":["object","null"],"required":["number"],"properties":{"number":{"type":"integer"}}}
         }}
     })
-}
-
-fn uuid(value: &Value) -> Option<Uuid> {
-    Uuid::parse_str(value.as_str().filter(|raw| raw.len() == 36)?).ok()
 }
 
 pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) -> laravel::Result<Value> {
     let Some(space) = uuid(&args["space"]) else {
         return Ok(invalid(result, "space"));
     };
-    let permit = match permit.for_creation(space).await {
+    let permit = match permit.for_notes(space).await {
         Ok(permit) => permit,
         Err(e) if matches!(e.downcast_ref::<Refusal>(), Some(Refusal::NotFound)) => {
             return Ok(failure(result, "not_found", "space"));
@@ -75,7 +70,12 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
     if let Some(field) = text.invalid_field().await? {
         return Ok(invalid(result, &field));
     }
-    match notes::create(permit, text, Origin::Agent { retry_key }).await {
+    let card = match args.get("card").map(cards::initial).transpose() {
+        Ok(card) => card,
+        Err(field) => return Ok(invalid(result, field)),
+    };
+    match laravel::db::transaction(async |_| notes::create(permit, text, Origin::Agent { retry_key, card }).await).await
+    {
         Ok((note, _)) => {
             result["note"] = json!({"number":note.number});
             Ok(result)
@@ -84,7 +84,7 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
         Err(e) => match e.downcast_ref::<Refusal>() {
             Some(Refusal::NotFound) => Ok(failure(result, "not_found", "retry_key")),
             Some(Refusal::NotOnList) => Ok(failure(result, "read_only", "space")),
-            _ => Err(e),
+            _ => cards::rejected(result, e),
         },
     }
 }

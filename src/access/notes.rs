@@ -118,6 +118,22 @@ impl NotePermit<crate::actions::notes::SaveNote> {
     }
 }
 
+pub(crate) struct WritableNote {
+    pub note: Note,
+    pub reached: Reached,
+    pub stamp: super::NoteStamp,
+}
+
+impl NotePermit<crate::actions::notes::cards::UpdateCard> {
+    pub(crate) fn into_card_edit(self) -> WritableNote {
+        WritableNote {
+            note: self.note,
+            reached: self.reached,
+            stamp: super::NoteStamp::web(self.stamp),
+        }
+    }
+}
+
 impl AgentPermit {
     pub(crate) fn readable_spaces(&self) -> db::Builder {
         self.list_spaces().select(["s.id"])

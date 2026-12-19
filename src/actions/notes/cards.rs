@@ -7,8 +7,15 @@ use laravel::time::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
 
 use super::{Writer, archive, digest, members, receipt, writer};
-use crate::access::{NoteOperation, NotePermit, Reached, SpaceRule};
-use crate::models::{Client, Member, MemberKind, Note, Receipt};
+use crate::access::{NoteOperation, NotePermit, Reached, SpaceRule, WritableNote};
+use crate::models::{Member, MemberKind, Note, Receipt};
+
+pub(in crate::actions) mod agent;
+
+#[derive(Debug, thiserror::Error, laravel::errors::Status)]
+#[error("Invalid card field: {0}")]
+#[status(422)]
+pub(in crate::actions) struct InvalidCard(pub(in crate::actions) &'static str);
 
 #[derive(Serialize)]
 pub struct Assignee {
@@ -34,7 +41,7 @@ pub async fn assignees(permit: &Reached) -> laravel::Result<Vec<Assignee>> {
         .into_iter()
         .map(Assignee::from)
         .collect::<Vec<_>>();
-    people.sort_by_key(|person| person.name.to_lowercase());
+    people.sort_by_key(|person| (person.name.to_lowercase(), person.id));
     Ok(people)
 }
 
@@ -52,15 +59,16 @@ pub(super) async fn validate(
     due: Option<Date>,
     assignment: Option<i64>,
 ) -> laravel::Result<()> {
-    if state.is_some_and(|id| !reached.space.states.0.iter().any(|s| s.id == id))
-        || due.is_some_and(|day| day.year() < 1)
-    {
-        return Err(laravel::abort(422));
+    if state.is_some_and(|id| !reached.space.states.0.iter().any(|s| s.id == id)) {
+        return Err(InvalidCard("state").into());
+    }
+    if due.is_some_and(|day| day.year() < 1) {
+        return Err(InvalidCard("due").into());
     }
     if let Some(id) = assignment
         && !reached.can_read(id, true).await?
     {
-        return Err(laravel::abort(422));
+        return Err(InvalidCard("assignee").into());
     }
     Ok(())
 }
@@ -142,7 +150,7 @@ struct Recorded {
     due: Option<Date>,
     external_reference: Option<String>,
     card_by: i64,
-    card_client: Client,
+    card_client: String,
     card_at: Timestamp,
 }
 
@@ -174,7 +182,7 @@ impl Recorded {
             due: note.due,
             external_reference: note.external_reference.clone(),
             card_by: note.card_by.ok_or_else(|| laravel::abort(500))?,
-            card_client: note.card_client.ok_or_else(|| laravel::abort(500))?,
+            card_client: note.card_client.clone().ok_or_else(|| laravel::abort(500))?,
             card_at: note.card_at.ok_or_else(|| laravel::abort(500))?,
         });
         Ok(rows)
@@ -197,7 +205,7 @@ impl Recorded {
 
     fn revision(self, members: &HashMap<i64, Member>) -> Revision {
         Revision {
-            by: writer(members, self.card_by, self.card_client),
+            by: writer(members, self.card_by, &self.card_client),
             at: self.card_at,
             card: self.card(members),
         }
@@ -332,7 +340,7 @@ pub(in crate::actions) fn reference(value: Option<&str>) -> laravel::Result<Opti
             .chars()
             .any(|c| c.is_control() || matches!(c, '\u{2028}' | '\u{2029}'))
     {
-        return Err(laravel::abort(422));
+        return Err(InvalidCard("external_reference").into());
     }
     Ok((!text.is_empty()).then_some(text))
 }
@@ -392,54 +400,9 @@ impl NoteOperation for UpdateCard {
             });
         }
 
-        if note.state.is_none() != matches!(self.change, Change::Create { .. }) {
-            return Err(laravel::abort(422));
-        }
-        let assignment = match self.change {
-            Change::Create { assignee, .. } | Change::Assignee { assignee } => Some(assignee),
-            _ => None,
-        };
-        let current = Fields {
-            state: note.state,
-            assignee: note.assignee,
-            due: note.due,
-            external_reference: note.external_reference.as_deref(),
-        };
-        let next = self.change.apply(current)?;
-        validate(permit.reached(), next.state, next.due, assignment).await?;
-        let wrote = next != current;
-        let kind = match self.change {
-            Change::Create { .. } => "card_created",
-            Change::Remove => "card_removed",
-            Change::State { .. } => "moved",
-            Change::Assignee { .. } => "assignee_changed",
-            Change::Date { .. } | Change::ClearDate => "due_changed",
-            Change::Reference { .. } => "reference_changed",
-        };
-        let previous = current.state;
-        let previous_assignee = current.assignee;
-        let Fields {
-            state,
-            assignee,
-            due,
-            external_reference,
-        } = next;
-        let external_reference = external_reference.map(str::to_owned);
-        let mut note = permit.into_note();
-        if wrote {
-            archive(&note).await?;
-            update!(note {
-                card_version: note.card_version + 1,
-                state,
-                assignee,
-                due,
-                external_reference,
-                card_by: stamp.author(),
-                card_client: stamp.client(),
-                card_at: stamp.at(),
-            })
-            .await?;
-        }
+        let mut target = permit.into_card_edit();
+        let wrote = write(&mut target, self.change).await?;
+        let note = target.note;
         create!(Receipt {
             key_digest,
             input_digest,
@@ -451,17 +414,6 @@ impl NoteOperation for UpdateCard {
         })
         .await?;
         let current = Card::of(&note, &members(note.assignee).await?);
-        if wrote {
-            let requests =
-                crate::actions::attention::for_card(&note, previous, previous_assignee, &states, stamp.author())
-                    .await?;
-            crate::actions::changes::card(&note, stamp, kind, previous).await?;
-            for request in requests {
-                request
-                    .record(&note, (stamp.author(), &String::from(stamp.client()), None, stamp.at()))
-                    .await?;
-            }
-        }
         Ok(Answer {
             states,
             current,
@@ -469,4 +421,74 @@ impl NoteOperation for UpdateCard {
             conflict: None,
         })
     }
+}
+
+async fn write(target: &mut WritableNote, change: Change) -> laravel::Result<bool> {
+    let WritableNote { note, reached, stamp } = target;
+    if note.state.is_none() != matches!(change, Change::Create { .. }) {
+        return Err(InvalidCard("change").into());
+    }
+    let assignment = match change {
+        Change::Create { assignee, .. } | Change::Assignee { assignee } => Some(assignee),
+        _ => None,
+    };
+    let current = Fields {
+        state: note.state,
+        assignee: note.assignee,
+        due: note.due,
+        external_reference: note.external_reference.as_deref(),
+    };
+    let next = change.apply(current)?;
+    validate(reached, next.state, next.due, assignment).await?;
+    if next == current {
+        return Ok(false);
+    }
+    let kind = match change {
+        Change::Create { .. } => "card_created",
+        Change::Remove => "card_removed",
+        Change::State { .. } => "moved",
+        Change::Assignee { .. } => "assignee_changed",
+        Change::Date { .. } | Change::ClearDate => "due_changed",
+        Change::Reference { .. } => "reference_changed",
+    };
+    let previous = current.state;
+    let previous_assignee = current.assignee;
+    let Fields {
+        state,
+        assignee,
+        due,
+        external_reference,
+    } = next;
+    let external_reference = external_reference.map(str::to_owned);
+
+    archive(note).await?;
+    update!(note {
+        card_version: note.card_version + 1,
+        state,
+        assignee,
+        due,
+        external_reference,
+        card_by: stamp.author,
+        card_client: &stamp.client,
+        card_credential: stamp.credential,
+        card_at: stamp.at,
+    })
+    .await?;
+    let requests =
+        crate::actions::attention::for_card(note, previous, previous_assignee, &reached.space.states.0, stamp.author)
+            .await?;
+    crate::actions::changes::card(note, stamp, kind, previous).await?;
+    for request in requests {
+        request
+            .record(note, (stamp.author, &stamp.client, stamp.credential, stamp.at))
+            .await?;
+    }
+    Ok(true)
+}
+
+pub fn reference_in_use(error: &laravel::Error) -> bool {
+    let Some(db::DatabaseError::Database(detail)) = error.downcast_ref::<db::DatabaseError>() else {
+        return false;
+    };
+    detail.constraint.as_deref() == Some("notes_space_external_reference_unique")
 }

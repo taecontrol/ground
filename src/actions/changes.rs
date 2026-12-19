@@ -1,4 +1,4 @@
-use crate::access::Stamp;
+use crate::access::NoteStamp;
 use crate::models::{Attachment, Note, SpaceEvent};
 use laravel::db;
 use laravel::time::Timestamp;
@@ -80,19 +80,24 @@ pub(super) async fn file(note: &Note, file: &Attachment) -> laravel::Result<()> 
     .map(|_| ())
 }
 
-pub(super) async fn card(note: &Note, stamp: Stamp, kind: &'static str, previous: Option<i32>) -> laravel::Result<()> {
+pub(super) async fn card(
+    note: &Note,
+    stamp: &NoteStamp,
+    kind: &'static str,
+    previous: Option<i32>,
+) -> laravel::Result<()> {
     let mut detail = json!({"card_version":note.card_version});
     let mut group = None;
     if kind == "moved" {
-        group = Some(stamp.at().as_second().div_euclid(86400));
+        group = Some(stamp.at.as_second().div_euclid(86400));
         detail["from"] = json!(previous);
         detail["to"] = json!(note.state);
     }
     Entry {
         kind,
-        author: stamp.author(),
-        client: &String::from(stamp.client()),
-        at: stamp.at(),
+        author: stamp.author,
+        client: &stamp.client,
+        at: stamp.at,
         group,
         detail,
     }
