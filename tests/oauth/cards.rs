@@ -66,6 +66,22 @@ async fn card_creation_and_updates_keep_their_own_history_and_reject_stale_moves
     let number = first["note"]["number"].as_i64().unwrap();
     let read = async || invoke(&app, &mcp, "read_note", json!({"number":number})).await;
     assert_eq!(read().await["note"]["card"]["external_reference"], "Q-12");
+    for (change, field) in [
+        (json!({"kind":"date","due":null}), "due"),
+        (
+            json!({"kind":"reference","external_reference":123}),
+            "external_reference",
+        ),
+    ] {
+        let invalid = invoke(
+            &app,
+            &mcp,
+            "update_card",
+            json!({"number":number,"card_version":1,"change":change}),
+        )
+        .await;
+        assert_eq!(invalid["error"]["field"], field);
+    }
     let edit = invoke(
         &app,
         &mcp,

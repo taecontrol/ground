@@ -96,6 +96,18 @@ fn parse(value: &Value, initial: bool) -> Result<Change, &'static str> {
     if matches!(kind, "clear_date" | "remove") && obj.len() != 1 {
         return Err(invalid);
     }
+    if kind == "date" || obj.get("due").is_some_and(|due| !due.is_null()) {
+        let text = obj.get("due").and_then(Value::as_str).ok_or("due")?;
+        let parsed = text.parse::<Date>().map_err(|_| "due")?;
+        if parsed.year() < 1 || parsed.to_string() != text {
+            return Err("due");
+        }
+    }
+    match obj.get("external_reference") {
+        Some(Value::Null | Value::String(_)) => {}
+        None if kind != "reference" => {}
+        _ => return Err("external_reference"),
+    }
     for key in ["assignee", "state"] {
         if let Some(id) = obj.get_mut(key) {
             let number = positive_integer(id).ok_or(key)?;
@@ -103,13 +115,6 @@ fn parse(value: &Value, initial: bool) -> Result<Change, &'static str> {
                 return Err(key);
             }
             *id = json!(number);
-        }
-    }
-    if let Some(due) = obj.get("due").filter(|v| !v.is_null()) {
-        let text = due.as_str().ok_or("due")?;
-        let parsed = text.parse::<Date>().map_err(|_| "due")?;
-        if parsed.year() < 1 || parsed.to_string() != text {
-            return Err("due");
         }
     }
     serde_json::from_value(Value::Object(obj)).map_err(|_| invalid)
