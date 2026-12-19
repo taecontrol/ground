@@ -383,7 +383,7 @@ async fn happened(
         space_id,
         kind,
         actor_id,
-        client: Client::Web,
+        client: String::from(Client::Web),
         subject_id,
         created_at,
     })
