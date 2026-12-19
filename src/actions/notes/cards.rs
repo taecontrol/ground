@@ -75,8 +75,8 @@ pub struct Values {
 
 #[derive(Serialize)]
 pub struct Card {
-    version: i32,
-    value: Option<Values>,
+    pub(crate) version: i32,
+    pub(crate) value: Option<Values>,
 }
 
 impl Card {

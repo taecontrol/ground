@@ -1,6 +1,6 @@
 use super::oauth::issuer;
 use crate::access::credentials::{self, Admission, AgentPermit};
-use crate::actions::list_spaces as spaces;
+use crate::actions::catalog::{self, OPERATIONS, Operation};
 use laravel::db;
 use laravel::prelude::*;
 use serde_json::{Value, json};
@@ -26,18 +26,14 @@ pub async fn api(request: Request) -> laravel::Result<Response> {
     .await
 }
 
-pub async fn list_spaces(request: Request) -> laravel::Result<Response> {
+pub async fn run(request: Request, operation: Operation) -> laravel::Result<Response> {
     protected(request, "api", |request, permit| async move {
         let args = match request.content() {
             Some(bytes) if !bytes.is_empty() => serde_json::from_slice(bytes).unwrap_or(Value::Null),
             _ => json!({}),
         };
-        let body = spaces::run(permit, &args).await?;
-        let status = if body["error"].is_null() {
-            StatusCode::OK
-        } else {
-            StatusCode::UNPROCESSABLE_ENTITY
-        };
+        let body = operation.run(permit, &args).await?;
+        let status = catalog::status(&body);
         Ok(Json(body).with_status(status))
     })
     .await
@@ -108,14 +104,14 @@ async fn rpc(request: Request, permit: AgentPermit) -> laravel::Result<Response>
             json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"Ground","version":env!("CARGO_PKG_VERSION")}})
         }
         "ping" => json!({}),
-        "tools/list" => json!({"tools":[spaces::tool()]}),
+        "tools/list" => json!({"tools":OPERATIONS.map(Operation::tool)}),
         "tools/call" => {
             let params = &message["params"];
-            if params["name"] != spaces::NAME {
+            let Some(operation) = OPERATIONS.into_iter().find(|op| params["name"] == op.name()) else {
                 return Ok(rpc_error(id, -32602, "Unknown tool"));
-            }
+            };
             let empty = json!({});
-            let body = spaces::run(permit, params.get("arguments").unwrap_or(&empty)).await?;
+            let body = operation.run(permit, params.get("arguments").unwrap_or(&empty)).await?;
             json!({"isError":!body["error"].is_null(),"content":[{"type":"text","text":body.to_string()}],"structuredContent":body})
         }
         _ => return Ok(rpc_error(id, -32601, "Method not found")),

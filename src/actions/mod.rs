@@ -1,15 +1,17 @@
 pub mod account;
 pub mod agents;
 pub mod attachments;
+pub mod catalog;
 pub mod citations;
 pub mod confirmations;
 pub mod consent;
 pub mod invites;
-pub mod list_spaces;
+mod list_spaces;
 pub mod membership;
 pub mod notes;
 pub mod pairing;
 pub mod passkeys;
+mod read_note;
 pub mod recovery;
 pub mod search;
 pub mod sessions;

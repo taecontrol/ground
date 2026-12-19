@@ -49,24 +49,31 @@ pub async fn record(note: &Note) -> laravel::Result<()> {
 }
 
 pub async fn resolve(readable: db::Builder, body: &str) -> laravel::Result<Vec<Citation>> {
+    Ok(targets(readable, body)
+        .await?
+        .into_iter()
+        .map(|(number, target)| Citation {
+            number,
+            title: target.map(|note| note.title),
+        })
+        .collect())
+}
+
+pub(super) async fn targets(readable: db::Builder, body: &str) -> laravel::Result<Vec<(i64, Option<Citable>)>> {
     let numbers = cited_in(body);
     if numbers.is_empty() {
         return Ok(Vec::new());
     }
-    let titles: HashMap<i64, String> = db::table("notes")
-        .filter(col("number").is_in(&numbers) & col("space_id").is_in(readable) & col("trashed_at").is_null())
-        .select(["number", "title"])
-        .get::<(i64, String)>()
+    let mut targets: HashMap<_, _> = citable(readable)
+        .filter(col("note.number").is_in(&numbers))
+        .get::<Citable>()
         .await?
         .into_iter()
+        .map(|note| (note.number, note))
         .collect();
-
     Ok(numbers
         .into_iter()
-        .map(|number| Citation {
-            number,
-            title: titles.get(&number).cloned(),
-        })
+        .map(|number| (number, targets.remove(&number)))
         .collect())
 }
 

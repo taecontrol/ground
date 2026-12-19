@@ -2,6 +2,7 @@ mod support;
 
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
+use serde_json::Value;
 use sha2::{Digest, Sha256};
 use webauthn_rs::prelude::Url;
 
@@ -351,3 +352,41 @@ async fn callbacks_proof_and_destination_are_not_interchangeable(app: Applicatio
 
 #[path = "oauth/list_spaces.rs"]
 mod list_spaces;
+
+async fn invoke(app: &Application, token: &str, name: &str, args: Value) -> Value {
+    let response = app
+        .post("/mcp")
+        .token(token)
+        .json(json!({
+            "jsonrpc":"2.0","id":"list","method":"tools/call","params":{"name":name,"arguments":args}
+        }))
+        .await;
+    response.assert_ok();
+    let result = &response.json()["result"];
+    let body = &result["structuredContent"];
+    assert!(body.is_object(), "{result}");
+    assert_eq!(result["isError"], body["error"].is_object());
+    assert_eq!(result["content"], json!([{"type":"text","text":body.to_string()}]));
+    body.clone()
+}
+
+async fn space(app: &Application, owner: &TestResponse, visibility: &str) -> String {
+    let created = app
+        .post("/spaces")
+        .with_cookies_from(owner)
+        .json(json!({"name":"Billing","purpose":"Rates","visibility":visibility}))
+        .await;
+    created.assert_ok();
+    created.json()["id"].as_str().unwrap().to_owned()
+}
+
+async fn grant(app: &Application, owner: &TestResponse, space: &str, agent: i64) {
+    app.put(format!("/spaces/{space}/agents/{agent}"))
+        .with_cookies_from(owner)
+        .json(json!({"access":"read"}))
+        .await
+        .assert_no_content();
+}
+
+#[path = "oauth/read_note.rs"]
+mod read_note;
