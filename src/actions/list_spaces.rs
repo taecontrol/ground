@@ -156,25 +156,25 @@ pub async fn run(permit: AgentPermit, args: &Value) -> laravel::Result<Value> {
             "n.text_version",
         ])
         .cursor::<Row>();
+    let mut next = rows.try_next().await?;
+    let mut part = 0;
+    if let Some(c) = cursor
+        && let Some(revision) = c.revision
+    {
+        let Some(row) = next.as_ref().filter(|row| row.id == c.id && row.revision() == revision) else {
+            result["error"] = json!({"code":"stale_cursor","field":"cursor","retryable":false});
+            return Ok(result);
+        };
+        part = c.part;
+        if part * COLUMNS >= row.states.0.len()
+            && part * BODY_CHARS >= row.body.as_deref().unwrap_or_default().chars().count()
+        {
+            return invalid("cursor");
+        }
+    }
     let mut spaces = Vec::new();
     let mut bytes = 0;
-    while let Some(row) = rows.try_next().await? {
-        let mut part = 0;
-        if let Some(c) = &cursor
-            && c.id == row.id
-            && let Some(revision) = &c.revision
-        {
-            if *revision != row.revision() {
-                result["error"] = json!({"code":"stale_cursor","field":"cursor","retryable":false});
-                return Ok(result);
-            }
-            part = c.part;
-            if part * COLUMNS >= row.states.0.len()
-                && part * BODY_CHARS >= row.body.as_deref().unwrap_or_default().chars().count()
-            {
-                return invalid("cursor");
-            }
-        }
+    while let Some(row) = next {
         let (item, more) = row.part(part);
         bytes += item.to_string().len() + 1;
         if !spaces.is_empty() && bytes > PAGE_BYTES {
@@ -186,6 +186,8 @@ pub async fn run(permit: AgentPermit, args: &Value) -> laravel::Result<Value> {
             result["next_cursor"] = json!(format!("{}:{}:{}", row.id, part + 1, row.revision()));
             break;
         }
+        part = 0;
+        next = rows.try_next().await?;
     }
     result["spaces"] = Value::Array(spaces);
     Ok(result)

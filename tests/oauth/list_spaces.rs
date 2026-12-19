@@ -105,6 +105,17 @@ async fn one_read_only_operation_returns_the_same_data_and_errors_on_both_transp
     let http = app.post(PATH).token(&api).json(json!({})).await;
     http.assert_ok();
     assert_eq!(http.json(), expected);
+    let no_body = app.post(PATH).token(&api).await;
+    no_body.assert_ok();
+    assert_eq!(no_body.json(), expected);
+    let no_args = app
+        .post("/mcp")
+        .token(&mcp)
+        .json(json!({
+            "jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_spaces"}
+        }))
+        .await;
+    assert_eq!(no_args.json()["result"]["structuredContent"], expected);
     guide(&app, &owner, &open, "Unrelated changes").await;
     assert_eq!(list(&app, &mcp, json!({})).await, expected);
     for (args, field) in [
@@ -196,5 +207,8 @@ async fn large_guides_continue_losslessly_only_while_the_agent_can_read_them(app
     let after = list(&app, &token, json!({"cursor":first})).await;
     assert_eq!(after["spaces"], json!([]));
     assert!(after["next_cursor"].is_null());
+    assert_eq!(after["error"]["code"], "stale_cursor");
+    let missing = first.as_str().unwrap().replace(&private, &Uuid::new_v4().to_string());
+    assert_eq!(list(&app, &token, json!({"cursor":missing})).await, after);
     Ok(())
 }

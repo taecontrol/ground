@@ -28,10 +28,10 @@ pub async fn api(request: Request) -> laravel::Result<Response> {
 
 pub async fn list_spaces(request: Request) -> laravel::Result<Response> {
     protected(request, "api", |request, permit| async move {
-        let args = request
-            .content()
-            .and_then(|bytes| serde_json::from_slice(bytes).ok())
-            .unwrap_or(Value::Null);
+        let args = match request.content() {
+            Some(bytes) if !bytes.is_empty() => serde_json::from_slice(bytes).unwrap_or(Value::Null),
+            _ => json!({}),
+        };
         let body = spaces::run(permit, &args).await?;
         let status = if body["error"].is_null() {
             StatusCode::OK
