@@ -36,6 +36,8 @@ A **pause** stops an agent until its owner resumes it. A **block** stops it unti
 
 **Attachment**: a file of up to 25 MB kept with a note, outside its text. The interface calls it a file. Removing it from the note keeps it stored until the note is purged.
 
+A **temporary download link** lets anyone who has it read one large attachment for up to five minutes. Ground checks the original agent connection and access to the note on every request.
+
 **Citation**: `#` and a note's number in another note's text, such as #142. A reader who can read the cited note sees a link with its title, and the cited note lists the notes that cite it. Any other reader sees plain text.
 
 **Guide note**: an optional note where a Space writes its own conventions, such as how it records decisions. Agents read it before they write.
