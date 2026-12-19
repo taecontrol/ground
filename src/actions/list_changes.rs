@@ -12,15 +12,21 @@ pub(super) fn tool() -> Value {
     let change = json!({"type":"object","required":["space","number","kind","by","at"],"properties":{
         "space":{"type":"string","format":"uuid"},"number":{"type":"integer"},
         "kind":{"enum":["created","edited","card_created","card_removed","moved","assignee_changed",
-            "due_changed","reference_changed","file_added","file_removed","note_trashed","note_restored","note_purged"]},
+            "due_changed","reference_changed","file_added","file_removed","note_trashed","note_restored","note_purged",
+            "attention_changed","replied"]},
         "by":{"type":"object","required":["name","kind"],"properties":{
-            "name":{"type":"string"},"kind":{"enum":["person","agent"]},"client":{"type":"string"}}},
+            "id":{"type":"integer"},"name":{"type":"string"},"kind":{"enum":["person","agent"]},"client":{"type":"string"}}},
+        "recipient":{"type":"integer"},"revision":{"type":"integer"},"active":{"type":"boolean"},
+        "action":{"enum":["requested","updated","saved","snoozed","processed","withdrawn","replied","assigned","unassigned","completed"]},
+        "snoozed_until":{"type":"string","format":"date"},
+        "reply_to_revision":{"type":"integer","description":"The request revision this recipient saw on this note."},
+        "reply":{"type":"string"},
         "at":{"type":"string","format":"date-time"},"text_version":{"type":"integer"},"card_version":{"type":"integer"},
         "file":{"type":"string","format":"uuid"},"from":{"type":"integer"},"to":{"type":"integer"},"moves":{"type":"integer"}
     }});
     json!({
         "title":"List changes",
-        "description":"Check changes in readable Spaces. Start with since (inclusive RFC 3339 time). Pass next_cursor as cursor until caught_up, then save it for the next check. On stale_cursor restart from the original time. Combine spaces across pages. Moves show the first and last columns and count per card per UTC day in this interval, with the last mover and time. Web edits show the last save per session. Use read_note for current content.",
+        "description":"Check changes in readable Spaces. Start with since (inclusive RFC 3339 time). Pass next_cursor as cursor until caught_up, then save it for the next check. On stale_cursor restart from the original time. Combine spaces across pages. Moves show the first and last columns and count per card per UTC day in this interval, with the last mover and time. Web edits show the last save per session. Replies stay separate. Verify the author and the proposal identified by number, recipient and reply_to_revision before acting. Use read_note for current content.",
         "outputSchema":{"type":"object","properties":{
             "spaces":{"type":"array","items":{"type":"object","required":["id","name"],
                 "properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"}}}},
@@ -146,6 +152,7 @@ struct Row {
     kind: Option<String>,
     at: Option<Timestamp>,
     author: Option<String>,
+    attention_author: Option<i64>,
     member_kind: Option<String>,
     client: Option<String>,
     detail: Option<db::Json<serde_json::Map<String, Value>>>,
@@ -157,6 +164,9 @@ impl Row {
     fn line(&self) -> Option<Value> {
         self.position?;
         let mut by = json!({"name":self.author,"kind":self.member_kind});
+        if let Some(id) = self.attention_author {
+            by["id"] = json!(id);
+        }
         if self.kind.as_deref() != Some("note_purged") {
             by["client"] = json!(self.client);
         }
@@ -206,16 +216,27 @@ fn page(permit: &AgentPermit, window: &Window, upper: i64) -> db::Builder {
         .left_join("notes as n", col("c.note_id").eq(col("n.id")))
         .left_join("space_events as e", col("c.event_id").eq(col("e.id")))
         .left_join("members as m", db::raw!("m.id = coalesce(c.author, e.actor_id)"))
+        .left_join(
+            "attention_revisions as ar",
+            col("ar.id").eq(col("c.position")) & col("ar.note_id").eq(col("n.id")),
+        )
         .select([
             "s.id as space",
             "s.name",
             "c.position",
             "m.name as author",
             "m.kind as member_kind",
-            "c.detail",
+            "ar.author_id as attention_author",
             "batch.moves",
         ])
         .add_select([
+            db::raw!(
+                "CASE WHEN ar.id IS NULL THEN c.detail ELSE jsonb_strip_nulls(jsonb_build_object(
+                'recipient', ar.recipient_id, 'revision', ar.revision, 'action', ar.action, 'active', ar.active,
+                'snoozed_until', ar.snoozed_until, 'reply', ar.reply, 'reply_to_revision', ar.reply_to_revision,
+                'text_version', ar.text_version, 'card_version', ar.card_version)) END"
+            )
+            .alias("detail"),
             db::raw!("coalesce(n.number,(e.detail->>'to')::bigint)").alias("number"),
             db::raw!("coalesce(c.kind,e.kind)").alias("kind"),
             db::raw!("coalesce(c.at,e.created_at)").alias("at"),
