@@ -1,3 +1,5 @@
+pub(super) mod read;
+
 use crate::models::{AttentionRevision, Note};
 use laravel::db;
 use laravel::model::create;
