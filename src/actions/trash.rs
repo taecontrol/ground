@@ -107,11 +107,9 @@ impl NoteOperation for PurgeNote {
         }
 
         forget_in_history(&note).await?;
-        record(&note, SpaceEventKind::NotePurged, stamp).await?;
         attachments::forget(db::table("notes").select(["id"]).filter(col("id").eq(note.id))).await?;
-        note.delete().await?;
-
-        Ok(())
+        Note::query().filter(Note::id.eq(note.id)).delete().await?;
+        record(&note, SpaceEventKind::NotePurged, stamp).await
     }
 }
 
@@ -182,5 +180,6 @@ async fn record(note: &Note, kind: SpaceEventKind, stamp: Stamp) -> laravel::Res
         to: Some(note.number.to_string()),
     };
 
-    SpaceEvent::record(note.space_id, kind, stamp.author(), stamp.client(), None, Some(change)).await
+    let event = SpaceEvent::record(note.space_id, kind, stamp.author(), stamp.client(), None, Some(change)).await?;
+    super::changes::trash(event).await
 }

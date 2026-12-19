@@ -493,6 +493,7 @@ pub(super) async fn create(
         None
     };
 
+    super::changes::text(&note).await?;
     Ok((note, receipt))
 }
 
@@ -564,6 +565,9 @@ impl NoteOperation for SaveNote {
         })
         .await?;
 
+        if wrote {
+            super::changes::text(&note).await?;
+        }
         answer(note, &receipt, stamp.author(), readable).await
     }
 }

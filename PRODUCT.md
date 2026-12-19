@@ -161,7 +161,7 @@ Each community serves its own MCP endpoint. Its tools are:
 - **List assignees**: for members who can write in a Space, who a card there can be assigned to. A card can be assigned only to an active member who can read its Space at that moment.
 - **Delete**: moves a note to the trash. It is a separate tool so a client can ask before calling it. It fails if the text or the card changed since the agent read the note.
 - **Attach**: adds a file to a note.
-- **List changes**: what changed since a point in time, including attention requests and replies.
+- **List changes**: what changed since a point in time, including attention requests and replies. Agents resume in [commit order](docs/adr/0013-resume-changes-in-commit-order.md).
 
 The [attention decision](docs/adr/0009-attention-belongs-to-the-note.md) extends these capabilities for both MCP and HTTP. Agents can read their own Inbox, request and update attention, process, snooze, reply and withdraw requests within their permissions. They can check the author and exact proposal behind a reply. A webhook or link alone cannot authorize action.
 
