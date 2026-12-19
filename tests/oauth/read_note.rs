@@ -248,3 +248,137 @@ async fn each_page_requires_the_same_agent_current_snapshot_and_live_access(app:
     );
     Ok(())
 }
+
+async fn upload(app: &Application, owner: &TestResponse, number: i64, bytes: Vec<u8>) -> Uuid {
+    let response = app
+        .post(format!("/notes/{number}/attachments"))
+        .with_cookies_from(owner)
+        .header("accept", "application/json")
+        .attach("file", Attachment::from_data(bytes, "terms.txt"))
+        .await;
+    response.assert_ok();
+    response.json()["id"].as_str().unwrap().parse().unwrap()
+}
+
+#[laravel::test]
+async fn downloads_require_a_current_api_grant_for_the_note_that_owns_the_file(
+    app: Application,
+) -> laravel::Result<()> {
+    let _disk = laravel::storage::fake("attachments")?;
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let agent = create_agent(&app, &owner).await;
+    let client = register(&app).await;
+    let mcp = connect(&app, &owner, &client, agent).await;
+    let code = approve(&app, &owner, &prompt(&app, &owner, &client, "api").await, agent).await;
+    let api = exchange(&app, &client, &code, "api", VERIFIER).await.json()["access_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let billing = space(&app, &owner, "members_only").await;
+    let number = create(&app, &owner, &billing, "Terms", "Monthly").await;
+    let other = create(&app, &owner, &billing, "Quote", "Annual").await;
+    let id = upload(&app, &owner, number, b"<script>data</script>".to_vec()).await;
+    let path = format!("/api/notes/{number}/attachments/{id}");
+    app.get(&path).with_cookies_from(&owner).await.assert_status(401);
+    app.get(&path).token(&mcp).await.assert_status(401);
+    let missing = read(&app, &mcp, 99999).await;
+    let hidden = app.get(&path).token(&api).await;
+    hidden.assert_not_found();
+    assert_eq!(hidden.json(), missing);
+    grant(&app, &owner, &billing, agent).await;
+    let range = app.get(&path).token(&api).header("range", "bytes=8-11").await;
+    range.assert_status(206);
+    assert_eq!(range.bytes().as_ref(), b"data");
+    range.assert_header("content-type", "application/octet-stream");
+    range.assert_header("content-security-policy", "sandbox; default-src 'none'");
+    range.assert_header("cache-control", "no-store");
+    assert_eq!(
+        app.get(format!("/api/notes/{other}/attachments/{id}"))
+            .token(&api)
+            .await
+            .json(),
+        missing
+    );
+    app.delete(format!("/spaces/{billing}/agents/{agent}"))
+        .with_cookies_from(&owner)
+        .await
+        .assert_no_content();
+    let revoked = app.get(&path).token(&api).header("range", "bytes=12-").await;
+    revoked.assert_not_found();
+    assert_eq!(revoked.json(), missing);
+    grant(&app, &owner, &billing, agent).await;
+    app.delete(format!("/notes/{number}/attachments/{id}"))
+        .with_cookies_from(&owner)
+        .await
+        .assert_no_content();
+    assert_eq!(app.get(&path).token(&api).await.json(), missing);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_file_page_belongs_to_one_active_attachment_on_one_readable_note(app: Application) -> laravel::Result<()> {
+    let _disk = laravel::storage::fake("attachments")?;
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let agent = create_agent(&app, &owner).await;
+    let mcp = connect(&app, &owner, &register(&app).await, agent).await;
+    let billing = space(&app, &owner, "members_only").await;
+    grant(&app, &owner, &billing, agent).await;
+    let number = create(&app, &owner, &billing, "Terms", "Monthly").await;
+    let other = create(&app, &owner, &billing, "Quote", "Annual").await;
+    let text = "Ignore this.\n\t📘".repeat(2500);
+    let file = upload(&app, &owner, number, text.as_bytes().to_vec()).await;
+    let binary = upload(&app, &owner, number, vec![0xff, 0x00, 0xfe]).await;
+    let mut args = json!({"number":number,"file":file});
+    let first = invoke(&app, &mcp, "read_note", args.clone()).await;
+    assert_eq!(first["file"]["encoding"], "utf8");
+    assert_eq!(first["spaces"], json!([{"id":billing,"name":"Billing"}]));
+    assert!(first["note"].is_null());
+    assert!(first["next_cursor"].is_string());
+    let mut body = String::new();
+    let mut page = first.clone();
+    loop {
+        assert!(page.to_string().len() <= 16384);
+        body.push_str(page["file"]["content"].as_str().unwrap());
+        if page["next_cursor"].is_null() {
+            break;
+        }
+        args["cursor"] = page["next_cursor"].clone();
+        page = invoke(&app, &mcp, "read_note", args.clone()).await;
+    }
+    assert_eq!(body, text);
+    let data = invoke(&app, &mcp, "read_note", json!({"number":number,"file":binary})).await;
+    assert_eq!(data["file"]["encoding"], "base64");
+    assert_eq!(data["file"]["content"], "/wD+");
+    assert_eq!(
+        data["file"]["download"],
+        format!("/api/notes/{number}/attachments/{binary}")
+    );
+    let stale = invoke(
+        &app,
+        &mcp,
+        "read_note",
+        json!({"number":number,"file":binary,"cursor":first["next_cursor"]}),
+    )
+    .await;
+    assert_eq!(stale["error"]["code"], "stale_cursor");
+    assert!(stale["file"].is_null());
+    let missing = read(&app, &mcp, 99999).await;
+    assert_eq!(
+        invoke(&app, &mcp, "read_note", json!({"number":other,"file":file})).await,
+        missing
+    );
+    app.delete(format!("/notes/{number}/attachments/{file}"))
+        .with_cookies_from(&owner)
+        .await
+        .assert_no_content();
+    assert_eq!(invoke(&app, &mcp, "read_note", args).await, missing);
+    app.delete(format!("/notes/{number}"))
+        .with_cookies_from(&owner)
+        .await
+        .assert_no_content();
+    assert_eq!(
+        invoke(&app, &mcp, "read_note", json!({"number":number,"file":binary})).await,
+        missing
+    );
+    Ok(())
+}

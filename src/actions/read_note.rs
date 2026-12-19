@@ -1,11 +1,15 @@
-use super::catalog::{failure, invalid, paginate, positive_integer, spaces_schema};
+use super::catalog::{Output, failure, invalid, paginate, positive_integer, spaces_schema};
 use super::{attachments, citations, citations::Citable, notes};
 use crate::access::credentials::AgentPermit;
+use crate::models::Attachment;
 use crate::support::secrets;
+use base64::engine::general_purpose::STANDARD;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use laravel::{storage, str::Uuid};
 use serde_json::{Value, json};
+use std::borrow::Cow;
 
-const DESCRIPTION: &str = "Read a note by number, with its card and current file metadata. Repeat with the same number and next_cursor as cursor until null. Append body, tags, files, citations and cited_by in page order. Each page lists the note's Space first, then the other Spaces that supplied links on that page. On stale_cursor discard earlier pages and restart. A missing or inaccessible note returns not_found.";
+const DESCRIPTION: &str = "Read a note by number, with its card and current file metadata. Repeat with the same number and next_cursor as cursor until null. Append body, tags, files, citations and cited_by in page order. Each page lists the note's Space first, then the other Spaces that supplied links on that page. On stale_cursor discard earlier pages and restart. Pass file with the note number to read one attachment. For files up to 256 KiB, append file.content across pages with the same arguments. Decode base64 after joining. For any size, GET file.download with a separate HTTP API credential. Missing or inaccessible notes and files return not_found.";
 
 pub(super) fn tool() -> Value {
     let writer = json!({"type":"object","required":["name","kind","client"],"properties":{
@@ -41,13 +45,92 @@ pub(super) fn tool() -> Value {
     })
 }
 
-pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) -> laravel::Result<Value> {
+pub(super) fn file_schema() -> Value {
+    json!({"type":"object","required":["id","name","size","encoding","content","download"],"properties":{
+        "id":{"type":"string","format":"uuid"},"name":{"type":"string"},"size":{"type":"integer"},
+        "encoding":{"enum":["utf8","base64",null]},"content":{"type":["string","null"]},
+        "download":{"type":"string","description":"Relative path for authenticated HTTP GET. Required when content is null."}
+    }})
+}
+
+pub(crate) struct FilePage {
+    result: Value,
+    args: Value,
+    metadata: Value,
+    id: Uuid,
+    revision: String,
+}
+
+impl FilePage {
+    pub(super) async fn read(self) -> laravel::Result<Value> {
+        let bytes = storage::disk(Attachment::DISK)?
+            .get_with_limit(&Attachment::path(self.id), INLINE_BYTES)
+            .await?;
+        let (encoding, data) = match std::str::from_utf8(&bytes) {
+            Ok(text) => ("utf8", Cow::Borrowed(text)),
+            Err(_) => ("base64", Cow::Owned(STANDARD.encode(&bytes))),
+        };
+        let mut file = self.metadata;
+        file["encoding"] = json!(encoding);
+        let mut content = String::new();
+        let items = body_chunks(&data).map(|chunk| ("content", json!(chunk), None));
+        let mut result = paginate(
+            &self.args,
+            self.result,
+            &self.revision,
+            file.to_string().len() + 8,
+            items,
+            |_, item| {
+                content.push_str(item.as_str().unwrap());
+            },
+        );
+        if result["error"].is_null() {
+            file["content"] = Value::String(content);
+            result["file"] = file;
+        }
+        Ok(result)
+    }
+}
+
+const INLINE_BYTES: u64 = 256 * 1024;
+
+pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) -> laravel::Result<Output> {
     let Some(number) = positive_integer(&args["number"]) else {
-        return Ok(invalid(result, "number"));
+        return Ok(Output::Ready(invalid(result, "number")));
     };
     let Some((space, note)) = permit.read_note(number).await? else {
-        return Ok(failure(result, "not_found", "number"));
+        return Ok(Output::Ready(failure(result, "not_found", "number")));
     };
+    if let Some(value) = args.get("file") {
+        let Some(id) = value
+            .as_str()
+            .filter(|s| s.len() == 36)
+            .and_then(|s| Uuid::parse_str(s).ok())
+        else {
+            return Ok(Output::Ready(invalid(result, "file")));
+        };
+        let Some(file) = attachments::active(&note, id).await? else {
+            return Ok(Output::Ready(failure(result, "not_found", "number")));
+        };
+        result["spaces"] = json!([{"id":space.id,"name":space.name}]);
+        let metadata = json!({"id":id,"name":file.name,"size":file.size,"encoding":null,"content":null,
+            "download":format!("/api/notes/{number}/attachments/{id}")});
+        if file.size > INLINE_BYTES as i64 {
+            if args.get("cursor").is_some() {
+                return Ok(Output::Ready(invalid(result, "cursor")));
+            }
+            result["file"] = metadata;
+            return Ok(Output::Ready(result));
+        }
+        let revision = URL_SAFE_NO_PAD.encode(secrets::digest(&format!("file:{}:{id}", permit.agent())));
+        return Ok(Output::File(FilePage {
+            result,
+            args: args.clone(),
+            metadata,
+            id,
+            revision,
+        }));
+    }
     let members = notes::members([note.created_by, note.text_by].into_iter().chain(note.assignee)).await?;
     let citations = citations::targets(permit.readable_spaces(), &note.body).await?;
     let mut cited_by = citations::citers(permit.readable_spaces(), number).await?;
@@ -96,7 +179,7 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
         page["body"] = Value::String(text);
         result["note"] = page;
     }
-    Ok(result)
+    Ok(Output::Ready(result))
 }
 
 fn source(note: &Citable) -> Value {

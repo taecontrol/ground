@@ -34,6 +34,10 @@ pub async fn show(
 ) -> laravel::Result<Response> {
     let open = OpenFile { number, attachment };
     let attachment = access::execute_on_note(Evidence::of(&person, &session), open).await?;
+    serve(attachment)
+}
+
+pub(super) fn serve(attachment: Attachment) -> laravel::Result<Response> {
     let disk = storage::disk(Attachment::DISK)?;
     let path = Attachment::path(attachment.id);
     let file = match &attachment.content_type {
