@@ -197,6 +197,7 @@ pub struct Issued {
 
 pub(crate) async fn issue(agent: &Agent, decision: &OAuthDecision, callback: String) -> laravel::Result<Issued> {
     let now = laravel::now().timestamp();
+    crate::actions::webhooks::disconnected(agent.member_id).await?;
     let token = secrets::random();
     let expires_at = (!decision.permanent).then(|| decision.created_at + (90 * 24).hours());
 
@@ -223,6 +224,17 @@ pub(crate) async fn replay(id: i64, now: laravel::time::Timestamp) -> laravel::R
         revoked_at:now,revoked_through:"code_reuse"
     })
     .await?;
+    after_revocation(id).await
+}
+
+async fn after_revocation(id: i64) -> laravel::Result<()> {
+    if let Some(agent) = db::table("credentials")
+        .filter(col("id").eq(id))
+        .value("agent_id")
+        .await?
+    {
+        crate::actions::webhooks::disconnected(agent).await?;
+    }
     Ok(())
 }
 
@@ -246,7 +258,7 @@ impl Operation for Revoke {
         {
             return Err(Refusal::NotFound.into());
         }
-        Ok(())
+        after_revocation(self.id).await
     }
 }
 

@@ -273,6 +273,7 @@ async fn end(mut person: Person, stamp: Stamp) -> laravel::Result<()> {
     super::agents::end_owned(person.member_id, stamp).await?;
     pairing::cancel(person.member_id, stamp).await?;
     recovery::cancel_for(person.member_id).await?;
+    super::webhooks::departed(person.member_id, stamp).await?;
 
     Ok(())
 }

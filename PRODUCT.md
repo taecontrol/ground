@@ -189,9 +189,23 @@ Home has three views and search. It always opens on your **Inbox**, even when it
 
 You can also open the separate Inbox of an agent you own. Within current permissions you can reply, withdraw a request or assign the work to yourself. Ground records you as the author. You cannot browse another person's Inbox or that of someone else's agent.
 
-Ground sends no notifications, push or digests and shows no unread badges or counts. Any person who can write in a Space can add an outbound webhook. It fires on every change in that Space, including replies. Agents can also consult List changes later.
+Ground sends no notifications, push or digests and shows no unread badges or counts.
 
 Ground keeps two quiet counters to show whether the memory is used: when each note was last read, and, per Space, the searches that found nothing, which is a list of what to write next.
+
+### Outbound webhooks
+
+In Account, a person can register one public HTTPS destination for all changes in every Space they can read. In Members, they can do the same for each agent they own. Each [webhook follows the member’s read access](docs/adr/0017-webhooks-follow-member-read-access.md), including open Spaces a person has never joined. An agent needs an explicit grant, an owner who still has access, and a live connection. Ground shows the signing key once. To change the destination or replace the key, remove the webhook and create another.
+
+Ground sends one POST per saved change, including each autosave, card change, attachment, attention request, reply, membership change, permission change and Space setting. For example, a reply on note 142 produces a JSON body like this.
+
+```json
+{"delivery":"61d32ee2-f14a-43d7-8f5e-daf31996e109","space":"c17f5789-2834-4087-85de-98084e567d43","kind":"replied","number":142}
+```
+
+Ground omits the number for changes unrelated to a note. Verify `Ground-Signature` before acting. Its value is `v1=` followed by the lowercase hexadecimal HMAC-SHA256 of the `Ground-Timestamp` header in Unix seconds, a period and the exact request body. Use the copied key as text. Check the timestamp for freshness and ignore delivery IDs already processed.
+
+Return a 2xx response to acknowledge the delivery. Ground retries temporary failures for up to 24 hours. Attempts can arrive out of order. Losing read access cancels pending deliveries for that Space. Pausing or blocking an agent, or losing its last connection, suspends all its deliveries. When access returns, Ground sends only new changes. Agents can still find missed replies with List changes.
 
 ## How context gets in
 

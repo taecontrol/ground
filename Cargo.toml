@@ -11,6 +11,7 @@ name = "app"
 
 [dependencies]
 base64 = "0.23"
+hmac = "0.13"
 infer = "0.19"
 laravel-rust = { version = "0.4", features = ["database-postgres"] }
 mimalloc = "0.1"
@@ -29,9 +30,6 @@ unicode-normalization = "0.1"
 webauthn-rs-proto = "0.6.3"
 webauthn-rs = { version = "0.6.3", features = ["conditional-ui", "danger-allow-state-serialisation"] }
 pulldown-cmark = { version = "0.13.6", default-features = false }
-
-[dev-dependencies]
-hmac = "0.13"
 
 [profile.dev]
 debug = "line-tables-only"

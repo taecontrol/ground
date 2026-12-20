@@ -28,7 +28,7 @@ const sizes = {
 
 interface Props extends Omit<ButtonProps, 'className' | 'children' | 'render'> {
     variant?: keyof typeof variants;
-    size?: keyof typeof sizes;
+    size?: keyof typeof sizes | 'lg';
     href?: string;
     over?: boolean;
     className?: string;
@@ -41,13 +41,15 @@ export function Button({ variant = 'secondary', size = 'md', href, over, classNa
     const classes = cn(
         pressable,
         'aria-busy:opacity-75',
-        compact
-            ? [
-                  sizes[size],
-                  'gap-[5px] rounded-small px-[9px] text-[14px] leading-[1.3] font-medium [&>svg]:size-4',
-                  'max-md:relative max-md:my-[5px] max-md:min-h-[34px] max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-[5px]',
-              ]
-            : 'min-h-11 border px-[17px] py-2.5 text-[15px]',
+        size === 'lg'
+            ? 'min-h-11 gap-2 px-[9px] text-[15px] [&>svg]:size-4'
+            : compact
+              ? [
+                    sizes[size],
+                    'gap-[5px] rounded-small px-[9px] text-[14px] leading-[1.3] font-medium [&>svg]:size-4',
+                    'max-md:relative max-md:my-[5px] max-md:min-h-[34px] max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-[5px]',
+                ]
+              : 'min-h-11 border px-[17px] py-2.5 text-[15px]',
         variants[variant],
         className,
     );

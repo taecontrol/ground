@@ -177,7 +177,12 @@ export interface SpaceAgent extends Agent {
     owner: string;
     access: Grant;
 }
+export interface Webhook {
+    id: string;
+    domain: string;
+}
 export interface ListedAgent extends Agent {
+    webhook: Webhook | null;
     owner_id: number;
     connections:
         | {

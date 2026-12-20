@@ -148,7 +148,7 @@ async fn document(id: &str) -> Option<Metadata> {
     serde_json::from_slice(&bytes).ok()
 }
 
-fn public(ip: IpAddr) -> bool {
+pub(super) fn public(ip: IpAddr) -> bool {
     match ip {
         IpAddr::V4(v) => {
             !v.is_private()

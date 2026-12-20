@@ -5,3 +5,4 @@ pub use passkeys::{
 };
 pub mod oauth_clients;
 pub mod oauth_issuer;
+pub(crate) mod webhooks;

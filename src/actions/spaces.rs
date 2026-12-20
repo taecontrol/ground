@@ -799,9 +799,8 @@ async fn record(
     subject: Option<i64>,
     change: Option<Change>,
 ) -> laravel::Result<()> {
-    SpaceEvent::record(space, kind, stamp.author(), stamp.client(), subject, change)
-        .await
-        .map(|_| ())
+    let event = SpaceEvent::record(space, kind, stamp.author(), stamp.client(), subject, change).await?;
+    super::webhooks::space_event(event).await
 }
 
 fn departures() -> db::Builder {

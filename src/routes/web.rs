@@ -9,7 +9,7 @@ use crate::http::handlers::{
     notes, pairing_links, pairing_passkey_options, pairings, passkey_options, passkeys, people, recoveries,
     recovery_passkey_options, recovery_requests, sessions, setup_passkey_options, setup_requests, sign_in_options,
     space_columns, space_guide, space_history, space_membership, space_people, space_states, space_trash,
-    space_visibility, spaces, unattended_spaces,
+    space_visibility, spaces, unattended_spaces, webhooks,
 };
 use crate::http::middleware::close_finished_setup;
 
@@ -28,6 +28,8 @@ pub fn routes(route: &mut Router) {
         route.get("/about", communities::show);
         route.post("/sign-out", sessions::destroy);
 
+        route.post("/members/{member}/webhook", webhooks::store);
+        route.delete("/members/{member}/webhook/{hook}", webhooks::destroy);
         route.post("/agents", agents::store);
         route.put("/agents/{agent}", agents::update);
         route.delete("/agents/{agent}", agents::destroy);

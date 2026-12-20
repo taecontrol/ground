@@ -18,6 +18,7 @@ pub async fn show(session: Session, Authenticated(person): Authenticated<Person>
         props! {
             standing => inertia::lazy(async move || access::execute(evidence, OwnStanding).await),
             passkeys => security.passkeys,
+            webhook => security.webhook,
             link => security.link,
             history => security.history,
         },

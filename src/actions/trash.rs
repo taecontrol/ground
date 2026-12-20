@@ -193,5 +193,5 @@ async fn record(note: &Note, kind: SpaceEventKind, stamp: NoteStamp) -> laravel:
         created_at: stamp.at,
     })
     .await?;
-    super::changes::trash(event).await
+    super::changes::trash(event, note.number).await
 }
