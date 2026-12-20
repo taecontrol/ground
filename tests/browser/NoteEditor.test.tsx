@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { expect, onTestFinished, test } from 'vite-plus/test';
 import { Citations, titlesOf } from '@/components/notes/citations';
 import { noteExtensions, replaceText } from '@/components/notes/editor';
-import { begin, flushBody, release, resume, touchBody, useSession } from '@/components/notes/saving';
+import { begin, flushBody, flushNote, release, resume, touchBody, useSession } from '@/components/notes/saving';
 import { en } from '@/i18n/en';
 import { render } from './render';
 
@@ -82,6 +82,43 @@ test('incremental citation decorations track edits, code blocks, and deleted par
     const firstEnd = editor.state.doc.firstChild!.nodeSize;
     editor.view.dispatch(editor.state.tr.delete(0, firstEnd));
     expect(labels()).toEqual(['Budget']);
+
+    editor
+        .chain()
+        .setTextSelection({ from: 1, to: editor.state.doc.content.size - 1 })
+        .setCode()
+        .run();
+    expect(labels()).toEqual([]);
+
+    editor
+        .chain()
+        .setTextSelection({ from: 1, to: editor.state.doc.content.size - 1 })
+        .unsetCode()
+        .run();
+    expect(labels()).toEqual(['Budget']);
+});
+
+test('reverting an unmaterialized body edit lets flushNote succeed immediately', async () => {
+    let body = 'Initial';
+    const start = resume({
+        number: 9998,
+        title: 'Title',
+        body: 'Initial',
+        tags: [],
+        by: { name: 'Ana', kind: 'person', client: 'web' },
+        at: '2026-12-20T12:00:00Z',
+        text_version: 1,
+        citations: [],
+    });
+    begin(start, 'space-1', 9998);
+    onTestFinished(() => release(start.opening));
+
+    body = 'Initialx';
+    touchBody(start.opening, () => body);
+    body = 'Initial';
+    touchBody(start.opening, () => body);
+
+    expect(await flushNote(start.opening, 'history')).toBe(true);
 });
 
 test('deferred body edits flush cleanly without reading markdown on every keystroke', () => {

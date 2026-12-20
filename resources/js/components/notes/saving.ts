@@ -407,21 +407,20 @@ export function saved(number: number): boolean {
 }
 
 export function saveNow(space: string, number?: number, before?: 'history' | 'card'): Promise<void> {
+    const matches = (session: Session) =>
+        session.space === space && (number === undefined || session.number === number);
     for (const session of sessions.values()) {
-        if (session.space === space && (number === undefined || session.number === number)) {
-            materialize(session.opening);
+        if (!matches(session) || session.sending) {
+            continue;
         }
-    }
-    const pending = (session: Session) =>
-        session.space === space &&
-        (number === undefined || session.number === number) &&
-        (session.saving === 'pending' || (before !== 'history' && session.saving === 'retrying')) &&
-        unsaved(session);
-    for (const session of sessions.values()) {
-        if (pending(session) && !session.sending) {
+        if (session.saving === 'pending' || (before !== 'history' && session.saving === 'retrying')) {
             push(session.opening);
         }
     }
+    const pending = (session: Session) =>
+        matches(session) &&
+        (session.saving === 'pending' || (before !== 'history' && session.saving === 'retrying')) &&
+        unsaved(session);
     return new Promise((resolve) => {
         const check = () => {
             if (![...sessions.values()].some(pending)) {

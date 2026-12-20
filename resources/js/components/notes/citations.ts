@@ -154,10 +154,27 @@ function updateDecorations(tr: Transaction, set: DecorationSet, options: Options
     };
 
     for (let i = 0; i < tr.steps.length; i++) {
+        const step = tr.steps[i] as (typeof tr.steps)[number] & {
+            from?: number;
+            to?: number;
+            pos?: number;
+        };
         const rest = tr.mapping.slice(i + 1);
-        tr.steps[i].getMap().forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+        let mappedStep = false;
+        step.getMap().forEach((_oldStart, _oldEnd, newStart, newEnd) => {
+            mappedStep = true;
             collect(rest.map(newStart, -1), rest.map(newEnd, 1));
         });
+        if (!mappedStep) {
+            if (typeof step.from === 'number' && typeof step.to === 'number') {
+                collect(rest.map(step.from, -1), rest.map(step.to, 1));
+            } else if (typeof step.pos === 'number') {
+                const at = rest.map(step.pos, -1);
+                collect(at, at);
+            } else {
+                return decorate(tr.doc, options, editable);
+            }
+        }
     }
 
     if (touched.size === 0 && ranges.length === 0) {
