@@ -30,3 +30,4 @@ pub mod setup;
 pub mod spaces;
 pub mod trash;
 pub mod webhooks;
+pub mod work;

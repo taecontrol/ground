@@ -2,17 +2,19 @@ import { cn } from '@/lib/cn';
 import { Icon } from './Icon';
 
 interface Props {
+    variant?: 'outline' | 'plain';
     label: string;
     options: Map<string, string>;
     value?: string;
     onChange: (value: string) => void;
 }
 
-export function Filter({ label, options, value, onChange }: Props) {
+export function Filter({ variant, label, options, value, onChange }: Props) {
     return (
         <label
             className={cn(
                 'relative flex min-h-11 max-w-full items-center gap-1.5 rounded-button px-2 text-[15px] font-medium hover:bg-tint has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-blue max-md:text-[14px] max-[365px]:gap-1 max-[365px]:px-1.5',
+                variant === 'outline' && 'min-w-0 justify-between border border-rule @min-[720px]:px-3',
                 value ? 'bg-tint text-blue' : 'text-sub',
             )}
         >
