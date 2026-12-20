@@ -93,7 +93,7 @@ function FileHint({ text, file }: { text: string; file: string }) {
     return (
         <p className="mt-4 leading-[1.45]">
             {before}
-            <code className="whitespace-nowrap text-deep">{file}</code>
+            <code className="inline-block max-w-full text-deep">{file}</code>
             {after}
         </p>
     );
