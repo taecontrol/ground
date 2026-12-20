@@ -39,6 +39,7 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
     }, [arriving]);
 
     const onHome = page.component === 'Home';
+    const onWork = page.component === 'Work';
     const onPeople = page.url.startsWith('/people');
 
     return (
@@ -85,6 +86,18 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                 >
                     <Icon name="inbox" className={cn(!onHome && 'text-sub')} />
                     {copy.inbox}
+                </Link>
+                <Link
+                    href="/work"
+                    className={cn(
+                        navRow,
+                        '-mt-3 min-h-[42px] font-semibold max-md:hidden',
+                        onWork && 'bg-selected text-blue hover:bg-selected',
+                    )}
+                    aria-current={onWork ? 'page' : undefined}
+                >
+                    <Icon name="board" className={cn(!onWork && 'text-sub')} />
+                    {copy.work}
                 </Link>
                 <Link
                     href="/people"
@@ -144,6 +157,15 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                         >
                             <Icon name="inbox" className={cn(!onHome && 'text-sub')} />
                             {copy.inbox}
+                        </Link>
+                        <Link
+                            href="/work"
+                            className={cn(navRow, onWork && 'bg-selected text-blue hover:bg-selected')}
+                            aria-current={onWork ? 'page' : undefined}
+                            onClick={() => setBrowsing(false)}
+                        >
+                            <Icon name="board" className={cn(!onWork && 'text-sub')} />
+                            {copy.work}
                         </Link>
                         <Link
                             href="/people"

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
+import { useVisiblePoll } from '@/lib/useVisiblePoll';
 import { send } from '@/lib/api';
 import type { Assignee, CardState, NoteCitation } from '@/types';
 
@@ -59,28 +60,15 @@ export function useSearch(query: Query) {
     const request = reading ?? query;
     const [last, setLast] = useState<Reply>();
     const [attempt, setAttempt] = useState(0);
-    useEffect(() => {
-        const refresh = () => setAttempt((previous) => previous + 1);
-        document.addEventListener('visibilitychange', refresh);
-        return () => document.removeEventListener('visibilitychange', refresh);
-    }, []);
-    useEffect(() => {
-        if (document.hidden) return;
-        const controller = new AbortController();
-        let refresh: number;
-        async function read() {
-            const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
-            const reply = await fetchSearch(request, signal);
-            if (controller.signal.aborted) return;
+    useVisiblePoll(
+        request,
+        attempt,
+        (signal) => fetchSearch(request, signal),
+        (reply) => {
             setLast(reply);
-            if ('note' in reply ? reply.note : reply.results) refresh = window.setTimeout(read, 5000);
-        }
-        void read();
-        return () => {
-            controller.abort();
-            window.clearTimeout(refresh);
-        };
-    }, [request, attempt]);
+            return Boolean('note' in reply ? reply.note : reply.results);
+        },
+    );
     const list = last && 'results' in last ? last : undefined;
     const preview = last && 'note' in last ? last : undefined;
     return {
