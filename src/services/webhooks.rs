@@ -87,8 +87,7 @@ impl Receiver {
             .client
             .post(self.url)
             .header("Content-Type", "application/json")
-            .header("Ground-Timestamp", timestamp)
-            .header("Ground-Signature", format!("v1={signature}"))
+            .header("Stripe-Signature", signature)
             .body(body)
             .send()
             .await
@@ -104,11 +103,13 @@ fn signature(key: &str, timestamp: &str, body: &[u8]) -> String {
     mac.update(timestamp.as_bytes());
     mac.update(b".");
     mac.update(body);
-    mac.finalize()
+    let digest = mac
+        .finalize()
         .into_bytes()
         .iter()
         .map(|b| format!("{b:02x}"))
-        .collect::<String>()
+        .collect::<String>();
+    format!("t={timestamp},v1={digest}")
 }
 
 fn retryable(status: StatusCode) -> bool {
@@ -137,10 +138,10 @@ mod tests {
     }
 
     #[test]
-    fn the_signature_covers_the_exact_body_and_timestamp() {
+    fn the_signature_header_includes_the_timestamp_and_covers_the_exact_body() {
         assert_eq!(
             signature("test-key", "1797777777", br#"{"kind":"replied"}"#),
-            "1487b358a2575efe4fb255605babb36d8c21821fd20f86321225567c91d6d65f"
+            "t=1797777777,v1=1487b358a2575efe4fb255605babb36d8c21821fd20f86321225567c91d6d65f"
         );
     }
 }
