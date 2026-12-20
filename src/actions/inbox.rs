@@ -10,7 +10,7 @@ use crate::actions::{
     citations, list_inbox,
     notes::{
         self,
-        cards::{Assignee, Card},
+        cards::{self, Assignee, Card},
     },
 };
 use crate::models::{AttentionRevision, Note, Space, State};
@@ -69,6 +69,12 @@ struct Request {
 
 #[derive(Serialize)]
 struct Reading {
+    space: Uuid,
+    title: String,
+    at: Timestamp,
+    by: notes::Writer,
+    states: Vec<State>,
+    assignees: Vec<Assignee>,
     number: i64,
     origin: notes::Writer,
     can_write: bool,
@@ -210,15 +216,26 @@ async fn reading(permit: &Permit<OpenInbox>, row: &Pending, space: &Space) -> la
     else {
         return Ok(None);
     };
-    let members = notes::members([note.created_by].into_iter().chain(note.assignee)).await?;
+    let editing = permit.writable_space(space).await?;
+    let assignees = match &editing {
+        Some(reached) if note.state.is_some() => cards::assignees(reached).await?,
+        _ => vec![],
+    };
+    let members = notes::members([note.created_by, note.text_by].into_iter().chain(note.assignee)).await?;
     Ok(Some(Reading {
         number: note.number,
-        can_write: permit.belongs_to(space.id).await?,
+        can_write: editing.is_some(),
+        space: space.id,
+        at: note.text_at,
+        by: notes::writer(&members, note.text_by, &note.text_client),
+        states: space.states.0.clone(),
+        assignees,
         text_version: note.text_version,
         origin: notes::writer(&members, note.created_by, &note.created_client),
         citations: citations::resolve(permit.readable_spaces(), &note.body).await?,
         state: space.states.0.iter().find(|s| Some(s.id) == note.state).cloned(),
         card: Card::of(&note, &members),
+        title: note.title,
         tags: note.tags.0,
         body: note.body,
     }))

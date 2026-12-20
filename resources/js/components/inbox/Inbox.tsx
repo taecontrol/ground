@@ -1,7 +1,9 @@
+import { ReferenceErrors } from '@/components/notes/CardReference';
+import { useFailing, useLocalDraft } from '@/components/notes/saving';
 import { useReply } from './useReply';
 import { ReplyStatus } from './RequestHistory';
 import { Trigger, ReadOnly, Workspace, useWide } from './ReplyEditor';
-import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AgentBadge, Byline } from '@/components/notes/Attribution';
 import { CardAssignee } from '@/components/notes/CardAssignee';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
@@ -16,6 +18,7 @@ import { RequestActions } from './RequestActions';
 import { dateLabel, type Action } from './requests';
 import { useInbox, type InboxRow, type Reading } from './useInbox';
 
+type EditorModule = typeof import('./InboxEditor');
 const NoteBody = lazy(() => import('@/components/search/NoteBody'));
 function Deadline({ date, today }: { date: string; today: string }) {
     const { copy, locale } = useLocale();
@@ -52,6 +55,7 @@ export function RequestText({
 }) {
     const { copy } = useLocale();
     const sender = row.sender;
+    const failing = useFailing();
     const message =
         row.message ??
         (row.explicit ? (sender.id === person ? copy.inboxSaved : copy.inboxAsked) : copy.inboxAssignment);
@@ -83,6 +87,7 @@ export function RequestText({
                         <span className="max-w-[50%] truncate">{row.space}</span>
                         <span aria-hidden>·</span>
                         <span className="truncate">{row.title.trim() || copy.untitled}</span>
+                        {failing.includes(row.number) && <span className="shrink-0 text-red">{copy.notSaved}</span>}
                     </span>
                 )}
             </span>
@@ -94,6 +99,7 @@ export function Note({ row, note, today }: { row: InboxRow; note: Reading | null
     const { copy, locale } = useLocale();
     const current = note?.number === row.number ? note : null;
     const card = current?.card.value;
+    const draft = useLocalDraft(current && !current.can_write ? current.number : undefined);
     return (
         <article
             aria-labelledby="inbox-title"
@@ -106,6 +112,14 @@ export function Note({ row, note, today }: { row: InboxRow; note: Reading | null
                 </span>
             </header>
             <div className="mx-auto max-w-[826px] px-11 pt-7 pb-12 @max-[680px]:px-6 @max-[580px]:px-5 @max-[580px]:pt-5">
+                {draft && (
+                    <Message problem className="mb-4">
+                        {copy.saveStopped}
+                        <span className="mt-2 block whitespace-pre-wrap text-ink select-all">
+                            {[draft.title, draft.tags.join(' · '), draft.body].filter(Boolean).join('\n\n')}
+                        </span>
+                    </Message>
+                )}
                 {current && <Byline origin={current.origin} />}
                 <h2
                     id="inbox-title"
@@ -154,12 +168,29 @@ export function Note({ row, note, today }: { row: InboxRow; note: Reading | null
     );
 }
 
-export function Inbox({ person, children }: { person: number; children: ReactNode }) {
+type Props = { person: number; children: ReactNode };
+
+export function Inbox(props: Props) {
+    return (
+        <ReferenceErrors key={props.person}>
+            <Requests {...props} />
+        </ReferenceErrors>
+    );
+}
+
+function Requests({ person, children }: Props) {
     const { copy, locale } = useLocale();
     const { data, selected, open, select, act, busy, problem, retry, dismiss } = useInbox(person);
     const [detail, setDetail] = useState<number>();
     const [status, announce] = useState('');
     const split = useWide();
+    const [editorModule, setEditorModule] = useState<EditorModule | null>();
+    useEffect(() => {
+        if (data?.note?.can_write && editorModule === undefined) {
+            void import('./InboxEditor').then(setEditorModule, () => setEditorModule(null));
+        }
+    }, [data?.note?.can_write, editorModule]);
+    const unsaved = !!useLocalDraft(data?.note?.can_write ? selected?.number : undefined);
     const reply = useReply(
         person,
         selected,
@@ -169,6 +200,7 @@ export function Inbox({ person, children }: { person: number; children: ReactNod
             retry();
         },
         data ? [...data.rows, ...data.snoozed] : undefined,
+        unsaved,
     );
     const editor = reply.editor;
     const reading = !split && selected !== undefined && detail === selected.number;
@@ -245,7 +277,7 @@ export function Inbox({ person, children }: { person: number; children: ReactNod
                     today={today}
                     due={selected.due}
                     url={selected.conversation_url}
-                    busy={busy}
+                    busy={busy || unsaved}
                     problem={error}
                     dismiss={dismiss}
                     act={submit}
@@ -253,8 +285,28 @@ export function Inbox({ person, children }: { person: number; children: ReactNod
             )}
         </>
     );
-    const note = selected && <Note key={selected.number} row={selected} note={data.note} today={today} />;
-    const workspace = editor?.composing && <Workspace key={editor.key} p={editor} note={note} />;
+    const preview = selected && <Note key={selected.number} row={selected} note={data.note} today={today} />;
+    let note = preview;
+    if (selected && data.note?.number === selected.number && data.note.can_write) {
+        if (editorModule) {
+            note = (
+                <editorModule.default key={selected.number} note={data.note} space={selected.space} reload={retry} />
+            );
+        } else if (editorModule === null) {
+            note = (
+                <>
+                    <div className="mx-5">
+                        <Message problem>{copy.editorFailed}</Message>
+                        <Button variant="link" onClick={() => setEditorModule(undefined)}>
+                            {copy.retryCard}
+                        </Button>
+                    </div>
+                    {preview}
+                </>
+            );
+        }
+    }
+    const workspace = editor?.composing && <Workspace key={editor.key} p={editor} note={preview} />;
     const snoozed = copy.snoozed;
     function renderRows(group: InboxRow[]) {
         return (
@@ -316,7 +368,7 @@ export function Inbox({ person, children }: { person: number; children: ReactNod
         <div
             className="flex min-h-0 flex-1 max-[1090px]:flex-col"
             onKeyDown={(event) => {
-                if (event.key === 'Escape' && reading && !busy) back();
+                if (event.key === 'Escape' && !event.defaultPrevented && reading && !busy) back();
             }}
         >
             <span role="status" className="sr-only">

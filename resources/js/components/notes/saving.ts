@@ -115,7 +115,9 @@ function warnBeforeUnload(event: BeforeUnloadEvent) {
     }
 }
 
-export function resume(note: ShownNote | null): Start {
+export type NoteText = Basis & Pick<ShownNote, 'number' | 'citations'>;
+
+export function resume(note: NoteText | null): Start {
     if (note === null) {
         return { opening: uuid(), text: { title: '', body: '', tags: [] }, seen: 0, basis: null, from: null };
     }
@@ -248,7 +250,7 @@ async function deliver(opening: string, sending: { request: string; text: Text }
         patch(opening, { saving: 'retrying' });
         timers.set(
             opening,
-            window.setTimeout(() => void deliver(opening, sending), RETRY_MS),
+            window.setTimeout(() => retrySave(opening), RETRY_MS),
         );
         return;
     }
@@ -258,6 +260,18 @@ async function deliver(opening: string, sending: { request: string; text: Text }
         return;
     }
     patch(opening, { sending: null, saving: reply.status === 422 ? 'too_long' : 'refused' });
+}
+
+export function retrySave(opening: string) {
+    const session = sessions.get(opening);
+    if (!session) return;
+    if (session.saving === 'retrying' && session.sending && timers.has(opening)) {
+        window.clearTimeout(timers.get(opening));
+        timers.delete(opening);
+        void deliver(opening, session.sending);
+    } else if (session.saving === 'refused') {
+        push(opening);
+    }
 }
 
 export function numbered(opening: string): Promise<number | null> {
@@ -286,7 +300,7 @@ export function listening(session: Session | undefined): session is Session {
     return session !== undefined && session.saving === 'idle' && !unsaved(session);
 }
 
-export function hear(opening: string, note: ShownNote, apply: () => void): boolean {
+export function hear(opening: string, note: NoteText, apply: () => void): boolean {
     newest(note);
     const session = sessions.get(opening);
     if (!listening(session) || session.number !== note.number || note.text_version <= session.seen) {
@@ -298,10 +312,10 @@ export function hear(opening: string, note: ShownNote, apply: () => void): boole
     return true;
 }
 
-export async function readyForHistory(opening: string): Promise<boolean> {
+export async function flushNote(opening: string, before: 'history' | 'card'): Promise<boolean> {
     const session = sessions.get(opening);
     if (!session) return false;
-    if (session.saving === 'pending') await saveNow(session.space);
+    await saveNow(session.space, session.number ?? undefined, before);
 
     return (
         sessions.has(opening) &&
@@ -330,15 +344,19 @@ export function release(opening: string) {
     patch(opening, { released: true });
 }
 
-export function saved(number: number): boolean {
-    return ![...sessions.values()].some((session) => session.number === number && unsaved(session));
+function localDraft(number?: number) {
+    return [...sessions.values()].find((session) => session.number === number && unsaved(session))?.draft;
 }
 
-export function saveNow(space: string, number?: number): Promise<void> {
+export function saved(number: number): boolean {
+    return !localDraft(number);
+}
+
+export function saveNow(space: string, number?: number, before?: 'history' | 'card'): Promise<void> {
     const pending = (session: Session) =>
         session.space === space &&
         (number === undefined || session.number === number) &&
-        (session.saving === 'pending' || session.saving === 'retrying') &&
+        (session.saving === 'pending' || (before !== 'history' && session.saving === 'retrying')) &&
         unsaved(session);
     for (const session of sessions.values()) {
         if (pending(session) && !session.sending) {
@@ -368,6 +386,14 @@ export function useSession(opening: string): Session | undefined {
     return useSyncExternalStore(
         subscribe,
         () => sessions.get(opening),
+        () => undefined,
+    );
+}
+
+export function useLocalDraft(number?: number) {
+    return useSyncExternalStore(
+        subscribe,
+        () => localDraft(number),
         () => undefined,
     );
 }

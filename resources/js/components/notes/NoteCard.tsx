@@ -16,10 +16,28 @@ import { CardAssignee, assigneeLabel } from './CardAssignee';
 import { CardReference, useReferenceEdit } from './CardReference';
 import { CardStateIcon } from './CardStateIcon';
 import { saveCard, type Change, type Edit, type SavedState } from './cards';
-import { uuid } from './saving';
+import { flushNote, uuid } from './saving';
 
 type Draft = Omit<CardValues, 'assignee'> & { assignee: Assignee | null };
-type Issue = { edit: Edit; conflict: CardRevision | null; invalid: boolean };
+type Issue = { edit: Edit; conflict: CardRevision | null; error?: 'cardInvalid' | 'cardFailed' | 'saveNoteFirst' };
+
+function confirmed(card: Card, { seen_card, change }: Edit) {
+    if (!card.value || card.version !== seen_card + 1) return false;
+    switch (change.kind) {
+        case 'state':
+            return card.value.state === change.state;
+        case 'assignee':
+            return card.value.assignee.id === change.assignee;
+        case 'date':
+            return card.value.due === change.due;
+        case 'clear_date':
+            return card.value.due === null;
+        case 'reference':
+            return (card.value.external_reference ?? '') === change.external_reference;
+        default:
+            return false;
+    }
+}
 
 const value = 'flex items-center gap-2 text-[15px] font-medium text-ink';
 const staticValue = 'min-h-10 px-2.5 max-md:min-h-11';
@@ -245,9 +263,16 @@ const who = '[aria-controls="card-who"]';
 const status = '[aria-controls="card-state"]';
 const create = '#create-card';
 
-type CardNote = Pick<ShownNote, 'number' | 'can_write' | 'card' | 'states' | 'assignees' | 'assignee_has_access'>;
+type CardNote = Pick<ShownNote, 'number' | 'can_write' | 'card' | 'states' | 'assignees'> & {
+    assignee_has_access?: boolean;
+};
 
-export function NoteCard({ space, note, history }: { space: string; note: CardNote; history: () => void }) {
+type Props = { space: string; note: CardNote } & (
+    | { history: () => void; inbox?: never }
+    | { history?: never; inbox: { opening: string; reload: () => void } }
+);
+
+export function NoteCard({ space, note, history, inbox }: Props) {
     const { copy, locale } = useLocale();
     const root = useRef<HTMLDivElement>(null);
     const [draft, setDraft] = useState<Draft | null>(null);
@@ -257,8 +282,9 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
     const [added, setAdded] = useState<CardState[]>([]);
     const states = added.length > note.states.length ? added : note.states;
     const [saved, setSaved] = useState<Card | null>(null);
-    const [pending, setPending] = useState(false);
+    const [pending, setPending] = useState<Change | null>(null);
     const [problem, setIssue] = useState<Issue | null>(null);
+    if (problem?.error === 'cardFailed' && confirmed(note.card, problem.edit)) setIssue(null);
     const issue = note.can_write ? problem : null;
     const latest = saved && saved.version > note.card.version ? saved : note.card;
     const current = note.can_write && held ? held : latest;
@@ -294,7 +320,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
     }
 
     async function save(edit: Edit, returnFocus = true) {
-        setPending(true);
+        setPending(edit.change);
         setIssue(null);
         const { change } = edit;
         const target =
@@ -307,6 +333,17 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                     : change.kind === 'date' || change.kind === 'clear_date'
                       ? '#card-date'
                       : status;
+        if (inbox && (change.kind === 'assignee' || change.kind === 'state')) {
+            const saved = await flushNote(inbox.opening, 'card');
+            if (!root.current) return;
+            if (!saved) {
+                focus('#card-error', () => {
+                    setPending(null);
+                    setIssue({ edit, conflict: null, error: 'saveNoteFirst' });
+                });
+                return;
+            }
+        }
         const reply = await saveCard(note.number, edit);
         const result = reply.body;
         if (!root.current) {
@@ -321,7 +358,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
         }
         if (result?.reference_in_use && (change.kind === 'reference' || change.kind === 'create')) {
             focus('#card-reference', () => {
-                setPending(false);
+                setPending(null);
                 setReference({
                     base: reference?.base ?? card,
                     text: change.external_reference ?? '',
@@ -331,22 +368,23 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
         } else if (result?.current && (reply.ok || result.conflict)) {
             focus(result.conflict ? '[aria-describedby="card-conflict"]' : returnFocus ? target : null, () => {
                 reset(reply.ok ? change : undefined);
-                setPending(false);
+                setPending(null);
                 setAdded(result.states);
                 if (!result.superseded) setSaved(result.current);
                 if (result.conflict) {
                     setHeld(result.current);
-                    setIssue({ edit, conflict: result.conflict, invalid: false });
+                    setIssue({ edit, conflict: result.conflict });
                 }
             });
         } else {
             focus('#card-error', () => {
                 if (reply.status !== 422 || !draft) reset();
-                setPending(false);
-                setIssue({ edit, conflict: null, invalid: reply.status === 422 });
+                setPending(null);
+                setIssue({ edit, conflict: null, error: reply.status === 422 ? 'cardInvalid' : 'cardFailed' });
             });
         }
-        void refresh(['note', 'space', 'notes']);
+        if (inbox) inbox.reload();
+        else void refresh(['note', 'space', 'notes']);
     }
 
     function submit(change: Change, returnFocus = true, base = card) {
@@ -395,7 +433,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
     const finished =
         card.value && states.find((s) => s.id === card.value?.state)?.finished && issue?.edit.change.kind === 'state';
     const conflict = issue?.conflict;
-    const intent = issue?.edit.change;
+    const intent = pending ?? issue?.edit.change;
     function applyLabel() {
         if (!card.value) return copy.turnIntoCard;
         if (intent?.kind === 'state') return fill(copy.moveTo, { state: state(intent.state)[locale] });
@@ -413,8 +451,8 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
         return copy.applyCard;
     }
     return (
-        <div ref={root} aria-busy={pending}>
-            {!data && !issue && !pending && note.can_write && (
+        <div ref={root} aria-busy={!!pending}>
+            {!inbox && !data && !issue && !pending && note.can_write && (
                 <Button id="create-card" variant="link" className="mt-2 -ml-2.5 px-2.5" onClick={start}>
                     <Icon name="add" />
                     {copy.turnIntoCard}
@@ -422,20 +460,29 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
             )}
             {(data || issue) && (
                 <section aria-label={copy.card} className="mt-3 border-y border-rule py-2 text-[14px]">
-                    <div inert={pending}>
+                    {inbox && pending && (pending.kind === 'state' || pending.kind === 'assignee') && (
+                        <p role="status" className="py-1 text-sub">
+                            {applyLabel()} · {copy.saving}
+                        </p>
+                    )}
+                    <div inert={!!pending}>
                         {data && (
                             <dl className="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-5 max-md:gap-x-2">
                                 <Choice
                                     onOpenChange={editing}
                                     id="card-state"
-                                    addState={{
-                                        space,
-                                        created: ({ id, states }) => {
-                                            setAdded(states);
-                                            if (draft) setDraft({ ...draft, state: id });
-                                            else submit({ kind: 'state', state: id });
-                                        },
-                                    }}
+                                    addState={
+                                        inbox
+                                            ? undefined
+                                            : {
+                                                  space,
+                                                  created: ({ id, states }) => {
+                                                      setAdded(states);
+                                                      if (draft) setDraft({ ...draft, state: id });
+                                                      else submit({ kind: 'state', state: id });
+                                                  },
+                                              }
+                                    }
                                     label={copy.cardState}
                                     selection={state(data.state)}
                                     options={states}
@@ -448,6 +495,7 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                                             : undefined
                                     }
                                     extra={
+                                        history &&
                                         !draft &&
                                         editable && (
                                             <Menu onOpenChange={editing} id="card-actions" label={copy.cardOptions}>
@@ -554,7 +602,9 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                                         >
                                             {!card.value ? copy.keepNote : finished ? copy.keepDone : copy.keepCard}
                                         </Button>
-                                        {(!card.value ? intent?.kind !== 'remove' : intent?.kind !== 'create') && (
+                                        {(!card.value
+                                            ? !inbox && intent?.kind !== 'remove'
+                                            : intent?.kind !== 'create') && (
                                             <Button variant="ghost" aria-describedby="card-conflict" onClick={resolve}>
                                                 {applyLabel()}
                                             </Button>
@@ -563,9 +613,11 @@ export function NoteCard({ space, note, history }: { space: string; note: CardNo
                                 </div>
                             ) : (
                                 <div tabIndex={-1} id="card-error">
-                                    <Message problem>{issue.invalid ? copy.cardInvalid : copy.cardFailed}</Message>
-                                    {!issue.invalid && (
-                                        <Button onClick={() => void save(issue.edit)}>{copy.retryCard}</Button>
+                                    <Message problem>{copy[issue.error ?? 'cardFailed']}</Message>
+                                    {issue.error !== 'cardInvalid' && (
+                                        <Button onClick={() => void save(issue.edit)}>
+                                            {issue.error === 'saveNoteFirst' ? applyLabel() : copy.retryCard}
+                                        </Button>
                                     )}
                                     {!draft && (
                                         <Button
