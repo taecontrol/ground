@@ -71,7 +71,7 @@ export function StateEditor({ space, state, picker, onSave, onCancel }: EditorPr
             ref={editor}
             aria-busy={pending}
             inert={pending}
-            className="flex flex-col gap-3 px-2.5 py-3 text-left text-[15px]"
+            className="flex flex-col gap-3 px-[10px] py-3 text-left text-[15px]"
         >
             <TextField
                 name="state-name"

@@ -1,3 +1,4 @@
+import '../../resources/css/app.css';
 import { page } from 'vite-plus/test/browser';
 import { NoteReader } from '@/components/notes/NoteReader';
 import { render } from './render';
@@ -35,7 +36,7 @@ function card(version: number, assignee: Assignee, due: string | null = null): C
     return { version, value: { state: 2, assignee, due, external_reference: null } };
 }
 
-function mountNote(assignees = [mara, ana]) {
+function mountNote(assignees = [mara, ana], locale: 'en' | 'es' = 'en') {
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);
     onTestFinished(() => {
@@ -45,7 +46,7 @@ function mountNote(assignees = [mara, ana]) {
     function show(card: Card | null) {
         flushSync(() =>
             root.render(
-                <LocaleProvider initial="en">
+                <LocaleProvider initial={locale}>
                     <ReferenceErrors>
                         {card && <NoteCard space="operations" note={{ ...note, assignees, card }} history={() => {}} />}
                     </ReferenceErrors>
@@ -130,6 +131,28 @@ test('replacing the add action with the state name field keeps the picker open',
     );
     expect(state.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(state);
+});
+
+test('the Spanish category labels fit the card menu at double text size on a narrow phone', async () => {
+    const { innerWidth, innerHeight } = window;
+    const style = document.documentElement.style;
+    const original = style.fontSize;
+    onTestFinished(() => {
+        style.fontSize = original;
+        return page.viewport(innerWidth, innerHeight);
+    });
+    await page.viewport(320, 640);
+    style.fontSize = '32px';
+    const { container, show } = mountNote([mara], 'es');
+    show(card(1, mara));
+    await page.getByRole('button', { name: /Estado, En curso/ }).click();
+    await page.getByRole('menuitem', { name: 'Añadir estado' }).click();
+    await document.fonts.ready;
+    const choices = container.querySelectorAll<HTMLElement>('#card-state fieldset label');
+    expect(choices).toHaveLength(3);
+    for (const choice of choices) {
+        expect(choice.scrollWidth).toBeLessThanOrEqual(choice.clientWidth);
+    }
 });
 
 test('a duplicate reference rejected after closing the note is still editable on return', async () => {
