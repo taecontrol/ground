@@ -1,3 +1,6 @@
+import { page } from 'vite-plus/test/browser';
+import { NoteReader } from '@/components/notes/NoteReader';
+import { render } from './render';
 import { http } from '@inertiajs/react';
 import { act } from 'react';
 import { flushSync } from 'react-dom';
@@ -8,6 +11,11 @@ import { NoteCard } from '@/components/notes/NoteCard';
 import { en } from '@/i18n/en';
 import { LocaleProvider } from '@/i18n/locale';
 import type { Assignee, Card } from '@/types';
+
+vi.mock('@inertiajs/react', async (original) => ({
+    ...(await original<typeof import('@inertiajs/react')>()),
+    usePage: () => ({ props: { person: { id: 2 } } }),
+}));
 
 const mara: Assignee = { id: 1, name: 'Mara Gil', kind: 'person' };
 const ana: Assignee = { id: 2, name: 'Ana Sol', kind: 'person' };
@@ -145,4 +153,68 @@ test('a duplicate reference rejected after closing the note is still editable on
     expect(reference().value).toBe('order-29');
     expect(reference().getAttribute('aria-invalid')).toBe('false');
     expect(container.querySelector('[role=alert]')).toBeNull();
+});
+
+test('the reply on an open note follows a new card revision even when the text is unchanged', async () => {
+    const at = '2027-01-01T14:30:00Z';
+    const by = { ...mara, client: 'web' };
+    const request = {
+        number: 58,
+        space: 'Print',
+        title: 'Quote',
+        revision: 2,
+        start_revision: 1,
+        assigned: true,
+        explicit: true,
+        sender: scout,
+        message: 'Send?',
+        proposal: null,
+        conversation_url: null,
+        until: null,
+        due: null,
+    };
+    function reader(card: Card) {
+        return (
+            <ReferenceErrors>
+                <NoteReader
+                    space="print"
+                    writable
+                    guide={false}
+                    tagChoices={[]}
+                    joinPrompt={null}
+                    onOpenNote={vi.fn()}
+                    onClose={vi.fn()}
+                    onHistory={vi.fn()}
+                    onProblem={vi.fn()}
+                    backLabel="Back"
+                    note={{
+                        ...note,
+                        number: request.number,
+                        space: 'print',
+                        assignees: [ana, mara],
+                        card,
+                        title: request.title,
+                        body: 'Print 500 copies.',
+                        tags: [],
+                        text_version: 1,
+                        at,
+                        by,
+                        origin: by,
+                        created_at: at,
+                        trashed: null,
+                        citations: [],
+                        cited_by: [],
+                        files: [],
+                        inbox: { person: ana.id, today: '2027-01-01', active: true, revision: 2, until: null, request },
+                    }}
+                />
+            </ReferenceErrors>
+        );
+    }
+    const { show, container } = render(reader(card(1, ana)));
+    await page.getByRole('button', { name: 'Reply to Scout…' }).click();
+    await page.getByLabelText('Your reply').fill('Yes');
+    show(reader(card(2, ana, '2027-01-05')));
+    await vi.waitFor(() => expect(container.textContent).toContain(en.replyNoteChanged));
+    await page.getByRole('button', { name: 'Discard draft' }).click();
 });
