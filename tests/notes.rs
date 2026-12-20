@@ -897,9 +897,9 @@ async fn the_board_lists_live_cards_and_reordering_columns_preserves_each_card(
         .await
         .assert_inertia()
         .equals("space.states.0.id", 3)
-        .equals("space.states.0.finished", true)
+        .equals("space.states.0.category", "finished")
         .equals("space.states.1.id", 1)
-        .equals("space.states.1.finished", false)
+        .equals("space.states.1.category", "pending")
         .has_count("space.history", 2)
         .equals("space.history.0.kind", "columns_reordered")
         .equals("space.history.0.actor", "Marta Ruiz")
@@ -927,7 +927,7 @@ async fn space_states_have_stable_ids_even_when_names_match(app: Application) ->
     let a = acme(&app).await?;
     let base = format!("/spaces/{}", a.billing);
     let url = format!("{base}/states");
-    let add = json!({"change":{"kind":"add","request":Uuid::new_v4(),"name":"Inspection","finished":false}});
+    let add = json!({"change":{"kind":"add","request":Uuid::new_v4(),"name":"Inspection","category":"pending"}});
     app.put(&url)
         .with_cookies_from(&a.li)
         .json(add.clone())
@@ -940,22 +940,31 @@ async fn space_states_have_stable_ids_even_when_names_match(app: Application) ->
         assert_eq!(reply.json()["id"], 4);
     }
     let mut other = add.clone();
+    other["change"]["category"] = json!("in_progress");
+    change(other).await.assert_status(409);
+    for category in [json!("blocked"), json!(true), json!(null)] {
+        let mut invalid = add.clone();
+        invalid["change"]["category"] = category;
+        change(invalid).await.assert_unprocessable();
+    }
+    let mut other = add.clone();
     other["change"]["name"] = json!("Duplicate request");
     change(other).await.assert_status(409);
     for name in ["  ".to_owned(), "x".repeat(81)] {
-        change(json!({"change":{"kind":"add","request":Uuid::new_v4(),"name":name,"finished":false}}))
+        change(json!({"change":{"kind":"add","request":Uuid::new_v4(),"name":name,"category":"pending"}}))
             .await
             .assert_unprocessable();
     }
     let second =
-        change(json!({"change":{"kind":"add","request":Uuid::new_v4(),"name":"Inspection","finished":false}})).await;
+        change(json!({"change":{"kind":"add","request":Uuid::new_v4(),"name":"Inspection","category":"pending"}}))
+            .await;
     second.assert_ok();
     let seen = &second.json()["states"][3];
-    let edit = json!({"change":{"kind":"edit","seen":seen,"name":"Inspected","finished":true}});
+    let edit = json!({"change":{"kind":"edit","seen":seen,"name":"Inspected","category":"finished"}});
     for _ in 0..2 {
         change(edit.clone()).await.assert_ok();
     }
-    change(json!({"change":{"kind":"edit","seen":seen,"name":"Obsolete","finished":false}}))
+    change(json!({"change":{"kind":"edit","seen":seen,"name":"Obsolete","category":"pending"}}))
         .await
         .assert_status(409);
     app.get(format!("{base}/history"))
@@ -966,12 +975,13 @@ async fn space_states_have_stable_ids_even_when_names_match(app: Application) ->
         .equals("space.history.0.kind", "state_edited")
         .equals("space.history.0.actor", "Marta Ruiz")
         .equals("space.history.0.from.en", "Inspection")
+        .equals("space.history.0.from.category", "pending")
         .equals("space.history.0.to.en", "Inspected")
-        .equals("space.history.0.to.finished", true)
+        .equals("space.history.0.to.category", "finished")
         .equals("space.history.1.kind", "state_added")
         .equals("space.states.3.es", "Inspected")
         .equals("space.states.4.id", 5)
-        .equals("space.states.4.finished", false);
+        .equals("space.states.4.category", "pending");
     let (n, _) = create(&app, &a.marta, &a.billing, "Delivery", "Look again").await;
     card(&app, &a.marta, n, 0, assign(a.li_id)).await.assert_ok();
     card(&app, &a.marta, n, 1, json!({"kind":"state","state":4}))
@@ -983,7 +993,7 @@ async fn space_states_have_stable_ids_even_when_names_match(app: Application) ->
     assert_eq!(conflict.json()["states"][3]["en"], "Inspected");
     let history = app.get(format!("/notes/{n}/versions")).with_cookies_from(&a.li).await;
     history.assert_ok();
-    assert_eq!(history.json()["states"][3]["finished"], true);
+    assert_eq!(history.json()["states"][3]["category"], "finished");
     Ok(())
 }
 
@@ -1168,6 +1178,67 @@ async fn a_rejected_board_create_spends_no_number_and_leaves_no_note(app: Applic
 }
 
 #[laravel::test]
+async fn existing_board_and_history_keep_their_categories_when_a_column_changes(
+    app: Application,
+) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let space: Uuid = a.billing.parse().unwrap();
+    let request = Uuid::new_v4();
+    let review = json!({"id":4,"en":"Review","es":"Revisión","finished":false,"request":request});
+    let doing = json!({"id":2,"en":"Build","es":"Construcción","finished":false});
+    let closed = json!({"id":2,"en":"Built","es":"Construida","finished":true});
+    let states = json!([review, closed, {"id":1,"en":"Next","es":"Siguiente","finished":false}]);
+    db::table("spaces")
+        .filter(col("id").eq(space))
+        .update(db::values! {states:db::Json(states.clone())})
+        .await?;
+    let detail = json!({"from":doing,"to":closed});
+    db::table("space_events")
+        .insert(db::values! {
+            space_id:space, actor_id:a.li_id, client:"web", kind:"state_edited", detail:db::Json(detail.clone()),
+            created_at:laravel::now(),updated_at:laravel::now(),
+        })
+        .await?;
+    let base = format!("/spaces/{space}");
+    let history = format!("{base}/history");
+    app.get(&history)
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_inertia()
+        .equals("space.states.0.category", "pending")
+        .equals("space.states.1.category", "finished")
+        .equals("space.history.0.from.category", "in_progress")
+        .equals("space.history.0.to.category", "finished");
+    let original: Option<serde_json::Value> = db::table("spaces").filter(col("id").eq(space)).value("states").await?;
+    assert_eq!(original, Some(states));
+    let mut seen = review;
+    seen.as_object_mut().unwrap().remove("finished");
+    seen["category"] = json!("pending");
+    app.put(format!("{base}/states"))
+        .with_cookies_from(&a.marta)
+        .json(json!({"change":{"kind":"edit","seen":seen,"name":null,"category":"in_progress"}}))
+        .await
+        .assert_ok();
+    app.get(&history)
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_inertia()
+        .equals("space.states.0.id", 4)
+        .equals("space.states.0.request", request.to_string())
+        .equals("space.states.0.es", "Revisión")
+        .equals("space.states.0.category", "in_progress")
+        .equals("space.states.1.category", "finished")
+        .equals("space.history.0.from.category", "pending")
+        .equals("space.history.1.from.category", "in_progress");
+    let original: Option<serde_json::Value> = db::table("space_events")
+        .filter(col("space_id").eq(space) & col("actor_id").eq(a.li_id))
+        .value("detail")
+        .await?;
+    assert_eq!(original, Some(detail));
+    Ok(())
+}
+
+#[laravel::test]
 async fn reordering_and_renaming_keep_an_explicit_column_category(app: Application) -> laravel::Result<()> {
     let a = acme(&app).await?;
     let space: Uuid = a.billing.parse().unwrap();
@@ -1203,6 +1274,22 @@ async fn reordering_and_renaming_keep_an_explicit_column_category(app: Applicati
     let closed = edit(saved, true).await;
     closed.assert_ok();
     assert_eq!(closed.json()["states"][0]["finished"], true);
-    assert_ne!(closed.json()["states"][0]["category"], "in_progress");
+    assert_eq!(closed.json()["states"][0]["category"], "finished");
+    let add = json!({"kind":"add","name":"Ready","request":Uuid::new_v4(),"finished":false});
+    let added = app
+        .put(format!("{base}/states"))
+        .with_cookies_from(&a.marta)
+        .json(json!({"change":add}))
+        .await;
+    added.assert_ok();
+    assert_eq!(added.json()["states"][2]["category"], "pending");
+    assert_eq!(added.json()["states"][2]["finished"], false);
+    let mut ambiguous = add;
+    ambiguous["category"] = json!("in_progress");
+    app.put(format!("{base}/states"))
+        .with_cookies_from(&a.marta)
+        .json(json!({"change":ambiguous}))
+        .await
+        .assert_unprocessable();
     Ok(())
 }

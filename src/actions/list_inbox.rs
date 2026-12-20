@@ -57,7 +57,7 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, result: Value) -> lar
             .states
             .0
             .iter()
-            .any(|s| Some(s.id) == item.state && !s.finished);
+            .any(|s| Some(s.id) == item.state && !s.is_finished());
         priority(day, item.due, unfinished, item.since, item.number)
     });
     let scope = spaces

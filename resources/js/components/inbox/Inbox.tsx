@@ -145,7 +145,9 @@ export function Note({ row, note, today }: { row: InboxRow; note: Reading | null
                                     <Icon name="calendar" className="size-6 text-sub" />
                                     <time
                                         dateTime={card.due}
-                                        className={cn(!current.state.finished && card.due < today && 'text-red')}
+                                        className={cn(
+                                            current.state.category !== 'finished' && card.due < today && 'text-red',
+                                        )}
                                     >
                                         {dueDate(card.due, locale)}
                                     </time>

@@ -1,3 +1,4 @@
+import '../../resources/css/app.css';
 import { page } from 'vite-plus/test/browser';
 import { NoteReader } from '@/components/notes/NoteReader';
 import { render } from './render';
@@ -24,9 +25,9 @@ const note = {
     number: 12,
     can_write: true,
     states: [
-        { id: 3, en: 'Done', es: 'Terminada', finished: true },
-        { id: 2, en: 'Doing', es: 'En curso', finished: false },
-        { id: 1, en: 'To do', es: 'Por hacer', finished: false },
+        { id: 3, en: 'Done', es: 'Terminada', category: 'finished' as const },
+        { id: 2, en: 'Doing', es: 'En curso', category: 'in_progress' as const },
+        { id: 1, en: 'To do', es: 'Por hacer', category: 'pending' as const },
     ],
     assignee_has_access: true,
 };
@@ -35,7 +36,7 @@ function card(version: number, assignee: Assignee, due: string | null = null): C
     return { version, value: { state: 2, assignee, due, external_reference: null } };
 }
 
-function mountNote(assignees = [mara, ana]) {
+function mountNote(assignees = [mara, ana], locale: 'en' | 'es' = 'en') {
     const container = document.body.appendChild(document.createElement('div'));
     const root = createRoot(container);
     onTestFinished(() => {
@@ -45,7 +46,7 @@ function mountNote(assignees = [mara, ana]) {
     function show(card: Card | null) {
         flushSync(() =>
             root.render(
-                <LocaleProvider initial="en">
+                <LocaleProvider initial={locale}>
                     <ReferenceErrors>
                         {card && <NoteCard space="operations" note={{ ...note, assignees, card }} history={() => {}} />}
                     </ReferenceErrors>
@@ -76,7 +77,7 @@ function startCard() {
 test('card updates preserve focus on the state button and an unfinished reference', () => {
     const { container, show, reference } = mountNote();
     show(card(1, mara));
-    const state = container.querySelector<HTMLButtonElement>('button[aria-label="State, Doing"]')!;
+    const state = container.querySelector<HTMLButtonElement>('button[aria-label="State, Doing, In progress"]')!;
     flushSync(() => state.focus());
     show(card(2, ana, '2027-04-01'));
     expect(document.activeElement).toBe(state);
@@ -120,11 +121,47 @@ test('replacing the add action with the state name field keeps the picker open',
     expect(state.getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement?.id).toBe('state-name');
     expect(document.activeElement?.closest('[role=menu]')).toBeNull();
+    const categories = container.querySelectorAll<HTMLInputElement>('#card-state input[type=radio]');
+    expect(Array.from(categories, (radio) => radio.value)).toEqual(['pending', 'in_progress', 'finished']);
+    expect(categories[0].checked).toBe(true);
+    flushSync(() => categories[1].click());
+    expect(categories[1].checked).toBe(true);
     flushSync(() =>
         document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
     );
     expect(state.getAttribute('aria-expanded')).toBe('false');
     expect(document.activeElement).toBe(state);
+});
+
+test('Spanish categories fit the card menu and accept clicks at double text size on a narrow phone', async () => {
+    const { innerWidth, innerHeight } = window;
+    const style = document.documentElement.style;
+    const original = style.fontSize;
+    onTestFinished(() => {
+        style.fontSize = original;
+        return page.viewport(innerWidth, innerHeight);
+    });
+    await page.viewport(320, 640);
+    style.fontSize = '32px';
+    const { container, show } = mountNote([mara], 'es');
+    show(card(1, mara));
+    flushSync(() => container.querySelector<HTMLButtonElement>('[aria-controls=card-state]')!.click());
+    const add = page.getByRole('menuitem', { name: 'Añadir estado' }).element() as HTMLButtonElement;
+    flushSync(() => add.click());
+    await document.fonts.ready;
+    const choices = container.querySelectorAll<HTMLElement>('#card-state fieldset label');
+    expect(choices).toHaveLength(3);
+    for (const choice of choices) {
+        expect(choice.scrollWidth).toBeLessThanOrEqual(choice.clientWidth);
+        choice.scrollIntoView({ block: 'center' });
+        const box = choice.getBoundingClientRect();
+        const target = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        const radio = choice.querySelector('input')!;
+        expect(target).toBe(radio);
+        flushSync(() => radio.click());
+        expect(radio.checked).toBe(true);
+        expect(container.querySelector('#state-name')).toBeTruthy();
+    }
 });
 
 test('a duplicate reference rejected after closing the note is still editable on return', async () => {

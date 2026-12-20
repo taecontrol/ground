@@ -269,8 +269,8 @@ function printing(number: number) {
         citations: [],
         card: { version: 1, value: { state: 1, assignee: author, due: null, external_reference: null } },
         states: [
-            { id: 1, en: 'To do', es: 'Por hacer', finished: false },
-            { id: 2, en: 'Doing', es: 'En curso', finished: false },
+            { id: 1, en: 'To do', es: 'Por hacer', category: 'pending' as const },
+            { id: 2, en: 'Doing', es: 'En curso', category: 'in_progress' as const },
         ],
         assignees: [],
     };
@@ -342,7 +342,7 @@ test('retrying a lost text save also applies the state chosen while offline, in 
     await vi.waitFor(() => expect(retry()).toBeTruthy(), { timeout: 3000 });
     expect(title()?.value).toBe('Approved quote');
     await page.getByRole('button', { name: /State, To do/ }).click();
-    await page.getByRole('menuitem', { name: 'Doing' }).click();
+    await page.getByRole('menuitem', { name: /^In progress\s*Doing$/ }).click();
     expect(changes).toEqual([]);
     const button = retry()!;
     button.click();

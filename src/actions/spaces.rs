@@ -844,11 +844,24 @@ fn departures() -> db::Builder {
 }
 
 async fn history(space: Uuid) -> laravel::Result<Vec<HistoryLine>> {
-    let events = SpaceEvent::query()
+    let mut events = SpaceEvent::query()
         .filter(SpaceEvent::space_id.eq(space))
         .order_by(SpaceEvent::id.desc())
         .get()
         .await?;
+    for event in &mut events {
+        if matches!(event.kind, SpaceEventKind::StateAdded | SpaceEventKind::StateEdited)
+            && let Some(detail) = &mut event.detail
+        {
+            for key in ["from", "to"] {
+                let value = &mut detail[key];
+                if value.get("finished").is_some() {
+                    let state: crate::models::State = serde_json::from_value(value.take())?;
+                    *value = serde_json::to_value(state)?;
+                }
+            }
+        }
+    }
     let departed: Vec<(i64, Timestamp)> = departures()
         .filter(col("entry.space_id").eq(space))
         .select(["entry.member_id", "person.removed_at"])

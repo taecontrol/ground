@@ -136,7 +136,7 @@ pub(super) async fn for_card(
     states: &[crate::models::State],
     author: i64,
 ) -> laravel::Result<Vec<Change>> {
-    let finished = |id| states.iter().any(|state| Some(state.id) == id && state.finished);
+    let finished = |id| states.iter().any(|state| Some(state.id) == id && state.is_finished());
     if finished(note.state) && previous_state.is_some() && !finished(previous_state) {
         let open = AttentionRevision::current()
             .filter(db::col("ar.note_id").eq(note.id) & db::col("ar.active").eq(true))

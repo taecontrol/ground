@@ -63,7 +63,7 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
         .states
         .0
         .iter()
-        .filter(|s| !s.finished)
+        .filter(|s| !s.is_finished())
         .map(|s| s.id)
         .collect::<Vec<_>>();
     let cards = active

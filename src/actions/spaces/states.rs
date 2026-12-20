@@ -6,21 +6,44 @@ use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 
 use crate::access::{SpaceOperation, SpacePermit, SpaceRule};
-use crate::models::{Change, SpaceEventKind, State};
+use crate::models::{Change, ColumnCategory, SpaceEventKind, State};
 
 #[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StateChange {
     Add {
         request: Uuid,
         name: String,
-        finished: bool,
+        #[serde(flatten)]
+        choice: CategoryChoice,
     },
     Edit {
         seen: State,
         name: Option<String>,
-        finished: bool,
+        #[serde(flatten)]
+        choice: CategoryChoice,
     },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum CategoryChoice {
+    Category { category: ColumnCategory },
+    Completion { finished: bool },
+}
+
+impl CategoryChoice {
+    fn resolve(self, seen: Option<&State>) -> ColumnCategory {
+        match self {
+            Self::Category { category } => category,
+            Self::Completion { finished } => match seen {
+                Some(state) if state.is_finished() == finished => state.category,
+                Some(state) => ColumnCategory::from_finished(state.id, finished),
+                None if finished => ColumnCategory::Finished,
+                None => ColumnCategory::Pending,
+            },
+        }
+    }
 }
 
 pub struct SaveState {
@@ -54,14 +77,11 @@ impl SpaceOperation for SaveState {
     async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<SavedState> {
         let mut states = permit.space().states.0.clone();
         let (from, to) = match self.change {
-            StateChange::Add {
-                request,
-                name,
-                finished,
-            } => {
+            StateChange::Add { request, name, choice } => {
+                let category = choice.resolve(None);
                 let name = label(name)?;
                 if let Some(state) = states.iter().find(|s| s.request == Some(request)) {
-                    if state.en != name || state.es != name || state.finished != finished {
+                    if state.en != name || state.es != name || state.category != category {
                         return Err(laravel::abort(409));
                     }
                     return Ok(SavedState { id: state.id, states });
@@ -71,14 +91,14 @@ impl SpaceOperation for SaveState {
                     id,
                     en: name.clone(),
                     es: name,
-                    finished,
-                    category: None,
+                    category,
                     request: Some(request),
                 };
                 states.push(state.clone());
                 (None, state)
             }
-            StateChange::Edit { seen, name, finished } => {
+            StateChange::Edit { seen, name, choice } => {
+                let category = choice.resolve(Some(&seen));
                 let state = states
                     .iter_mut()
                     .find(|s| s.id == seen.id)
@@ -88,10 +108,7 @@ impl SpaceOperation for SaveState {
                     next.en = label(name)?;
                     next.es.clone_from(&next.en);
                 }
-                if next.finished != finished {
-                    next.finished = finished;
-                    next.category = None;
-                }
+                next.category = category;
                 if *state == next {
                     return Ok(SavedState { id: next.id, states });
                 }

@@ -528,7 +528,7 @@ async fn creating_a_finished_card_and_reclassifying_a_column_preserve_open_reque
     let seen = &current["states"][1];
     app.put(format!("/spaces/{billing}/states"))
         .with_cookies_from(&owner)
-        .json(json!({"change":{"kind":"edit","seen":seen,"finished":true}}))
+        .json(json!({"change":{"kind":"edit","seen":seen,"category":"finished"}}))
         .await
         .assert_ok();
     let card = Note::query().filter(Note::number.eq(open)).first_or_fail().await?;
