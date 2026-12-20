@@ -1176,3 +1176,64 @@ async fn a_rejected_board_create_spends_no_number_and_leaves_no_note(app: Applic
     app.assert_database_count("notes", 0).await;
     Ok(())
 }
+
+#[laravel::test]
+async fn existing_board_and_history_keep_their_categories_when_a_column_changes(
+    app: Application,
+) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let space: Uuid = a.billing.parse().unwrap();
+    let request = Uuid::new_v4();
+    let review = json!({"id":4,"en":"Review","es":"Revisión","finished":false,"request":request});
+    let doing = json!({"id":2,"en":"Build","es":"Construcción","finished":false});
+    let closed = json!({"id":2,"en":"Built","es":"Construida","finished":true});
+    let states = json!([review, closed, {"id":1,"en":"Next","es":"Siguiente","finished":false}]);
+    db::table("spaces")
+        .filter(col("id").eq(space))
+        .update(db::values! {states:db::Json(states.clone())})
+        .await?;
+    let detail = json!({"from":doing,"to":closed});
+    db::table("space_events")
+        .insert(db::values! {
+            space_id:space, actor_id:a.li_id, client:"web", kind:"state_edited", detail:db::Json(detail.clone()),
+            created_at:laravel::now(),updated_at:laravel::now(),
+        })
+        .await?;
+    let base = format!("/spaces/{space}");
+    let history = format!("{base}/history");
+    app.get(&history)
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_inertia()
+        .equals("space.states.0.category", "pending")
+        .equals("space.states.1.category", "finished")
+        .equals("space.history.0.from.category", "in_progress")
+        .equals("space.history.0.to.category", "finished");
+    let original: Option<serde_json::Value> = db::table("spaces").filter(col("id").eq(space)).value("states").await?;
+    assert_eq!(original, Some(states));
+    let mut seen = review;
+    seen.as_object_mut().unwrap().remove("finished");
+    seen["category"] = json!("pending");
+    app.put(format!("{base}/states"))
+        .with_cookies_from(&a.marta)
+        .json(json!({"change":{"kind":"edit","seen":seen,"name":null,"category":"in_progress"}}))
+        .await
+        .assert_ok();
+    app.get(&history)
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_inertia()
+        .equals("space.states.0.id", 4)
+        .equals("space.states.0.request", request.to_string())
+        .equals("space.states.0.es", "Revisión")
+        .equals("space.states.0.category", "in_progress")
+        .equals("space.states.1.category", "finished")
+        .equals("space.history.0.from.category", "pending")
+        .equals("space.history.1.from.category", "in_progress");
+    let original: Option<serde_json::Value> = db::table("space_events")
+        .filter(col("space_id").eq(space) & col("actor_id").eq(a.li_id))
+        .value("detail")
+        .await?;
+    assert_eq!(original, Some(detail));
+    Ok(())
+}

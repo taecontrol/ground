@@ -22,6 +22,7 @@ pub enum ColumnCategory {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "StoredState")]
 pub struct State {
     pub id: i32,
     pub en: String,
@@ -29,6 +30,37 @@ pub struct State {
     pub category: ColumnCategory,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request: Option<Uuid>,
+}
+
+#[derive(Deserialize)]
+struct StoredState {
+    id: i32,
+    en: String,
+    es: String,
+    category: Option<ColumnCategory>,
+    finished: Option<bool>,
+    request: Option<Uuid>,
+}
+
+impl TryFrom<StoredState> for State {
+    type Error = &'static str;
+
+    fn try_from(state: StoredState) -> Result<Self, Self::Error> {
+        let category = match (state.category, state.finished, state.id) {
+            (Some(category), _, _) => category,
+            (None, Some(true), _) => ColumnCategory::Finished,
+            (None, Some(false), 2) => ColumnCategory::InProgress,
+            (None, Some(false), _) => ColumnCategory::Pending,
+            (None, None, _) => return Err("missing column category"),
+        };
+        Ok(Self {
+            id: state.id,
+            en: state.en,
+            es: state.es,
+            category,
+            request: state.request,
+        })
+    }
 }
 
 impl State {
