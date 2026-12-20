@@ -219,7 +219,7 @@ export function NoteReader({
             <div
                 ref={header}
                 tabIndex={-1}
-                className="relative z-2 flex min-h-16 flex-none flex-wrap items-center gap-x-2 border-b border-rule px-6 py-2 text-[14px] text-sub outline-none in-data-keyed:focus:outline-3 in-data-keyed:focus:-outline-offset-3 in-data-keyed:focus:outline-focus @max-[580px]:min-h-14 @max-[580px]:gap-x-1 @max-[580px]:px-3 @max-[580px]:py-1"
+                className="relative z-2 flex min-h-16 flex-none flex-wrap items-center gap-x-2 border-b border-rule px-6 py-2 text-[14px] text-sub focus-visible:-outline-offset-3 @max-[580px]:min-h-14 @max-[580px]:gap-x-1 @max-[580px]:px-3 @max-[580px]:py-1"
             >
                 <IconButton
                     icon="back"
@@ -245,7 +245,7 @@ export function NoteReader({
                                     <MenuAction
                                         icon="history"
                                         onClick={choose(async () => {
-                                            if (await flushNote(opening)) onHistory(number);
+                                            if (await flushNote(opening, 'history')) onHistory(number);
                                         })}
                                     >
                                         {copy.versionHistory}
@@ -362,7 +362,7 @@ export function NoteReader({
                                 space={space}
                                 note={note}
                                 history={async () => {
-                                    if (await flushNote(opening)) onHistory(note.number, true);
+                                    if (await flushNote(opening, 'history')) onHistory(note.number, true);
                                 }}
                             />
                         )}

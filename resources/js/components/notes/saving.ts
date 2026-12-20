@@ -312,11 +312,10 @@ export function hear(opening: string, note: NoteText, apply: () => void): boolea
     return true;
 }
 
-export async function flushNote(opening: string): Promise<boolean> {
+export async function flushNote(opening: string, before: 'history' | 'card'): Promise<boolean> {
     const session = sessions.get(opening);
     if (!session) return false;
-    if (session.saving === 'pending' || session.saving === 'retrying')
-        await saveNow(session.space, session.number ?? undefined);
+    await saveNow(session.space, session.number ?? undefined, before);
 
     return (
         sessions.has(opening) &&
@@ -353,11 +352,11 @@ export function saved(number: number): boolean {
     return !localDraft(number);
 }
 
-export function saveNow(space: string, number?: number): Promise<void> {
+export function saveNow(space: string, number?: number, before?: 'history' | 'card'): Promise<void> {
     const pending = (session: Session) =>
         session.space === space &&
         (number === undefined || session.number === number) &&
-        (session.saving === 'pending' || session.saving === 'retrying') &&
+        (session.saving === 'pending' || (before !== 'history' && session.saving === 'retrying')) &&
         unsaved(session);
     for (const session of sessions.values()) {
         if (pending(session) && !session.sending) {

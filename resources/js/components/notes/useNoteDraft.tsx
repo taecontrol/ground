@@ -159,7 +159,7 @@ export function useNoteDraft(
                 }
                 event.preventDefault();
                 event.stopPropagation();
-                header.current?.focus();
+                header.current?.focus({ preventScroll: true });
             }}
             className={cn('mt-5', noteText, !writable && 'border-t border-rule pt-5')}
         />

@@ -47,8 +47,8 @@ export default function InboxEditor({ note, space, reload }: { note: Reading; sp
                 ref={header}
                 tabIndex={-1}
                 className={cn(
-                    'flex min-h-16 flex-wrap items-center gap-x-3 border-b border-rule px-6 text-[14px] font-medium outline-none in-data-keyed:focus:outline-3 in-data-keyed:focus:-outline-offset-3 in-data-keyed:focus:outline-focus max-[1090px]:min-h-14 max-[1090px]:px-5',
-                    failed && 'sticky top-0 z-10 bg-blush',
+                    'flex min-h-16 flex-wrap items-center gap-x-3 border-b border-rule px-6 text-[14px] font-medium focus-visible:sticky focus-visible:top-0 focus-visible:z-10 focus-visible:-outline-offset-3 max-[1090px]:min-h-14 max-[1090px]:px-5',
+                    failed ? 'sticky top-0 z-10 bg-blush' : 'bg-white',
                 )}
             >
                 <span className={cn('text-sub', failed && '@max-[580px]:hidden')}>{space}</span>

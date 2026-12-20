@@ -334,7 +334,7 @@ export function NoteCard({ space, note, history, inbox }: Props) {
                       ? '#card-date'
                       : status;
         if (inbox && (change.kind === 'assignee' || change.kind === 'state')) {
-            const saved = await flushNote(inbox.opening);
+            const saved = await flushNote(inbox.opening, 'card');
             if (!root.current) return;
             if (!saved) {
                 focus('#card-error', () => {
