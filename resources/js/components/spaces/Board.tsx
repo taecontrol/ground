@@ -303,7 +303,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                 </header>
                 {composing &&
                     (draft.status === 'saving' ? (
-                        <article aria-busy="true" className="rounded-button border border-rule bg-white p-3.5">
+                        <article aria-busy="true" className="rounded-button border border-rule bg-raised p-3.5">
                             {cardContent(draft.title.trim(), draft.assignee, draft.due, false)}
                         </article>
                     ) : (
@@ -383,7 +383,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                 key={row.number}
                 data-card={row.number}
                 className={cn(
-                    'relative rounded-button border border-rule bg-white hover:border-blue',
+                    'relative rounded-button border border-rule bg-raised hover:border-blue',
                     floating && ['border-transparent', liftedShadow],
                 )}
             >

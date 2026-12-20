@@ -124,7 +124,7 @@ export function Tags({ tags, choices, onChange, children }: Props) {
                         aria-activedescendant={options[active] ? `${list}-${active}` : undefined}
                         placeholder={copy.tagName}
                         value={text}
-                        className="h-8 w-[170px] rounded-small border border-edge bg-white px-2.5 text-[14px] placeholder:text-sub focus:border-blue focus:outline-3 focus:outline-offset-2 focus:outline-focus max-md:h-9"
+                        className="h-8 w-[170px] rounded-small border border-edge bg-surface px-2.5 text-[14px] placeholder:text-sub focus:border-blue focus:outline-3 focus:outline-offset-2 focus:outline-focus max-md:h-9"
                         onChange={(event) => {
                             setText(
                                 Array.from(event.target.value.replace(/\p{Cc}+/gu, ' '))

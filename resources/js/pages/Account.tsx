@@ -80,7 +80,7 @@ export default function Account() {
                             <div
                                 className={cn(
                                     'mt-3 ml-8 flex items-center gap-[18px] rounded-field py-3.5 pr-3.5 pl-4',
-                                    'border border-[color-mix(in_srgb,var(--color-red)_30%,white)]',
+                                    'border border-[color-mix(in_srgb,var(--color-red)_30%,var(--color-surface))]',
                                     'max-md:flex-col max-md:items-stretch max-md:gap-3',
                                 )}
                             >

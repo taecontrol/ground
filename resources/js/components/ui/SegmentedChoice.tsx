@@ -1,25 +1,31 @@
 import { useId } from 'react';
 import { cn } from '@/lib/cn';
+import { Icon, type IconName } from './Icon';
 import { segmentSize } from './Button';
 
 interface Props<T extends string> {
     label: string;
     options: Record<T, string>;
     value: T;
-    disabled: boolean;
+    disabled?: boolean;
+    icons?: Record<T, IconName>;
     onChange: (value: T) => void;
 }
 
-export function SegmentedChoice<T extends string>({ label, options, value, disabled, onChange }: Props<T>) {
+export function SegmentedChoice<T extends string>({ label, options, value, disabled, icons, onChange }: Props<T>) {
     const name = useId();
     return (
-        <fieldset disabled={disabled} className="inline-flex rounded-button bg-tint p-0.5">
+        <fieldset
+            disabled={disabled}
+            className={cn('inline-flex rounded-button', icons ? 'bg-canvas p-[3px]' : 'bg-tint p-0.5')}
+        >
             <legend className="sr-only">{label}</legend>
             {(Object.keys(options) as T[]).map((level) => (
-                <label key={level} className="relative cursor-pointer">
+                <label key={level} className="relative cursor-pointer" title={icons && options[level]}>
                     <input
                         type="radio"
                         name={name}
+                        aria-label={icons && options[level]}
                         value={level}
                         checked={value === level}
                         onChange={() => onChange(level)}
@@ -28,10 +34,13 @@ export function SegmentedChoice<T extends string>({ label, options, value, disab
                     <span
                         className={cn(
                             segmentSize,
-                            'grid min-w-[48px] place-items-center rounded-small px-2 text-[14px] font-medium whitespace-nowrap text-sub peer-checked:bg-white peer-checked:font-semibold peer-checked:text-deep peer-checked:inset-ring-1 peer-checked:inset-ring-blue peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-focus hover:text-blue forced-colors:peer-checked:underline',
+                            'grid place-items-center rounded-small text-[14px] font-medium whitespace-nowrap text-sub peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-focus hover:text-blue forced-colors:peer-checked:underline',
+                            icons
+                                ? 'w-11 peer-checked:bg-raised peer-checked:text-blue peer-checked:shadow-sm hover:bg-tint forced-colors:peer-checked:outline-2 touch-target:min-h-[38px] peer-checked:[&_svg]:stroke-[2.4]'
+                                : 'min-w-[48px] px-2 peer-checked:bg-surface peer-checked:font-semibold peer-checked:text-deep peer-checked:inset-ring-1 peer-checked:inset-ring-blue',
                         )}
                     >
-                        {options[level]}
+                        {icons ? <Icon name={icons[level]} /> : options[level]}
                     </span>
                 </label>
             ))}

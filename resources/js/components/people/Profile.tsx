@@ -262,7 +262,7 @@ function AccessSelect({
             aria-label={label}
             aria-busy={saving}
             aria-disabled={saving}
-            className="h-10 min-w-[120px] appearance-none rounded-small border border-edge bg-white pr-8 pl-3 text-[14px] font-medium hover:bg-tint aria-busy:opacity-60"
+            className="h-10 min-w-[120px] appearance-none rounded-small border border-edge bg-surface pr-8 pl-3 text-[14px] font-medium hover:bg-tint aria-busy:opacity-60"
             value={level}
             onChange={async (e) => {
                 if (saving) return;

@@ -129,7 +129,7 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                 ref={main}
                 tabIndex={-1}
                 className={cn(
-                    'rounded-pane border border-rule bg-white shadow-[0_1px_3px_#182b4710] outline-none',
+                    'isolate rounded-pane border border-rule bg-surface shadow-[0_1px_3px_#182b4710] outline-none',
                     'max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0',
                     fills
                         ? 'flex min-h-0 flex-col overflow-hidden max-md:overflow-y-auto'

@@ -4,51 +4,53 @@ import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import type { Locale } from '@/types';
 
-const languages: { locale: Locale; label: string }[] = [
-    { locale: 'en', label: 'English' },
-    { locale: 'es', label: 'Español' },
-];
+const languages = { en: 'English', es: 'Español' };
 
-const looks = {
-    inside: {
-        root: 'my-[3px] gap-[11px] border-y border-rule px-[11px] py-[9px] text-sub',
-        track: 'rounded-[13px] bg-canvas p-[3px]',
-        choice: cn(
-            segmentSize,
-            'px-[9px] max-md:min-w-[71px] max-md:px-2.5 max-xs:px-1.5',
-            'aria-pressed:bg-white aria-pressed:text-blue aria-pressed:shadow-[0_1px_3px_#22376029,0_0_0_1px_#182b4710]',
-            'not-aria-pressed:hover:bg-tint not-aria-pressed:hover:text-night',
-        ),
-    },
-    outside: {
-        root: 'ml-auto gap-1.5 text-white max-md:gap-[3px]',
-        track: 'gap-0.5 rounded-small',
-        choice: cn(segmentSize, 'px-3 max-md:px-[9px]', 'not-aria-pressed:hover:bg-field aria-pressed:bg-field'),
-    },
-};
-
-export function LanguageSwitch({ surface }: { surface: keyof typeof looks }) {
-    const { locale, choose } = useLocale();
-    const look = looks[surface];
+export function LanguageSwitch({ surface }: { surface: 'inside' | 'outside' }) {
+    const { locale, choose, copy } = useLocale();
+    const locales = Object.keys(languages) as Locale[];
+    if (surface === 'inside') {
+        return (
+            <label className="relative flex h-9 flex-1 items-center justify-between gap-1 rounded-button bg-tint px-2 text-[14px] font-medium hover:bg-hover has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus touch-target:h-11">
+                <Icon name="globe" className="size-[18px]" />
+                <span aria-hidden lang={locale}>
+                    {languages[locale]}
+                </span>
+                <Icon name="expand" className="size-4" />
+                <select
+                    aria-label={copy.language}
+                    className="absolute inset-0 size-full cursor-pointer opacity-0"
+                    value={locale}
+                    onChange={(event) => choose(event.target.value as Locale)}
+                >
+                    {locales.map((language) => (
+                        <option key={language} lang={language} value={language}>
+                            {languages[language]}
+                        </option>
+                    ))}
+                </select>
+            </label>
+        );
+    }
 
     return (
-        <div className={cn('flex items-center text-[14px]', look.root)}>
+        <div className="ml-auto flex items-center gap-1.5 text-[14px] text-white max-md:gap-[3px]">
             <Icon name="globe" />
-            <div className={cn('flex flex-1', look.track)}>
-                {languages.map((language) => (
+            <div className="flex flex-1 gap-0.5 rounded-small">
+                {locales.map((language) => (
                     <button
-                        key={language.locale}
+                        key={language}
                         type="button"
-                        lang={language.locale}
-                        aria-pressed={locale === language.locale}
+                        lang={language}
+                        aria-pressed={locale === language}
                         className={cn(
                             pressable,
-                            'flex-1 rounded-small font-medium aria-pressed:font-bold',
-                            look.choice,
+                            segmentSize,
+                            'flex-1 rounded-small px-3 font-medium not-aria-pressed:hover:bg-field aria-pressed:bg-field aria-pressed:font-bold max-md:px-[9px]',
                         )}
-                        onClick={() => choose(language.locale)}
+                        onClick={() => choose(language)}
                     >
-                        {language.label}
+                        {languages[language]}
                     </button>
                 ))}
             </div>

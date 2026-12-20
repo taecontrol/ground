@@ -36,7 +36,7 @@ export function Panel({ title, context, onBack, onClose, children }: Props) {
             ref={panel}
             aria-labelledby={heading}
             className={cn(
-                'flex w-[min(42%,410px)] min-w-0 flex-none flex-col border-l border-rule bg-white text-left',
+                'flex w-[min(42%,410px)] min-w-0 flex-none flex-col border-l border-rule bg-surface text-left',
                 'motion-safe:animate-[dock_180ms_cubic-bezier(0.22,0.8,0.22,1)_both]',
             )}
             onKeyDown={(event) => {

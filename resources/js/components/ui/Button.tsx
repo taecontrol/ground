@@ -9,14 +9,14 @@ export const pressable =
 const variants = {
     outsideOutline:
         'border-sky bg-transparent text-white enabled:hover:bg-field disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
-    primary: 'bg-blue text-white hover:bg-field',
+    primary: 'bg-action text-white hover:bg-action-hover',
     secondary: 'bg-transparent text-ink hover:bg-hover',
     soft: 'bg-sky font-semibold text-deep hover:bg-selected',
-    field: 'border-rule bg-white text-ink hover:bg-tint',
-    outline: 'bg-white text-ink inset-ring-1 inset-ring-rule hover:bg-tint',
-    danger: 'bg-red text-white hover:bg-red hover:brightness-90',
+    field: 'border-rule bg-surface text-ink hover:bg-tint',
+    outline: 'bg-surface text-ink inset-ring-1 inset-ring-rule hover:bg-tint',
+    danger: 'bg-danger text-white hover:brightness-90',
     ghost: 'bg-transparent text-sub hover:bg-tint',
-    plain: 'justify-start border-0 bg-white text-ink hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
+    plain: 'justify-start border-0 bg-surface text-ink hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,var(--color-surface))]',
     outside:
         'border-0 px-3.5 py-0 text-[16px] text-sky enabled:hover:bg-field enabled:hover:text-white disabled:cursor-not-allowed disabled:opacity-60 aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
     link: 'text-blue hover:bg-hover',

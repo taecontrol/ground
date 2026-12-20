@@ -60,7 +60,7 @@ function Picker({
                     key={value}
                     variant="plain"
                     aria-pressed={date === value}
-                    className="w-full gap-2 rounded-small bg-transparent px-2 py-1 font-medium hover:bg-white/60 aria-pressed:bg-white aria-pressed:text-blue"
+                    className="w-full gap-2 rounded-small bg-transparent px-2 py-1 font-medium hover:bg-surface/60 aria-pressed:bg-surface aria-pressed:text-blue"
                     onClick={() => choose(value === tomorrow ? 'tomorrow' : 'week')}
                 >
                     <Icon name="check" className={cn('size-4', date !== value && 'invisible')} />
@@ -72,8 +72,8 @@ function Picker({
             ))}
             <label
                 className={cn(
-                    'relative flex min-h-11 items-center gap-2 rounded-small px-2 font-medium focus-within:outline-2 focus-within:outline-focus hover:bg-white/60',
-                    custom && 'bg-white text-blue',
+                    'relative flex min-h-11 items-center gap-2 rounded-small px-2 font-medium focus-within:outline-2 focus-within:outline-focus hover:bg-surface/60',
+                    custom && 'bg-surface text-blue',
                 )}
             >
                 <Icon name="check" className={cn('size-4', !custom && 'invisible')} />

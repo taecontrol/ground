@@ -197,7 +197,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
                         key={passkey.id}
                         className={cn(
                             'group/key relative flex items-center gap-1 py-3 max-md:py-2.5',
-                            'border-[color-mix(in_srgb,var(--color-rule)_60%,white)] not-first:border-t',
+                            'border-[color-mix(in_srgb,var(--color-rule)_60%,var(--color-surface))] not-first:border-t',
                         )}
                     >
                         <div className={keyText}>
@@ -276,7 +276,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
                         tabIndex={-1}
                         className={cn(
                             'relative mt-2 flex items-center gap-3 rounded-field py-2.5 pr-2.5 pl-3 outline-offset-2',
-                            'border-[1.5px] border-dashed border-[color-mix(in_srgb,var(--color-sub)_45%,white)]',
+                            'border-[1.5px] border-dashed border-[color-mix(in_srgb,var(--color-sub)_45%,var(--color-surface))]',
                             'motion-safe:animate-[open_200ms_ease-out_both] max-md:flex-wrap',
                         )}
                     >

@@ -178,7 +178,7 @@ export function Menu({
                 aria-label={floating ? undefined : label}
                 hidden={!open}
                 className={cn(
-                    'max-w-[calc(100vw-24px)] rounded-[19px] border border-edge bg-white p-1.5',
+                    'max-w-[calc(100vw-24px)] rounded-[19px] border border-edge bg-raised p-1.5',
                     floating
                         ? 'fixed top-0 left-0 z-20 flex flex-col overflow-y-auto'
                         : ['absolute right-0 z-2', upward ? 'bottom-full mb-1' : 'top-full mt-1'],

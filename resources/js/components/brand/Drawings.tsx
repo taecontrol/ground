@@ -77,14 +77,14 @@ export function Stack({ layers = 3, className }: { layers?: 1 | 3; className?: s
                 strokeWidth="1"
                 strokeDasharray="2 3"
             />
-            <Plate y={46} fill="#99affc" face="#edf2ff" />
+            <Plate y={46} fill="var(--color-plate-edge)" face="var(--color-plate)" />
             <path d="M22 24v44M98 24v44M60 44v44" strokeDasharray="2.5 3" strokeWidth="1.3" />
             {layers === 1 ? (
                 <path d="m22 24 38-20 38 20-38 20Z" strokeDasharray="4 3" />
             ) : (
                 <>
-                    <Plate y={25} fill="#5278ff" face="#bdcdff" />
-                    <Plate y={3} fill="#d6e0ff" face="#ffffff" />
+                    <Plate y={25} fill="var(--color-plate-middle)" face="var(--color-plate-accent)" />
+                    <Plate y={3} fill="var(--color-plate-top)" face="var(--color-surface)" />
                 </>
             )}
         </svg>
@@ -151,10 +151,25 @@ export function Sheets({ count, className }: { count: number; className?: string
                         <g className="motion-safe:animate-[settle_200ms_cubic-bezier(0.22,0.8,0.22,1)_both]">
                             <path
                                 d="M-144 0 0 72 144 0v14L0 86 -144 14Z"
-                                fill={top ? 'var(--color-selected)' : dark ? 'var(--color-blue)' : '#99affc'}
+                                fill={
+                                    top
+                                        ? 'var(--color-selected)'
+                                        : dark
+                                          ? 'var(--color-blue)'
+                                          : 'var(--color-plate-edge)'
+                                }
                             />
                             <path d="M-144 0 0 72v14L-144 14Z" fill={`url(#${id}h)`} />
-                            <path d={outline} fill={top ? 'white' : dark ? '#bdcdff' : 'var(--color-sky)'} />
+                            <path
+                                d={outline}
+                                fill={
+                                    top
+                                        ? 'var(--color-surface)'
+                                        : dark
+                                          ? 'var(--color-plate-accent)'
+                                          : 'var(--color-sky)'
+                                }
+                            />
                             <path d={outline} fill={`url(#${id}p)`} opacity=".35" stroke="none" />
                         </g>
                     </g>

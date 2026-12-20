@@ -7,7 +7,7 @@ import type { SharedProps } from '@/types';
 void createInertiaApp<SharedProps>({
     serverHead: true,
     progress: {
-        color: '#214fda',
+        color: 'var(--color-blue)',
     },
     defaults: {
         prefetch: { cacheFor: '5s' },

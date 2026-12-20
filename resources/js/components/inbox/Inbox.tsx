@@ -66,7 +66,7 @@ export function RequestText({
                 <span className="flex flex-wrap items-center gap-1.5 text-[16px] leading-[1.4] font-semibold">
                     {sender.name}
                     {sender.kind === 'agent' && (
-                        <span className="inline-flex group-data-[expanded]:[&>span]:bg-white">
+                        <span className="inline-flex group-data-[expanded]:[&>span]:bg-surface">
                             <AgentBadge writer={sender} />
                         </span>
                     )}

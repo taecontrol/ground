@@ -64,7 +64,7 @@ export function Trigger({ p }: { p: Props }) {
             data-reply=""
             aria-expanded={composing}
             className={cn(
-                'mt-3 flex min-h-11 w-full min-w-0 items-center justify-start gap-2.5 rounded-field border bg-white px-3.5 text-left text-[16px] font-normal text-sub hover:border-blue',
+                'mt-3 flex min-h-11 w-full min-w-0 items-center justify-start gap-2.5 rounded-field border bg-surface px-3.5 text-left text-[16px] font-normal text-sub hover:border-blue',
                 composing ? 'border-blue text-ink' : 'border-edge',
             )}
             onClick={() => {
@@ -105,7 +105,7 @@ function Proposal({ p }: { p: Props }) {
         return (
             <section
                 aria-labelledby="proposal-changed"
-                className="mt-4 rounded-field border border-blue bg-white px-4 py-3.5 motion-safe:animate-[open_200ms_ease-out_both]"
+                className="mt-4 rounded-field border border-blue bg-surface px-4 py-3.5 motion-safe:animate-[open_200ms_ease-out_both]"
             >
                 <h3
                     role="status"

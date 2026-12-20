@@ -207,7 +207,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                     value={query}
                                     className={cn(
                                         'w-full min-w-0 rounded-button border border-rule px-10 py-2 text-[16px] caret-blue placeholder:text-sub focus:border-blue [&::-webkit-search-cancel-button]:hidden',
-                                        wide ? 'bg-white' : 'bg-tint',
+                                        wide ? 'bg-surface' : 'bg-tint',
                                     )}
                                     onChange={(event) => {
                                         setSelected(null);
@@ -264,7 +264,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                             pressable,
                                             'group min-h-[64px] w-full justify-start gap-3 px-2.5 py-2 text-left focus-visible:-outline-offset-3',
                                             current
-                                                ? 'bg-blue text-white focus-visible:outline-white'
+                                                ? 'bg-action text-white focus-visible:outline-white'
                                                 : 'hover:bg-canvas',
                                         )}
                                         onClick={() => {
@@ -311,7 +311,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                                     <span
                                                         className={cn(
                                                             'text-[14px] font-normal',
-                                                            current ? 'text-sky' : 'text-sub',
+                                                            !current && 'text-sub',
                                                         )}
                                                     >
                                                         · {copy.you}
@@ -322,7 +322,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                                 <span
                                                     className={cn(
                                                         'block text-[14px] font-normal wrap-anywhere',
-                                                        current ? 'text-sky' : 'text-sub',
+                                                        !current && 'text-sub',
                                                     )}
                                                 >
                                                     {m.agent ? fill(copy.agentOwner, { name: m.owner }) : m.email}
@@ -344,13 +344,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                             <span
                                                 className={cn(
                                                     'text-[13px]',
-                                                    current
-                                                        ? m.blocked
-                                                            ? 'text-amber'
-                                                            : 'text-white'
-                                                        : m.blocked
-                                                          ? 'text-red'
-                                                          : 'text-sub',
+                                                    !current && (m.blocked ? 'text-red' : 'text-sub'),
                                                 )}
                                             >
                                                 {status}

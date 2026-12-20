@@ -75,10 +75,10 @@ export function Dialog({
     return (
         <dialog
             className={cn(
-                'm-auto max-h-[calc(100dvh-40px)] max-w-[calc(100%-40px)] rounded-pane border-0 bg-white p-0',
+                'm-auto max-h-[calc(100dvh-40px)] max-w-[calc(100%-40px)] rounded-pane border-0 bg-raised p-0',
                 widths[width],
                 'wrap-anywhere text-ink shadow-[0_18px_58px_#152a5030,0_2px_6px_#182b4710]',
-                '[--color-focus:var(--color-ink)] [--inset:32px] backdrop:bg-[rgb(23_32_53/0.35)]',
+                '[--color-focus:var(--color-ink)] [--inset:32px] backdrop:bg-scrim',
                 'motion-safe:open:animate-[open_150ms_ease-out_both]',
                 'motion-safe:open:backdrop:animate-[veil_150ms_ease-out_both]',
                 'max-md:mt-auto max-md:mb-0 max-md:max-h-[calc(100dvh-14px)] max-md:w-[min(100%,510px)] max-md:max-w-full',
@@ -145,7 +145,7 @@ export function Dialog({
                                 label={copy.back}
                                 className={cn(
                                     'absolute top-[25px] left-4 size-11 rounded-button max-md:top-[18px] max-md:left-2.5',
-                                    'hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
+                                    'hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,var(--color-surface))]',
                                 )}
                                 onClick={() => onBack()}
                             />
@@ -155,7 +155,7 @@ export function Dialog({
                             label={copy.close}
                             className={cn(
                                 'absolute top-[25px] right-4 size-11 rounded-button max-md:top-[18px] max-md:right-2.5',
-                                start && 'hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
+                                start && 'hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,var(--color-surface))]',
                             )}
                             iconClassName="size-[22px]"
                             onClick={() => onClose()}
@@ -239,7 +239,7 @@ export function ScreenDialog({
             ref={dialog}
             aria-label={title}
             className={cn(
-                'm-auto hidden h-dvh max-h-none w-full max-w-none flex-col border-0 bg-white p-0 pb-[env(safe-area-inset-bottom)] text-ink backdrop:bg-night/40 open:flex motion-safe:animate-[open_200ms_ease-out_both]',
+                'm-auto hidden h-dvh max-h-none w-full max-w-none flex-col border-0 bg-surface p-0 pb-[env(safe-area-inset-bottom)] text-ink backdrop:bg-night/40 open:flex motion-safe:animate-[open_200ms_ease-out_both]',
                 !full &&
                     'min-[998px]:h-[90dvh] min-[998px]:w-[90vw] min-[998px]:max-w-[1180px] min-[998px]:rounded-pane',
             )}

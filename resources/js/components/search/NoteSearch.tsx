@@ -51,7 +51,7 @@ export function NoteSearch() {
                 aria-haspopup="dialog"
                 aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
                 onClick={() => setOpen(true)}
-                className="-mt-1 -mb-1 min-h-10 justify-start border-edge px-2.5 py-0 hover:border-blue hover:bg-white max-md:m-0 max-md:size-11 max-md:shrink-0 max-md:justify-center max-md:border-0 max-md:bg-transparent max-md:p-0"
+                className="-mt-1 -mb-1 min-h-10 justify-start border-edge px-2.5 py-0 hover:border-blue hover:bg-surface max-md:m-0 max-md:size-11 max-md:shrink-0 max-md:justify-center max-md:border-0 max-md:bg-transparent max-md:p-0"
             >
                 <Icon name="find" className="text-sub max-md:size-[21px] max-md:text-ink" />
                 <span className="max-md:hidden">{copy.searchNotes}</span>
@@ -323,7 +323,7 @@ const ResultText = memo(function ResultText({ hit, terms, space }: { hit: Hit; t
     function mark(text: string) {
         return text.split(/([\p{L}\p{M}\p{N}]+)/gu).map((word, i) =>
             i % 2 && terms.some((term) => fold(word).startsWith(term)) ? (
-                <mark className="bg-transparent font-extrabold text-shade" key={i}>
+                <mark className="bg-transparent font-extrabold text-deep" key={i}>
                     {word}
                 </mark>
             ) : (

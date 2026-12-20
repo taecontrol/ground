@@ -1,6 +1,11 @@
 import type { Copy } from './en';
 
 export const es: Copy = {
+    language: 'Idioma',
+    theme: 'Tema',
+    system: 'Sistema',
+    light: 'Claro',
+    dark: 'Oscuro',
     replyTo: 'Responder a {name}…',
     replyTitle: 'Responder a {name}',
     replyDraft: 'Borrador',

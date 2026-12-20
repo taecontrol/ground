@@ -58,7 +58,7 @@ export function SpaceHeader({ space, panel, last, onPeople, ...menu }: Props) {
                                     key={person.id}
                                     name={person.name}
                                     className={cn(
-                                        'size-[28px] border-2 border-white text-[11px] max-md:size-[28px] max-md:text-[11px]',
+                                        'size-[28px] border-2 border-surface text-[11px] max-md:size-[28px] max-md:text-[11px]',
                                         place > 0 && '-ml-1.5',
                                         faces[place],
                                     )}
