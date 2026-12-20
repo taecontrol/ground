@@ -5,7 +5,7 @@ import { DateInput } from '@/components/ui/DateInput';
 import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
-import { dateLabel, type Action, type Failure } from './requests';
+import { returnDate, dateLabel, type Action, type Failure } from './requests';
 
 interface Dates {
     today: string;
@@ -26,10 +26,10 @@ function Picker({
 }: Dates & { cancel: () => void; commit: (date: string) => void }) {
     const { copy, locale } = useLocale();
     const label = (value: string) => dateLabel(value, today, locale);
-    const after = (days: number) => new Date(Date.parse(today) + days * 86400000).toISOString().slice(0, 10);
-    const tomorrow = after(1);
-    const week = after(7);
-    const [date, set] = useState(problem?.date ?? until ?? tomorrow);
+    const tomorrow = returnDate('tomorrow', today);
+    const week = returnDate('week', today);
+    const [choice, set] = useState(problem?.date ?? until ?? 'tomorrow');
+    const date = returnDate(choice, today);
     const box = useRef<HTMLFieldSetElement>(null);
     const invalid = date.length !== 10 || date <= today;
     const custom = ![tomorrow, week].includes(date);
@@ -61,7 +61,7 @@ function Picker({
                     variant="plain"
                     aria-pressed={date === value}
                     className="w-full gap-2 rounded-small bg-transparent px-2 py-1 font-medium hover:bg-white/60 aria-pressed:bg-white aria-pressed:text-blue"
-                    onClick={() => choose(value)}
+                    onClick={() => choose(value === tomorrow ? 'tomorrow' : 'week')}
                 >
                     <Icon name="check" className={cn('size-4', date !== value && 'invisible')} />
                     {value === tomorrow ? copy.tomorrow : copy.oneWeek}
@@ -108,7 +108,7 @@ function Picker({
                     variant="primary"
                     disabled={invalid || date === until}
                     className="disabled:cursor-not-allowed disabled:opacity-60"
-                    onClick={() => commit(date)}
+                    onClick={() => commit(choice)}
                 >
                     {problem ? copy.retryCard : until ? copy.saveDate : copy.snooze}
                 </Button>

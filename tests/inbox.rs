@@ -268,15 +268,17 @@ async fn a_reader_can_reschedule_only_their_own_open_request_and_keep_the_questi
         .equals("note.inbox.until", "2027-01-05")
         .equals("note.inbox.person", a.li_id)
         .equals("note.can_write", false);
-    snooze(3, "2027-01-08").await.assert_no_content();
+    app.travel(1.days());
+    snooze(3, "2027-01-04").await.assert_unprocessable();
+    snooze(3, "week").await.assert_no_content();
     let expanded = app
         .get(format!("/inbox?later=true&number={}", note.number))
         .with_cookies_from(&a.li)
         .await
         .json();
     assert_eq!(expanded["note"]["body"], "For 500 copies");
-    assert_eq!(expanded["snoozed"][0]["until"], "2027-01-08");
-    snooze(4, "2027-01-03").await.assert_no_content();
+    assert_eq!(expanded["snoozed"][0]["until"], "2027-01-11");
+    snooze(4, "now").await.assert_no_content();
     let current = inbox(&app, &a.li, note.number).await;
     let row = &current["rows"][0];
     assert_eq!(row["until"], Value::Null);

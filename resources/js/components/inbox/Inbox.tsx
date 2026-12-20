@@ -219,13 +219,14 @@ export function Inbox({ person, children }: { person: number; children: ReactNod
         });
     }
     async function submit(action: Action) {
-        if (!selected || !(await act(action))) return;
-        const done =
-            typeof action === 'object'
-                ? fill(copy.returnsOn, { date: day(action.until, true) })
-                : action === 'return'
-                  ? copy.backInInbox
-                  : copy.removedFromInbox;
+        if (!selected) return;
+        const until = await act(action);
+        if (until === undefined) return;
+        const done = until
+            ? fill(copy.returnsOn, { date: day(until, true) })
+            : action === 'return'
+              ? copy.backInInbox
+              : copy.removedFromInbox;
         announce(selected.title + '. ' + done);
         back();
     }

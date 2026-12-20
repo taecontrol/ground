@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { send, refresh } from '@/lib/api';
 import type { Assignee, Card, CardState, NoteCitation, NoteWriter } from '@/types';
-import { failure, writeRequest, type Action, type Failure } from './requests';
+import { returnDate, failure, writeRequest, type Action, type Failure } from './requests';
 
 export interface InboxRow {
     until: string | null;
@@ -77,7 +77,9 @@ export function useInbox(person: number) {
         if (fresh && problem?.message === 'unconfirmed') {
             const row = all?.find((r) => r.number === problem.number);
             report(
-                row && problem.date && row.until !== problem.date ? { ...problem, message: 'dateFailed' } : undefined,
+                row && problem.date && row.until !== returnDate(problem.date, fresh.today)
+                    ? { ...problem, message: 'dateFailed' }
+                    : undefined,
             );
         } else if (updated && updated.revision !== selected?.revision) {
             report({
@@ -123,7 +125,7 @@ export function useInbox(person: number) {
         const { number, revision } = selected;
         const index = data.rows.indexOf(selected);
         const next = data.rows[index + 1] ?? data.rows[index - 1];
-        const date = typeof action === 'object' ? action.until : null;
+        const date = typeof action === 'object' ? returnDate(action.until, data.today) : null;
         const target = { number: selected.until ? number : next?.number, later: !!selected.until && !!date };
         setBusy(true);
         report(undefined);
@@ -138,7 +140,7 @@ export function useInbox(person: number) {
             setData({ ...data, rows, snoozed });
             setQuery(target);
         }
-        const result = await writeRequest(number, { person, revision, today: data.today }, action);
+        const result = await writeRequest(number, { person, revision }, action);
         const fresh = await read(
             person,
             result.ok ? target : { number, later: !!selected.until },
@@ -148,6 +150,7 @@ export function useInbox(person: number) {
         const issue = failure(
             action,
             revision,
+            fresh?.today ?? data.today,
             remaining ? { ...remaining, active: true } : fresh ? { active: false, revision, until: null } : undefined,
         );
         if (!result.ok && !remaining) void refresh(['spaces']);
@@ -159,7 +162,7 @@ export function useInbox(person: number) {
             fetched: true,
         });
         setBusy(false);
-        return !issue;
+        return issue ? undefined : (remaining?.until ?? null);
     }
 
     return {

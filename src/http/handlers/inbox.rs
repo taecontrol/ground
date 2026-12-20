@@ -1,6 +1,7 @@
 use laravel::auth::Authenticated;
 use laravel::prelude::*;
 use laravel::session::Session;
+use laravel::time::{Span, today};
 
 use crate::access::{self, Evidence};
 use crate::actions::inbox::{Action, ManageRequest, OpenInbox};
@@ -44,7 +45,7 @@ pub struct Snooze {
     pub revision: i32,
     #[validate(min_value(1))]
     pub person: i64,
-    #[validate(regex(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))]
+    #[validate(regex(r"^(now|tomorrow|week|[0-9]{4}-[0-9]{2}-[0-9]{2})$"))]
     pub until: String,
 }
 
@@ -63,7 +64,17 @@ pub async fn update(
     Params(number): Params<i64>,
     Valid(input): Valid<Snooze>,
 ) -> laravel::Result<Response> {
-    let until = input.until.parse().map_err(|_| laravel::abort(422))?;
+    let day = today();
+    let until = match input.until.as_str() {
+        "now" => day,
+        "tomorrow" => day.saturating_add(Span::new().days(1)),
+        "week" => day.saturating_add(Span::new().days(7)),
+        value => value
+            .parse()
+            .ok()
+            .filter(|date| *date > day)
+            .ok_or_else(|| laravel::abort(422))?,
+    };
     let seen = Seen {
         person: input.person,
         revision: input.revision,
