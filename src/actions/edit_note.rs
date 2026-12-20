@@ -25,7 +25,7 @@ pub(super) fn tool() -> Value {
     let mut tool = create_note::tool();
     tool["title"] = json!("Edit note");
     tool["description"] = json!(
-        "Edit a note using the text_version from read_note. Supply title, tags or one body change. body replaces all Markdown, append adds text verbatim, replace substitutes 'with' for 'find' only if the passage appears exactly once. Omitted fields stay unchanged. On stale_version, read again before editing."
+        "Change a note's title, tags or Markdown using number and text_version from read_note. Omitted fields stay unchanged. Supply the full tags list to replace it. Choose at most one text change: body replaces all Markdown, append adds text verbatim (include needed newlines), or replace swaps one exact passage, e.g. {\"find\":\"per order\",\"with\":\"monthly\"}. If the passage is missing or ambiguous, read again and choose a unique match. On stale_version, reread and reconcile the edit. Use update_card for card properties."
     );
     let note = &mut tool["outputSchema"]["properties"]["note"];
     note["required"] = json!(["number", "text_version"]);

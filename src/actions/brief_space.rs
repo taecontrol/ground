@@ -13,7 +13,7 @@ pub(super) fn tool() -> Value {
     card["type"] = json!("object");
     json!({
         "title":"Brief me on a Space",
-        "description":"Read a Space's guide, unfinished cards by number and recent changes. Only the first page includes changes, up to 20 newest first, grouped as in list_changes across the Space's history. Pass next_cursor as cursor with the same space until null. Append guide.body and cards in page order. On stale_cursor, discard earlier pages and restart.",
+        "description":"Get oriented in one Space before writing. Pass space from list_spaces to read its optional guide and unfinished cards in note number order. Only the first page includes recent changes (up to 20, newest first, grouped as in list_changes). Repeat with the same space and next_cursor as cursor until null. Join guide.body and cards in page order. On stale_cursor, discard the pages and restart.",
         "outputSchema":{"type":"object","properties":{
             "spaces":spaces_schema(),
             "guide":{"type":["object","null"],"required":["number","title","body"],"properties":{

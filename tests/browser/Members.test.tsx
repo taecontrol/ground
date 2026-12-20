@@ -1,4 +1,5 @@
 import * as api from '@/lib/api';
+import { copyText } from '@/lib/clipboard';
 import { flushSync } from 'react-dom';
 import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { Directory } from '@/components/people/Directory';
@@ -6,6 +7,21 @@ import { enter, render } from './render';
 import type { Listing } from '@/types';
 
 vi.mock('@/lib/api', { spy: true });
+vi.mock('@/lib/clipboard', () => ({ copyText: vi.fn() }));
+vi.mock('@inertiajs/react', async (original) => ({
+    ...(await original<typeof import('@inertiajs/react')>()),
+    usePage: () => ({
+        props: {
+            agent_setup: {
+                instructions: 'Search the ground MCP server.',
+                config: 'Codex tool rules',
+                edit: 'edit_note',
+                update: 'update_card',
+                delete: 'delete_note',
+            },
+        },
+    }),
+}));
 
 const listing: Listing = {
     alone: true,
@@ -53,6 +69,7 @@ test("an admin can open the agent from an owner found by email without seeing th
     expect(profile?.textContent).toContain('Li Wei paused this agent.');
     expect(profile?.textContent).toContain('Unblock');
     expect(profile?.querySelector('select')).toBeNull();
+    expect(profile?.textContent).not.toContain('Use Ground in new sessions');
 });
 
 test('a rename appears immediately and a rejected change keeps the draft for retry', async () => {
@@ -117,4 +134,27 @@ test('agent actions keep focus on the control or return it to the list after del
     deletion.resolve({ ok: true, status: 204, body: null, problem: null });
     expect(await focusAtClose).toBe(button('Li Wei'));
     expect(request).toHaveBeenCalledTimes(3);
+});
+
+test('client instructions and optional Codex approvals copy separately', async () => {
+    const { container, click } = directory();
+    const clipboard = vi.mocked(copyText).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+    click('Atlas');
+    click('Use Ground in new sessions');
+    const dialog = container.querySelector('dialog')!;
+    expect(dialog.textContent).toContain('AGENTS.md');
+    flushSync(() => dialog.querySelector<HTMLButtonElement>('#claude')!.click());
+    expect(dialog.textContent).toContain('CLAUDE.md');
+    expect(dialog.textContent).not.toContain('config.toml');
+    click('Copy instructions');
+    await expect.poll(() => dialog.querySelector('[role=alert]')).toBeTruthy();
+    expect(window.getSelection()?.toString()).toBe('Search the ground MCP server.');
+    flushSync(() => dialog.querySelector<HTMLButtonElement>('#codex')!.click());
+    click('Let Codex edit without asking');
+    expect(dialog.textContent).toContain('delete_note');
+    click('Copy lines');
+    await expect.poll(() => dialog.textContent).toContain('Copied');
+    expect(clipboard.mock.calls.map(([text]) => text)).toEqual(['Search the ground MCP server.', 'Codex tool rules']);
+    flushSync(() => dialog.querySelector<HTMLButtonElement>('[aria-label="Back"]')!.click());
+    expect(dialog.textContent).toContain('AGENTS.md');
 });

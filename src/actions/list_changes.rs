@@ -18,7 +18,7 @@ pub(super) fn change_schema() -> Value {
             "id":{"type":"integer"},"name":{"type":"string"},"kind":{"enum":["person","agent"]},"client":{"type":"string"}}},
         "recipient":{"type":"integer"},"revision":{"type":"integer"},"active":{"type":"boolean"},
         "action":{"enum":["requested","updated","saved","snoozed","processed","withdrawn","replied","assigned","unassigned","completed"]},
-        "reply_to_revision":{"type":"integer","description":"The request revision this recipient saw on this note."},
+        "reply_to_revision":{"type":"integer","description":"Catch up across readable Spaces. Start with since (inclusive RFC 3339 time). Then send only cursor from next_cursor until caught_up is true. Save the final next_cursor for the next check. On stale_cursor restart from the original time. Combine Spaces across pages. Moves show the first and last columns, count and last mover and time per card per UTC day in the interval. Web edits show the last save per session. Replies stay separate. Before acting on a reply, use read_note to verify the author, recipient, proposal at reply_to_revision and current note."},
         "reply":{"type":"string"},
         "at":{"type":"string","format":"date-time"},"text_version":{"type":"integer"},"card_version":{"type":"integer"},
         "file":{"type":"string","format":"uuid"},"from":{"type":"integer"},"to":{"type":"integer"},"moves":{"type":"integer"}

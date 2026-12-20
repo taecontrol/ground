@@ -10,13 +10,15 @@ import { fill, useLocale } from '@/i18n/locale';
 import { reread, type Problem } from '@/lib/api';
 import { day } from '@/lib/dates';
 import type { ListedPerson, ListedAgent, Listing, NewLink, PendingLink } from '@/types';
+import { ActionRow } from '@/components/ui/Row';
+import { AgentInstructions } from './AgentInstructions';
 import { CreateLink, InviteDialog } from './Invite';
 
 export type Member =
     | (ListedPerson & { agent: false; owner?: never; paused?: never; blocked?: never })
     | (ListedAgent & { agent: true; owner: string; email?: never; is_admin?: never; is_you?: never });
 export type Action =
-    | { kind: 'create' | 'tools' | 'invite' }
+    | { kind: 'create' | 'tools' | 'invite' | 'instructions' }
     | { kind: 'link'; link: NewLink }
     | { kind: 'revoke'; link: PendingLink }
     | { kind: 'rename'; member: Member; draft?: string }
@@ -80,6 +82,16 @@ export function Profile({ member: m, members, listing, community, viewer, select
                         </p>
                     )}
                 </div>
+            )}
+            {own && (
+                <ActionRow
+                    icon="guide"
+                    title={copy.sessionInstructions}
+                    opensDialog
+                    onClick={() => open({ kind: 'instructions' })}
+                >
+                    Codex · Claude Code
+                </ActionRow>
             )}
             {m.agent && !!m.connections?.length && (
                 <div className="mt-6">
@@ -288,6 +300,7 @@ export function MemberDialog({ action, listing, community, open, mutate, busy, p
             fill(copy.created, { date: day(link.created_at, locale) }),
             fill(copy.expires, { date: day(link.expires_at, locale) }),
         ].join(' · ');
+    if (action.kind === 'instructions') return <AgentInstructions onClose={close} />;
     if (action.kind === 'create' || action.kind === 'rename') {
         const rename = action.kind === 'rename';
         function submit() {

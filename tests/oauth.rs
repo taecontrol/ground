@@ -425,3 +425,6 @@ mod cards;
 mod delete_note;
 #[path = "oauth/list_inbox.rs"]
 mod list_inbox;
+
+#[path = "oauth/instructions.rs"]
+mod instructions;

@@ -183,7 +183,12 @@ async fn rpc(request: Request, permit: AgentPermit) -> laravel::Result<Reply> {
             } else {
                 "2025-11-25"
             };
-            json!({"protocolVersion":version,"capabilities":{"tools":{}},"serverInfo":{"name":"Ground","version":env!("CARGO_PKG_VERSION")}})
+            json!({
+                "protocolVersion":version,
+                "capabilities":{"tools":{}},
+                "serverInfo":{"name":"Ground","version":env!("CARGO_PKG_VERSION")},
+                "instructions":catalog::instructions()
+            })
         }
         "ping" => json!({}),
         "tools/list" => json!({"tools":OPERATIONS.map(Operation::tool)}),
