@@ -481,3 +481,33 @@ async fn an_explicit_question_outlives_the_assignment_and_finishing_clears_it(ap
     assert_eq!(card_after.card_version, 4);
     Ok(())
 }
+
+#[laravel::test]
+async fn an_agent_can_match_a_web_reply_to_its_proposal_and_recipient(app: Application) -> laravel::Result<()> {
+    let ana = support::community().await?;
+    let owner = support::sign_in(&app, &ana).await;
+    let billing = space(&app, &owner, "members_only").await;
+    let client = register(&app).await;
+    let faro = named_agent(&app, &owner, "Faro", &billing, "write").await;
+    let mcp = connect(&app, &owner, &client, faro).await;
+    let number = create(&app, &owner, &billing, "Quote", "Print 500 copies.").await;
+    let request = json!({"number":number,"recipient":ana.member_id,"message":"Send it?","proposal":"Send for $800"});
+    let asked = invoke(&app, &mcp, "request_attention", request).await;
+    assert_eq!(asked["attention"]["revision"], 1);
+    app.post(format!("/inbox/{number}/reply"))
+        .with_cookies_from(&owner)
+        .json(json!({"person":ana.member_id,"revision":1,"text_version":1,"card_version":0,"proposal":"Send for $800","reply":"Yes"}))
+        .await.assert_no_content();
+
+    let read = invoke(&app, &mcp, "read_note", json!({"number":number})).await;
+    let entries = &read["note"]["attention"];
+    let reply = &entries[0];
+    assert_eq!(reply["by"]["id"], ana.member_id);
+    assert_eq!(reply["by"]["client"], "web");
+    assert_eq!(reply["reply"], "Yes");
+    assert_eq!(reply["current"], true);
+    assert_eq!(reply["reply_to_revision"], entries[1]["revision"]);
+    assert_eq!(entries[1]["recipient"], ana.member_id);
+    assert_eq!(entries[1]["proposal"], "Send for $800");
+    Ok(())
+}

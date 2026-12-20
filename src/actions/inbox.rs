@@ -81,10 +81,12 @@ struct Reading {
 }
 
 fn pending(person: i64, spaces: Vec<Uuid>) -> db::Builder {
-    list_inbox::current(person,spaces)
+    list_inbox::current(person, spaces)
             .add_select([
                 "ar.snoozed_until as until",
-                "n.text_version","n.card_version","ar.message",
+                "n.text_version",
+                "n.card_version",
+                "ar.message",
                 "ar.proposal",
                 "ar.conversation_url",
             ])
@@ -103,6 +105,7 @@ fn pending(person: i64, spaces: Vec<Uuid>) -> db::Builder {
             )
             .alias("sender")])
 }
+
 impl Request {
     fn new(row: Pending, space: &Space, sender: Assignee) -> Self {
         Self {
@@ -124,6 +127,7 @@ impl Request {
         }
     }
 }
+
 impl Operation for OpenInbox {
     type Output = Inbox;
     const RULE: Rule = Rule::Anyone;

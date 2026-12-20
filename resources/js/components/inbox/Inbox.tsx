@@ -1,4 +1,7 @@
-import { lazy, Suspense, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useReply } from './useReply';
+import { ReplyStatus } from './RequestHistory';
+import { Trigger, ReadOnly, Workspace, useWide } from './ReplyEditor';
+import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AgentBadge, Byline } from '@/components/notes/Attribution';
 import { CardAssignee } from '@/components/notes/CardAssignee';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
@@ -14,14 +17,6 @@ import { dateLabel, type Action } from './requests';
 import { useInbox, type InboxRow, type Reading } from './useInbox';
 
 const NoteBody = lazy(() => import('@/components/search/NoteBody'));
-const wide = '(min-width: 1090px)';
-
-function subscribe(notify: () => void) {
-    const media = window.matchMedia(wide);
-    media.addEventListener('change', notify);
-    return () => media.removeEventListener('change', notify);
-}
-
 function Deadline({ date, today }: { date: string; today: string }) {
     const { copy, locale } = useLocale();
     const days = (Date.parse(date) - Date.parse(today)) / 86400000;
@@ -44,7 +39,7 @@ function Deadline({ date, today }: { date: string; today: string }) {
     );
 }
 
-function RequestText({
+export function RequestText({
     row,
     today,
     person,
@@ -95,7 +90,7 @@ function RequestText({
     );
 }
 
-function Note({ row, note, today }: { row: InboxRow; note: Reading | null; today: string }) {
+export function Note({ row, note, today }: { row: InboxRow; note: Reading | null; today: string }) {
     const { copy, locale } = useLocale();
     const current = note?.number === row.number ? note : null;
     const card = current?.card.value;
@@ -145,6 +140,8 @@ function Note({ row, note, today }: { row: InboxRow; note: Reading | null; today
                         )}
                     </dl>
                 )}
+                {current?.tags?.length ? <p className="mt-3 text-[14px] text-sub">{current.tags.join(' · ')}</p> : null}
+                {card?.external_reference && <p className="mt-2 text-[14px] text-sub">{card.external_reference}</p>}
                 <div className={cn('mt-5', !card && 'border-t border-rule pt-5')}>
                     {current && (
                         <Suspense>
@@ -162,11 +159,18 @@ export function Inbox({ person, children }: { person: number; children: ReactNod
     const { data, selected, open, select, act, busy, problem, retry, dismiss } = useInbox(person);
     const [detail, setDetail] = useState<number>();
     const [status, announce] = useState('');
-    const split = useSyncExternalStore(
-        subscribe,
-        () => window.matchMedia(wide).matches,
-        () => false,
+    const split = useWide();
+    const reply = useReply(
+        person,
+        selected,
+        data?.note,
+        (sent) => {
+            if (sent) setDetail(undefined);
+            retry();
+        },
+        data ? [...data.rows, ...data.snoozed] : undefined,
     );
+    const editor = reply.editor;
     const reading = !split && selected !== undefined && detail === selected.number;
     const list = useRef<HTMLDivElement>(null);
     const active = useRef<HTMLButtonElement>(null);
@@ -231,19 +235,26 @@ export function Inbox({ person, children }: { person: number; children: ReactNod
         back();
     }
     const actions = selected && (
-        <RequestActions
-            key={selected.number}
-            until={selected.until}
-            today={today}
-            due={selected.due}
-            url={selected.conversation_url}
-            busy={busy}
-            problem={error}
-            dismiss={dismiss}
-            act={submit}
-        />
+        <>
+            {reply.readonly && <ReadOnly />}
+            {editor && <Trigger p={editor} />}
+            {!editor?.composing && (
+                <RequestActions
+                    key={selected.number}
+                    until={selected.until}
+                    today={today}
+                    due={selected.due}
+                    url={selected.conversation_url}
+                    busy={busy}
+                    problem={error}
+                    dismiss={dismiss}
+                    act={submit}
+                />
+            )}
+        </>
     );
     const note = selected && <Note key={selected.number} row={selected} note={data.note} today={today} />;
+    const workspace = editor?.composing && <Workspace key={editor.key} p={editor} note={note} />;
     const snoozed = copy.snoozed;
     function renderRows(group: InboxRow[]) {
         return (
@@ -333,6 +344,7 @@ export function Inbox({ person, children }: { person: number; children: ReactNod
                         title
                     )}
                 </header>
+                <ReplyStatus state={reply} />
                 <div className={cn('flex min-h-0 flex-1 flex-col', reading && 'hidden')}>
                     <h2 className="border-b border-rule">
                         <Button
@@ -396,7 +408,7 @@ export function Inbox({ person, children }: { person: number; children: ReactNod
                     </div>
                 )}
             </section>
-            {split && note}
+            {workspace || (split && note)}
         </div>
     );
 }

@@ -473,10 +473,10 @@ export function NoteReader({
                         )}
                         {note?.inbox && (note.can_write || note.inbox.active) && (
                             <NoteInbox
-                                key={note.inbox.person}
-                                number={note.number}
+                                key={note.inbox.person + '-' + note.number}
+                                note={{ ...note, ...basis }}
+                                waiting={!!session && session.saving !== 'idle'}
                                 request={note.inbox}
-                                due={note.card.value?.due ?? null}
                             />
                         )}
                         <Tags
