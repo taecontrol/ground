@@ -1,3 +1,5 @@
+import { RequestHistory } from '@/components/inbox/RequestHistory';
+import type { RequestLog } from '@/components/inbox/useReply';
 import { router } from '@inertiajs/react';
 import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -17,7 +19,7 @@ import { release, restore, same, useSession, uuid, type Basis } from './saving';
 type Edition = Pick<Basis, 'text_version' | 'by' | 'at'>;
 export type Snapshot = Basis & { citations: NoteCitation[] };
 
-interface History {
+interface History extends RequestLog {
     states: CardState[];
     cards: CardRevision[];
     current: Snapshot;
@@ -233,6 +235,7 @@ export function NoteHistory({ note, onClose, cards }: Props) {
                 >
                     {timeline ? copy.cardHistory : fill(copy.historyOfNote, { n: String(note.number) })}
                 </h1>
+                {!!history?.requests?.length && <RequestHistory number={note.number} />}
                 {history && history.cards.length > 0 && (
                     <Button
                         variant="link"

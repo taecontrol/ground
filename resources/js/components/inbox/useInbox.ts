@@ -1,24 +1,14 @@
 import { useEffect, useEffectEvent, useState } from 'react';
 import { send, refresh } from '@/lib/api';
-import type { Assignee, Card, CardState, NoteCitation, NoteWriter } from '@/types';
+import type { InboxRow, Card, CardState, NoteCitation, NoteWriter } from '@/types';
 import { returnDate, failure, writeRequest, type Action, type Failure } from './requests';
 
-export interface InboxRow {
-    until: string | null;
-    number: number;
-    space: string;
-    title: string;
-    due: string | null;
-    revision: number;
-    assigned: boolean;
-    explicit: boolean;
-    sender: Assignee;
-    message: string | null;
-    proposal: string | null;
-    conversation_url: string | null;
-}
+export type { InboxRow } from '@/types';
 
 export interface Reading {
+    can_write: boolean;
+    tags: string[];
+    text_version: number;
     number: number;
     origin: NoteWriter;
     state: CardState | null;

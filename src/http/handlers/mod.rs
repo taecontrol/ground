@@ -26,6 +26,7 @@ pub mod people;
 pub mod recoveries;
 pub mod recovery_passkey_options;
 pub mod recovery_requests;
+pub mod replies;
 pub mod sessions;
 pub mod setup_passkey_options;
 pub mod setup_requests;

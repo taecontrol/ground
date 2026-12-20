@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::access::{NoteOperation, NotePermit, Operation, Permit, Refusal, Rule, SpaceRule};
 use crate::actions::{
-    attention::Change,
+    attention::{Answer, Change},
     citations, list_inbox,
     notes::{
         self,
@@ -38,7 +38,10 @@ struct Pending {
     due: Option<Date>,
     until: Option<Date>,
     since: Timestamp,
+    text_version: i32,
+    card_version: i32,
     revision: i32,
+    start_revision: Option<i32>,
     assigned: bool,
     explicit: bool,
     message: Option<String>,
@@ -55,6 +58,7 @@ struct Request {
     due: Option<Date>,
     until: Option<Date>,
     revision: i32,
+    start_revision: Option<i32>,
     assigned: bool,
     explicit: bool,
     sender: Assignee,
@@ -67,10 +71,65 @@ struct Request {
 struct Reading {
     number: i64,
     origin: notes::Writer,
+    can_write: bool,
+    text_version: i32,
+    tags: Vec<String>,
     body: String,
     citations: Vec<citations::Citation>,
     state: Option<State>,
     card: Card,
+}
+
+fn pending(person: i64, spaces: Vec<Uuid>) -> db::Builder {
+    list_inbox::current(person, spaces)
+        .add_select([
+            "ar.snoozed_until as until",
+            "n.text_version",
+            "n.card_version",
+            "ar.message",
+            "ar.proposal",
+            "ar.conversation_url",
+        ])
+        .add_select([db::raw!(
+            "(select max(question.revision) from attention_revisions as question
+                where ar.explicit and question.note_id = ar.note_id and question.recipient_id = ar.recipient_id
+                and question.action in ('requested','saved'))"
+        )
+        .alias("start_revision")])
+        .add_select([db::raw!(
+            "(select source.author_id from attention_revisions as source
+                where source.note_id = ar.note_id and source.recipient_id = ar.recipient_id
+                and source.revision <= ar.revision
+                and not exists (select 1 from attention_revisions as closed
+                    where closed.note_id = ar.note_id and closed.recipient_id = ar.recipient_id
+                    and closed.revision > source.revision and not closed.active)
+                and ((ar.explicit and source.action in ('requested','saved','updated'))
+                  or (not ar.explicit and source.action = 'assigned'))
+                order by source.revision desc limit 1)"
+        )
+        .alias("sender")])
+}
+
+impl Request {
+    fn new(row: Pending, space: &Space, sender: Assignee) -> Self {
+        Self {
+            number: row.number,
+            space: space.name.clone(),
+            due: row
+                .due
+                .filter(|_| space.states.0.iter().any(|s| Some(s.id) == row.state && !s.finished)),
+            until: row.until,
+            title: row.title,
+            revision: row.revision,
+            start_revision: row.start_revision,
+            assigned: row.assigned,
+            explicit: row.explicit,
+            sender,
+            message: row.message,
+            proposal: row.proposal,
+            conversation_url: row.conversation_url,
+        }
+    }
 }
 
 impl Operation for OpenInbox {
@@ -89,26 +148,8 @@ impl Operation for OpenInbox {
             .into_iter()
             .map(|s| (s.id, s))
             .collect::<BTreeMap<_, _>>();
-        let mut pending = list_inbox::current(person, spaces.keys().copied().collect())
+        let mut pending = pending(person, spaces.keys().copied().collect())
             .filter(col("n.space_id").is_in(permit.readable_spaces()))
-            .add_select([
-                "ar.snoozed_until as until",
-                "ar.message",
-                "ar.proposal",
-                "ar.conversation_url",
-            ])
-            .add_select([db::raw!(
-                "(select source.author_id from attention_revisions as source
-                where source.note_id = ar.note_id and source.recipient_id = ar.recipient_id
-                and source.revision <= ar.revision
-                and not exists (select 1 from attention_revisions as closed
-                    where closed.note_id = ar.note_id and closed.recipient_id = ar.recipient_id
-                    and closed.revision > source.revision and not closed.active)
-                and ((ar.explicit and source.action in ('requested','saved','updated'))
-                  or (not ar.explicit and source.action = 'assigned'))
-                order by source.revision desc limit 1)"
-            )
-            .alias("sender")])
             .get::<Pending>()
             .await?;
         for row in &mut pending {
@@ -139,19 +180,10 @@ impl Operation for OpenInbox {
         let senders = notes::members(pending.iter().map(|r| r.sender)).await?;
         let (rows, snoozed) = pending
             .into_iter()
-            .map(|row| Request {
-                number: row.number,
-                space: spaces[&row.space].name.clone(),
-                due: row.due.filter(|_| state(&row).is_some_and(|s| !s.finished)),
-                until: row.until,
-                title: row.title,
-                revision: row.revision,
-                assigned: row.assigned,
-                explicit: row.explicit,
-                sender: Assignee::from(senders[&row.sender].clone()),
-                message: row.message,
-                proposal: row.proposal,
-                conversation_url: row.conversation_url,
+            .map(|row| {
+                let sender = Assignee::from(senders[&row.sender].clone());
+                let space = &spaces[&row.space];
+                Request::new(row, space, sender)
             })
             .partition(|r| r.until.is_none());
         Ok(Inbox {
@@ -166,7 +198,13 @@ impl Operation for OpenInbox {
 
 async fn reading(permit: &Permit<OpenInbox>, row: &Pending, space: &Space) -> laravel::Result<Option<Reading>> {
     let Some(note) = Note::query()
-        .filter(Note::number.eq(row.number) & Note::space_id.eq(row.space) & Note::trashed_at.is_null())
+        .filter(
+            Note::text_version.eq(row.text_version)
+                & Note::card_version.eq(row.card_version)
+                & Note::number.eq(row.number)
+                & Note::space_id.eq(row.space)
+                & Note::trashed_at.is_null(),
+        )
         .first()
         .await?
     else {
@@ -175,16 +213,20 @@ async fn reading(permit: &Permit<OpenInbox>, row: &Pending, space: &Space) -> la
     let members = notes::members([note.created_by].into_iter().chain(note.assignee)).await?;
     Ok(Some(Reading {
         number: note.number,
+        can_write: permit.belongs_to(space.id).await?,
+        text_version: note.text_version,
         origin: notes::writer(&members, note.created_by, &note.created_client),
         citations: citations::resolve(permit.readable_spaces(), &note.body).await?,
         state: space.states.0.iter().find(|s| Some(s.id) == note.state).cloned(),
         card: Card::of(&note, &members),
+        tags: note.tags.0,
         body: note.body,
     }))
 }
 
 #[derive(Serialize)]
 pub struct PersonalRequest {
+    request: Option<Request>,
     person: i64,
     today: Date,
     revision: i32,
@@ -193,11 +235,24 @@ pub struct PersonalRequest {
 }
 
 impl PersonalRequest {
-    pub(super) async fn for_note(note: &Note, person: i64) -> laravel::Result<Self> {
+    pub(super) async fn for_note(note: &Note, space: &Space, person: i64) -> laravel::Result<Self> {
         let latest = AttentionRevision::latest(note.id, person).await?;
+        let request = if latest.as_ref().is_some_and(|r| r.active) {
+            let row = pending(person, vec![space.id])
+                .filter(col("n.id").eq(note.id))
+                .first::<Pending>()
+                .await?
+                .ok_or(Refusal::NotFound)?;
+            let members = notes::members([row.sender]).await?;
+            let sender = Assignee::from(members[&row.sender].clone());
+            Some(Request::new(row, space, sender))
+        } else {
+            None
+        };
         let day = today();
         Ok(Self {
             person,
+            request,
             today: day,
             revision: latest.as_ref().map_or(0, |r| r.revision),
             active: latest.as_ref().is_some_and(|r| r.active),
@@ -210,6 +265,7 @@ pub enum Action {
     Save,
     Snooze(Date),
     Process,
+    Reply(Answer),
 }
 
 pub struct ManageRequest {
@@ -233,7 +289,7 @@ impl NoteOperation for ManageRequest {
         if self.person != stamp.author() {
             return Err(Refusal::NotFound.into());
         }
-        if matches!(self.action, Action::Save) && !permit.may(SpaceRule::Write) {
+        if matches!(self.action, Action::Save | Action::Reply(_)) && !permit.may(SpaceRule::Write) {
             return Err(Refusal::NotOnList.into());
         }
         let note = permit.note();
@@ -252,6 +308,7 @@ impl NoteOperation for ManageRequest {
                 explicit: true,
                 ..base
             },
+            (Action::Reply(answer), Some(open)) => answer.apply(note, open, base).map_err(|_| laravel::abort(409))?,
             (Action::Process, Some(_)) => Change {
                 action: "processed",
                 ..base

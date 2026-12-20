@@ -94,7 +94,7 @@ pub async fn destroy(
     manage(Evidence::of(&person, &session), number, seen, Action::Process).await
 }
 
-async fn manage(evidence: Evidence, number: i64, seen: Seen, action: Action) -> laravel::Result<Response> {
+pub(super) async fn manage(evidence: Evidence, number: i64, seen: Seen, action: Action) -> laravel::Result<Response> {
     let request = ManageRequest {
         number,
         person: seen.person,
