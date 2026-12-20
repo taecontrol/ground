@@ -35,6 +35,7 @@ test('card history opens first and switching to versions compares the previous t
     const root = createRoot(container);
     try {
         const note: ShownNote = {
+            inbox: null,
             ...current,
             number: 12,
             space: 'operations',

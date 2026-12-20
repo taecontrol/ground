@@ -307,7 +307,16 @@ export type CardValues = { state: number; assignee: Assignee; due: string | null
 export type Card = { version: number; value: CardValues | null };
 export type CardRevision = Card & { by: NoteWriter; at: string };
 
+export interface PersonalRequest {
+    person: number;
+    today: string;
+    active: boolean;
+    revision: number;
+    until: string | null;
+}
+
 export interface ShownNote {
+    inbox: PersonalRequest | null;
     card: Card;
     states: CardState[];
     assignees: Assignee[];
