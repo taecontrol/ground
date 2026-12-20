@@ -9,18 +9,41 @@ use crate::access::{SpaceOperation, SpacePermit, SpaceRule};
 use crate::models::{Change, ColumnCategory, SpaceEventKind, State};
 
 #[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StateChange {
     Add {
         request: Uuid,
         name: String,
-        category: ColumnCategory,
+        #[serde(flatten)]
+        choice: CategoryChoice,
     },
     Edit {
         seen: State,
         name: Option<String>,
-        category: ColumnCategory,
+        #[serde(flatten)]
+        choice: CategoryChoice,
     },
+}
+
+#[derive(Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum CategoryChoice {
+    Category { category: ColumnCategory },
+    Completion { finished: bool },
+}
+
+impl CategoryChoice {
+    fn resolve(self, seen: Option<&State>) -> ColumnCategory {
+        match self {
+            Self::Category { category } => category,
+            Self::Completion { finished } => match seen {
+                Some(state) if state.is_finished() == finished => state.category,
+                Some(state) => ColumnCategory::from_finished(state.id, finished),
+                None if finished => ColumnCategory::Finished,
+                None => ColumnCategory::Pending,
+            },
+        }
+    }
 }
 
 pub struct SaveState {
@@ -54,11 +77,8 @@ impl SpaceOperation for SaveState {
     async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<SavedState> {
         let mut states = permit.space().states.0.clone();
         let (from, to) = match self.change {
-            StateChange::Add {
-                request,
-                name,
-                category,
-            } => {
+            StateChange::Add { request, name, choice } => {
+                let category = choice.resolve(None);
                 let name = label(name)?;
                 if let Some(state) = states.iter().find(|s| s.request == Some(request)) {
                     if state.en != name || state.es != name || state.category != category {
@@ -77,7 +97,8 @@ impl SpaceOperation for SaveState {
                 states.push(state.clone());
                 (None, state)
             }
-            StateChange::Edit { seen, name, category } => {
+            StateChange::Edit { seen, name, choice } => {
+                let category = choice.resolve(Some(&seen));
                 let state = states
                     .iter_mut()
                     .find(|s| s.id == seen.id)

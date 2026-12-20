@@ -22,37 +22,61 @@ pub enum ColumnCategory {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(try_from = "StoredState")]
+#[serde(try_from = "StoredState", into = "StoredState")]
 pub struct State {
     pub id: i32,
     pub en: String,
     pub es: String,
     pub category: ColumnCategory,
-    #[serde(skip_serializing_if = "Option::is_none")]
     pub request: Option<Uuid>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 struct StoredState {
     id: i32,
     en: String,
     es: String,
     category: Option<ColumnCategory>,
     finished: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     request: Option<Uuid>,
+}
+
+impl ColumnCategory {
+    pub fn from_finished(id: i32, finished: bool) -> Self {
+        match (finished, id) {
+            (true, _) => Self::Finished,
+            (false, 2) => Self::InProgress,
+            _ => Self::Pending,
+        }
+    }
+}
+
+impl From<State> for StoredState {
+    fn from(state: State) -> Self {
+        Self {
+            id: state.id,
+            category: Some(state.category),
+            finished: Some(state.is_finished()),
+            request: state.request,
+            en: state.en,
+            es: state.es,
+        }
+    }
 }
 
 impl TryFrom<StoredState> for State {
     type Error = &'static str;
 
     fn try_from(state: StoredState) -> Result<Self, Self::Error> {
-        let category = match (state.category, state.finished, state.id) {
-            (Some(category), _, _) => category,
-            (None, Some(true), _) => ColumnCategory::Finished,
-            (None, Some(false), 2) => ColumnCategory::InProgress,
-            (None, Some(false), _) => ColumnCategory::Pending,
-            (None, None, _) => return Err("missing column category"),
-        };
+        let category = state
+            .category
+            .or_else(|| {
+                state
+                    .finished
+                    .map(|finished| ColumnCategory::from_finished(state.id, finished))
+            })
+            .ok_or("missing column category")?;
         Ok(Self {
             id: state.id,
             en: state.en,
