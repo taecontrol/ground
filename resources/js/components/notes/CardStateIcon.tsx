@@ -1,22 +1,21 @@
+import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import type { CardState } from '@/types';
+import { columnCategories } from './cards';
 
-export function CardStateIcon({ state }: { state: CardState }) {
-    return (
-        <CategoryIcon
-            category={
-                state.finished ? 'finished' : state.id === 2 ? 'in_progress' : state.id === 1 ? 'pending' : 'custom'
-            }
-        />
-    );
+export function CardStateIcon({ state }: { state: Pick<CardState, 'category'> }) {
+    const { copy } = useLocale();
+    return <CategoryIcon category={state.category} label={columnCategories(copy)[state.category]} />;
 }
 
-export function CategoryIcon({ category }: { category: 'pending' | 'in_progress' | 'finished' | 'custom' }) {
+export function CategoryIcon({ category, label }: { category: CardState['category']; label?: string }) {
     return (
         <svg
-            className={cn('size-6', category === 'pending' ? 'text-sub' : 'text-blue')}
+            className={cn('size-6 shrink-0', category === 'pending' ? 'text-sub' : 'text-blue')}
             viewBox="0 0 24 24"
-            aria-hidden
+            role={label ? 'img' : undefined}
+            aria-label={label}
+            aria-hidden={!label}
         >
             <circle
                 cx="12"

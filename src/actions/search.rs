@@ -156,7 +156,7 @@ impl FindNotes {
             let state = space.states.iter().find(|state| Some(state.id) == note.state);
             if self.includes(state)
                 && category.is_none_or(|wanted| state.is_some_and(|s| s.category() == wanted))
-                && let Some(hit) = terms.hit(note, state.is_some_and(|s| s.finished))
+                && let Some(hit) = terms.hit(note, state.is_some_and(|s| s.is_finished()))
             {
                 hits.push(hit);
             }
@@ -177,8 +177,8 @@ impl FindNotes {
     fn includes(&self, state: Option<&State>) -> bool {
         self.state.as_deref().is_none_or(|wanted| {
             state.is_some_and(|s| match wanted {
-                "finished" => s.finished,
-                "pending" => !s.finished,
+                "finished" => s.is_finished(),
+                "pending" => !s.is_finished(),
                 id => self.space.is_some() && id.parse() == Ok(s.id),
             })
         })
@@ -338,7 +338,7 @@ impl NoteOperation for Preview {
             .states
             .0
             .iter()
-            .any(|s| Some(s.id) == permit.note().state && s.finished);
+            .any(|s| Some(s.id) == permit.note().state && s.is_finished());
         let citations = citations::resolve(permit.readable_spaces(), &permit.note().body).await?;
         let note = permit.into_note();
         Ok(Reading {

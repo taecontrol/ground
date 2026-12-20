@@ -1,4 +1,5 @@
 import { AgentBadge } from '@/components/notes/Attribution';
+import { columnCategories } from '@/components/notes/cards';
 import { Avatar } from '@/components/ui/Avatar';
 import { fill, useLocale } from '@/i18n/locale';
 import { day } from '@/lib/dates';
@@ -9,7 +10,7 @@ function told(line: HistoryLine, copy: Copy, community: string, locale: Locale, 
     if (line.kind === 'columns_reordered') return fill(copy.reordered, { order: line.to.map(stateName).join(' → ') });
     if (line.kind === 'state_added' || line.kind === 'state_edited') {
         const label = (state: CardState) =>
-            fill(state.finished ? copy.finishedState : copy.activeState, { name: state[locale] });
+            fill(copy.stateWithCategory, { name: state[locale], category: columnCategories(copy)[state.category] });
         return line.from
             ? fill(copy.editedState, { from: label(line.from), to: label(line.to) })
             : fill(copy.addedState, { to: label(line.to) });

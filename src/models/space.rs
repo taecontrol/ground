@@ -22,24 +22,82 @@ pub enum ColumnCategory {
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "StoredState", into = "StoredState")]
 pub struct State {
     pub id: i32,
     pub en: String,
     pub es: String,
-    pub finished: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub category: Option<ColumnCategory>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: ColumnCategory,
     pub request: Option<Uuid>,
+}
+
+#[derive(Deserialize, Serialize)]
+struct StoredState {
+    id: i32,
+    en: String,
+    es: String,
+    category: Option<ColumnCategory>,
+    finished: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    request: Option<Uuid>,
+}
+
+impl ColumnCategory {
+    pub fn from_finished(id: i32, finished: bool) -> Self {
+        match (finished, id) {
+            (true, _) => Self::Finished,
+            (false, 2) => Self::InProgress,
+            _ => Self::Pending,
+        }
+    }
+}
+
+impl From<State> for StoredState {
+    fn from(state: State) -> Self {
+        Self {
+            id: state.id,
+            category: Some(state.category),
+            finished: Some(state.is_finished()),
+            request: state.request,
+            en: state.en,
+            es: state.es,
+        }
+    }
+}
+
+impl TryFrom<StoredState> for State {
+    type Error = &'static str;
+
+    fn try_from(state: StoredState) -> Result<Self, Self::Error> {
+        let category = state
+            .category
+            .or_else(|| {
+                state
+                    .finished
+                    .map(|finished| ColumnCategory::from_finished(state.id, finished))
+            })
+            .ok_or("missing column category")?;
+        Ok(Self {
+            id: state.id,
+            en: state.en,
+            es: state.es,
+            category,
+            request: state.request,
+        })
+    }
 }
 
 impl State {
     pub fn category(&self) -> &'static str {
-        match (self.finished, self.category, self.id) {
-            (true, _, _) => "finished",
-            (false, Some(ColumnCategory::InProgress), _) | (false, None, 2) => "in_progress",
-            _ => "pending",
+        match self.category {
+            ColumnCategory::Pending => "pending",
+            ColumnCategory::InProgress => "in_progress",
+            ColumnCategory::Finished => "finished",
         }
+    }
+
+    pub fn is_finished(&self) -> bool {
+        self.category == ColumnCategory::Finished
     }
 }
 

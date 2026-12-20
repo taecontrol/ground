@@ -1,4 +1,5 @@
 import { router } from '@inertiajs/react';
+import type { Copy } from '@/i18n/en';
 import { send } from '@/lib/api';
 import type { Card, CardRevision, CardState, CardValues, NoteRow } from '@/types';
 
@@ -28,11 +29,15 @@ type Answer =
 
 export type SavedState = { id: number; states: CardState[] };
 type StateChange =
-    | { kind: 'add'; request: string; name: string; finished: boolean }
-    | { kind: 'edit'; seen: CardState; name: string | null; finished: boolean };
+    | { kind: 'add'; request: string; name: string; category: CardState['category'] }
+    | { kind: 'edit'; seen: CardState; name: string | null; category: CardState['category'] };
 
 export function saveCard(number: number, edit: Edit) {
     return put<Answer>(`/notes/${number}/card`, edit);
+}
+
+export function columnCategories(copy: Copy) {
+    return { pending: copy.columnPending, in_progress: copy.columnInProgress, finished: copy.columnFinished };
 }
 
 export function saveState(space: string, change: StateChange) {

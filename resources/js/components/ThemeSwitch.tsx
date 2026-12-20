@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { Icon } from '@/components/ui/Icon';
 import { SegmentedChoice } from '@/components/ui/SegmentedChoice';
 import { useLocale } from '@/i18n/locale';
 
@@ -45,7 +46,8 @@ export function ThemeSwitch() {
             label={copy.theme}
             options={{ system: copy.system, light: copy.light, dark: copy.dark }}
             value={theme}
-            icons={icons}
+            iconOnly
+            icon={(value) => <Icon name={icons[value]} />}
             onChange={choose}
         />
     );

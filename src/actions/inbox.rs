@@ -121,9 +121,13 @@ impl Request {
         Self {
             number: row.number,
             space: space.name.clone(),
-            due: row
-                .due
-                .filter(|_| space.states.0.iter().any(|s| Some(s.id) == row.state && !s.finished)),
+            due: row.due.filter(|_| {
+                space
+                    .states
+                    .0
+                    .iter()
+                    .any(|s| Some(s.id) == row.state && !s.is_finished())
+            }),
             until: row.until,
             title: row.title,
             revision: row.revision,
@@ -168,7 +172,7 @@ impl Operation for OpenInbox {
                 list_inbox::priority(
                     day,
                     row.due,
-                    state(row).is_some_and(|s| !s.finished),
+                    state(row).is_some_and(|s| !s.is_finished()),
                     row.since,
                     row.number,
                 ),

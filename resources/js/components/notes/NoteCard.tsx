@@ -15,7 +15,7 @@ import type { Assignee, Card, CardRevision, CardState, CardValues, ShownNote } f
 import { CardAssignee, assigneeLabel } from './CardAssignee';
 import { CardReference, useReferenceEdit } from './CardReference';
 import { CardStateIcon } from './CardStateIcon';
-import { saveCard, type Change, type Edit, type SavedState } from './cards';
+import { columnCategories, saveCard, type Change, type Edit, type SavedState } from './cards';
 import { flushNote, uuid } from './saving';
 
 type Draft = Omit<CardValues, 'assignee'> & { assignee: Assignee | null };
@@ -68,6 +68,7 @@ function Choice<T extends Option>({
     const { copy, locale } = useLocale();
     const [adding, setAdding] = useState(false);
     const name = !selection ? copy.chooseAssignee : 'kind' in selection ? selection.name : selection[locale];
+    const category = selection && 'category' in selection && columnCategories(copy)[selection.category];
     const agent = selection && 'kind' in selection && selection.kind === 'agent';
 
     function render(option: Option | null) {
@@ -118,7 +119,7 @@ function Choice<T extends Option>({
                             if (!open) setAdding(false);
                             onOpenChange(open);
                         }}
-                        label={[label, name, agent && copy.agentBadge, lostAccess && copy.noAccess]
+                        label={[label, name, category, agent && copy.agentBadge, lostAccess && copy.noAccess]
                             .filter(Boolean)
                             .join(', ')}
                         trigger={
@@ -414,7 +415,10 @@ export function NoteCard({ space, note, history, inbox }: Props) {
         focus(who, () => {
             setHeld(latest);
             const initial =
-                states.find((s) => s.id === 1 && !s.finished) ?? states.find((s) => !s.finished) ?? states[0];
+                states.find((s) => s.id === 1 && s.category === 'pending') ??
+                states.find((s) => s.category === 'pending') ??
+                states.find((s) => s.category === 'in_progress') ??
+                states[0];
             setDraft({ state: initial.id, assignee: null, due: null, external_reference: null });
         });
     }
@@ -431,7 +435,9 @@ export function NoteCard({ space, note, history, inbox }: Props) {
 
     const due = data?.due;
     const finished =
-        card.value && states.find((s) => s.id === card.value?.state)?.finished && issue?.edit.change.kind === 'state';
+        card.value &&
+        states.find((s) => s.id === card.value?.state)?.category === 'finished' &&
+        issue?.edit.change.kind === 'state';
     const conflict = issue?.conflict;
     const intent = pending ?? issue?.edit.change;
     function applyLabel() {

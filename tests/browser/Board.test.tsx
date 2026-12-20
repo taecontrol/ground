@@ -9,8 +9,8 @@ import Space from '@/pages/Space';
 
 const person: Assignee = { id: 1, name: 'Ana Sol', kind: 'person' };
 const states = [
-    { id: 1, en: 'To do', es: 'Por hacer', finished: false },
-    { id: 2, en: 'Doing', es: 'En curso', finished: false },
+    { id: 1, en: 'To do', es: 'Por hacer', category: 'pending' as const },
+    { id: 2, en: 'Doing', es: 'En curso', category: 'in_progress' as const },
 ];
 const note = {
     fresh: false,
@@ -88,7 +88,12 @@ test('the board and list keep the assignment when access ends and leave out form
 });
 
 test('list filters intersect by id and tag, even when two states have the same name', async () => {
-    const states = [1, 2].map((id) => ({ id, en: 'Review', es: 'Revisión', finished: id === 2 }));
+    const states = [1, 2].map<CardState>((id) => ({
+        id,
+        en: 'Review',
+        es: 'Revisión',
+        category: id === 2 ? 'finished' : 'pending',
+    }));
 
     const agent: Assignee = { id: 3, name: person.name, kind: 'agent' };
     const card = (number: number, state: number, assignee: Assignee, tag: string): NoteRow => ({
@@ -264,4 +269,25 @@ test('a board draft flags the assignee inline if they lose access before submiss
         field.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(container.querySelector('form [role=alert]')).toBeNull();
+});
+
+test('the board announces each category and collapses every finished column independently', async () => {
+    const columns: CardState[] = [
+        { id: 1, en: 'Review', es: 'Revisión', category: 'in_progress' },
+        { id: 2, en: 'Canceled', es: 'Cancelada', category: 'finished' },
+        { id: 4, en: 'Published', es: 'Publicada', category: 'finished' },
+    ];
+    const rows = columns.map(({ id }) => ({
+        ...note,
+        number: id,
+        card: { ...note.card, value: { ...note.card.value, state: id } },
+    }));
+    const container = await openSpace('board', rows, columns);
+    expect(container.querySelectorAll('[data-card]')).toHaveLength(1);
+    expect(container.querySelector('[data-card="1"]')).toBeTruthy();
+    expect(container.querySelector('[data-column="1"] h2 [aria-label="In progress"]')).toBeTruthy();
+    expect(container.querySelectorAll('h2 [aria-label="Finished"]')).toHaveLength(2);
+    flushSync(() => container.querySelector<HTMLButtonElement>('[data-column="2"] > button[aria-expanded]')!.click());
+    expect(container.querySelector('[data-card="2"]')).toBeTruthy();
+    expect(container.querySelector('[data-card="4"]')).toBeNull();
 });

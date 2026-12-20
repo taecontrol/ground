@@ -9,12 +9,14 @@ import { enter, render } from './render';
 vi.mock('@/lib/api', { spy: true });
 
 test('the state editor keeps the draft and distinguishes a failed reread from a competing edit', async () => {
-    const state = { id: 2, en: 'Doing', es: 'En curso', finished: false };
+    const state = { id: 2, en: 'Doing', es: 'En curso', category: 'in_progress' as const };
     const { container } = render(
         <StateEditor space="operations" state={state} onSave={() => {}} onCancel={() => {}} />,
     );
     const name = container.querySelector<HTMLInputElement>('#state-name')!;
     enter(name, 'Inspection');
+    const finished = container.querySelector<HTMLInputElement>('input[value="finished"]')!;
+    flushSync(() => finished.click());
     const clear = vi.spyOn(router, 'clearHistory');
     onTestFinished(() => clear.mockRestore());
     for (const [status, fresh, message] of [
@@ -30,10 +32,11 @@ test('the state editor keeps the draft and distinguishes a failed reread from a 
         expect(vi.mocked(send).mock.lastCall?.slice(0, 3)).toEqual([
             'put',
             '/spaces/operations/states',
-            { change: { kind: 'edit', seen: state, name: 'Inspection', finished: false } },
+            { change: { kind: 'edit', seen: state, name: 'Inspection', category: 'finished' } },
         ]);
         expect(clear).toHaveBeenCalledOnce();
         clear.mockClear();
+        expect(finished.checked).toBe(true);
         expect(name.value).toBe('Inspection');
         expect(document.activeElement).toBe(name);
     }

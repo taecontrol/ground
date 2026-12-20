@@ -182,7 +182,11 @@ export function Menu({
                     floating
                         ? 'fixed top-0 left-0 z-20 flex flex-col overflow-y-auto'
                         : ['absolute right-0 z-2', upward ? 'bottom-full mb-1' : 'top-full mt-1'],
-                    floating ? 'w-[276px]' : wide ? 'max-h-[min(420px,60dvh)] w-[360px] overflow-y-auto' : 'w-[252px]',
+                    floating
+                        ? 'w-[max(276px,17.25rem)]'
+                        : wide
+                          ? 'max-h-[min(420px,60dvh)] w-[360px] overflow-y-auto'
+                          : 'w-[252px]',
                     'shadow-[0_8px_26px_#152a501c,0_2px_4px_#182b4710]',
                     open && 'motion-safe:animate-[open_150ms_both]',
                 )}

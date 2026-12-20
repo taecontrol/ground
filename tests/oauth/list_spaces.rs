@@ -157,7 +157,7 @@ async fn large_guides_continue_losslessly_only_while_the_agent_can_read_them(app
     assert_eq!(text, body);
     app.put(format!("/spaces/{private}/states"))
         .with_cookies_from(&owner)
-        .json(json!({"change":{"kind":"add","request":Uuid::new_v4(),"name":"Published","finished":true}}))
+        .json(json!({"change":{"kind":"add","request":Uuid::new_v4(),"name":"Published","category":"finished"}}))
         .await
         .assert_ok();
     let stale = list(&app, &token, json!({"cursor":first})).await;
