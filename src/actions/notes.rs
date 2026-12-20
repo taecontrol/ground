@@ -205,7 +205,7 @@ impl NoteOperation for ShowNote {
         let cited_by = citations::citers(permit.readable_spaces(), note.number).await?;
         let files = attachments::of(note).await?;
         let inbox = if note.trashed_at.is_none() {
-            Some(super::inbox::PersonalRequest::for_note(note, permit.actor().member_id).await?)
+            Some(super::inbox::PersonalRequest::for_note(note, permit.space(), permit.actor().member_id).await?)
         } else {
             None
         };
@@ -269,6 +269,8 @@ pub struct Snapshot {
 
 #[derive(Serialize)]
 pub struct History {
+    requests: Vec<super::attention::Event>,
+    person: i64,
     states: Vec<crate::models::State>,
     cards: Vec<cards::Revision>,
     current: Snapshot,
@@ -303,6 +305,8 @@ impl NoteOperation for ListVersions {
         let note = permit.note();
         let states = permit.space().states.0.clone();
         let cards = cards::history(note).await?;
+        let requests = super::attention::history(note).await?;
+        let person = permit.actor().member_id;
         let rows = completed_sessions(note)
             .select(["text_version", "text_by", "text_client", "text_at"])
             .distinct()
@@ -322,6 +326,8 @@ impl NoteOperation for ListVersions {
         let current = Text::from(permit.into_note()).snapshot(&members, readable).await?;
 
         Ok(History {
+            requests,
+            person,
             states,
             current,
             earlier,

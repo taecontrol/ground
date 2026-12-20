@@ -6,6 +6,65 @@ use laravel::db;
 use laravel::model::create;
 use laravel::time::{Timestamp, civil::Date};
 
+pub(super) const PROPOSAL: usize = 2000;
+pub(super) const REPLY: usize = 1000;
+
+pub struct Answer {
+    reply: String,
+    proposal: Option<String>,
+    text_version: i64,
+    card_version: i64,
+}
+
+pub(super) enum Changed {
+    Proposal,
+    Text,
+    Card,
+}
+
+fn valid(text: &str, limit: usize) -> bool {
+    !text.trim().is_empty() && text.chars().count() <= limit && !text.contains('\0')
+}
+
+impl Answer {
+    pub fn new(
+        reply: String,
+        proposal: Option<String>,
+        text_version: i64,
+        card_version: i64,
+    ) -> Result<Self, &'static str> {
+        if !valid(&reply, REPLY) {
+            return Err("reply");
+        }
+        if proposal.as_ref().is_some_and(|p| !valid(p, PROPOSAL)) {
+            return Err("proposal");
+        }
+        Ok(Self {
+            reply,
+            proposal,
+            text_version,
+            card_version,
+        })
+    }
+
+    pub(super) fn apply(self, note: &Note, open: AttentionRevision, base: Change) -> Result<Change, Changed> {
+        if open.proposal != self.proposal {
+            return Err(Changed::Proposal);
+        }
+        if i64::from(note.text_version) != self.text_version {
+            return Err(Changed::Text);
+        }
+        if i64::from(note.card_version) != self.card_version {
+            return Err(Changed::Card);
+        }
+        Ok(Change {
+            action: "replied",
+            reply: Some(self.reply),
+            ..base
+        })
+    }
+}
+
 #[derive(Default)]
 pub struct Change {
     pub recipient_id: i64,
@@ -124,4 +183,50 @@ pub(super) async fn for_card(
         changes.push(change);
     }
     Ok(changes)
+}
+
+#[derive(serde::Serialize)]
+pub(super) struct Event {
+    recipient: i64,
+    recipient_name: String,
+    revision: i32,
+    action: String,
+    active: bool,
+    author: i64,
+    by: super::notes::Writer,
+    at: Timestamp,
+    message: Option<String>,
+    proposal: Option<String>,
+    reply: Option<String>,
+    reply_to_revision: Option<i32>,
+    text_version: i32,
+    card_version: i32,
+}
+
+pub(super) async fn history(note: &Note) -> laravel::Result<Vec<Event>> {
+    let rows = AttentionRevision::query()
+        .filter(AttentionRevision::note_id.eq(note.id))
+        .order_by(AttentionRevision::id.asc())
+        .get()
+        .await?;
+    let members = super::notes::members(rows.iter().flat_map(|row| [row.author_id, row.recipient_id])).await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| Event {
+            recipient: row.recipient_id,
+            recipient_name: members[&row.recipient_id].name.clone(),
+            revision: row.revision,
+            action: row.action,
+            active: row.active,
+            author: row.author_id,
+            by: super::notes::writer(&members, row.author_id, row.client),
+            at: row.created_at,
+            message: row.message,
+            proposal: row.proposal,
+            reply: row.reply,
+            reply_to_revision: row.reply_to_revision,
+            text_version: row.text_version,
+            card_version: row.card_version,
+        })
+        .collect())
 }

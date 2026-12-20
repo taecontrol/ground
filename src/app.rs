@@ -30,7 +30,7 @@ pub fn configure() -> ApplicationBuilder {
                 middleware.trust_proxies(proxies);
             }
             middleware.replace(EncryptCookies::except([locale::COOKIE]));
-            middleware.replace(TrimStrings::except(["title", "body"]));
+            middleware.replace(TrimStrings::except(["title", "body", "proposal", "reply"]));
             middleware.replace(ConvertEmptyStringsToNull::except(["title", "body"]));
             middleware.web(|web| {
                 web.append(end_outlived_sessions)

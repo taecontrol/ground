@@ -1,4 +1,4 @@
-use super::Change;
+use super::{Answer, Change, Changed, PROPOSAL, REPLY, valid};
 use crate::access::NoteAccess;
 use crate::actions::catalog::{
     failure, invalid, non_negative_integer, positive_integer, space_ids_schema, stale_card, stale_text,
@@ -8,8 +8,6 @@ use laravel::time::civil::Date;
 use serde_json::{Value, json};
 
 const MESSAGE: usize = 1000;
-const PROPOSAL: usize = 2000;
-const REPLY: usize = 1000;
 const LINK_BYTES: usize = 2048;
 
 #[derive(Clone, Copy)]
@@ -36,12 +34,7 @@ enum Plan {
     Withdraw,
     Process,
     Snooze(Date),
-    Reply {
-        reply: String,
-        proposal: Option<String>,
-        text_version: i64,
-        card_version: i64,
-    },
+    Reply(Answer),
 }
 
 impl Act {
@@ -207,12 +200,12 @@ impl Act {
                     .filter(|day| *day >= laravel::now().date())
                     .ok_or("until")?,
             ),
-            Self::Reply => Plan::Reply {
+            Self::Reply => Plan::Reply(Answer {
                 reply: words(args, "reply", REPLY)?.flatten().ok_or("reply")?,
                 proposal: words(args, "proposal", PROPOSAL)?.flatten(),
                 text_version: positive_integer(&args["text_version"]).ok_or("text_version")?,
                 card_version: non_negative_integer(&args["card_version"]).ok_or("card_version")?,
-            },
+            }),
         })
     }
 
@@ -338,28 +331,13 @@ impl Plan {
                 }
             }
             Plan::Snooze(until) => base.snooze(open.ok_or(closed("number"))?, until),
-            Plan::Reply {
-                reply,
-                proposal,
-                text_version,
-                card_version,
-            } => {
-                let open = open.ok_or(closed("number"))?;
-                if open.proposal != proposal {
-                    return Err(Refused::Failure("stale_revision", "proposal"));
-                }
-                if text_version != i64::from(note.text_version) {
-                    return Err(Refused::Text);
-                }
-                if card_version != i64::from(note.card_version) {
-                    return Err(Refused::Card);
-                }
-                Change {
-                    action: "replied",
-                    reply: Some(reply),
-                    ..base
-                }
-            }
+            Plan::Reply(answer) => answer
+                .apply(note, open.ok_or(closed("number"))?, base)
+                .map_err(|reason| match reason {
+                    Changed::Proposal => Refused::Failure("stale_revision", "proposal"),
+                    Changed::Text => Refused::Text,
+                    Changed::Card => Refused::Card,
+                })?,
         })
     }
 }
@@ -368,11 +346,7 @@ fn words(args: &Value, field: &'static str, limit: usize) -> Result<Option<Optio
     match args.get(field) {
         None => Ok(None),
         Some(Value::Null) => Ok(Some(None)),
-        Some(Value::String(text))
-            if !text.trim().is_empty() && text.chars().count() <= limit && !text.contains('\0') =>
-        {
-            Ok(Some(Some(text.clone())))
-        }
+        Some(Value::String(text)) if valid(text, limit) => Ok(Some(Some(text.clone()))),
         Some(_) => Err(field),
     }
 }

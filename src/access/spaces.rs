@@ -125,6 +125,13 @@ impl<O> Permit<O> {
         readable_by(self.actor().member_id)
     }
 
+    pub async fn belongs_to(&self, space: Uuid) -> laravel::Result<bool> {
+        active_entries()
+            .filter(col("entry.space_id").eq(space) & col("entry.member_id").eq(self.actor().member_id))
+            .exists()
+            .await
+    }
+
     pub async fn joined_spaces(&self) -> laravel::Result<Vec<Space>> {
         let joined = active_entries()
             .filter(col("entry.member_id").eq(self.actor().member_id))

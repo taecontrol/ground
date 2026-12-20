@@ -295,3 +295,126 @@ async fn a_reader_can_reschedule_only_their_own_open_request_and_keep_the_questi
     snooze(6, "2027-01-08").await.assert_status(409);
     Ok(())
 }
+
+#[laravel::test]
+async fn replying_requires_edit_access_and_the_exact_request_text_and_card(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let note = assign(&app, &a.marta, &a.billing, a.li_id, None).await?;
+    let path = format!("/inbox/{}/reply", note.number);
+    let payload = json!({"person":a.li_id,"revision":1,"text_version":1,"card_version":1,"reply":"Yes"});
+    let send = async |data: Value| app.post(&path).with_cookies_from(&a.li).json(data).await;
+    app.post(&path).json(payload.clone()).await.assert_unauthorized();
+    send(payload.clone()).await.assert_forbidden();
+    note_support::join(&app, &a.li, &a.billing).await;
+    app.post(&path)
+        .with_cookies_from(&a.marta)
+        .json(payload.clone())
+        .await
+        .assert_not_found();
+    for value in ["  ".into(), "a\0b".into(), "a".repeat(1001)] {
+        let mut data = payload.clone();
+        data["reply"] = json!(value);
+        send(data).await.assert_unprocessable();
+    }
+    for (key, value) in [
+        ("text_version", json!(2)),
+        ("card_version", json!(0)),
+        ("revision", json!(2)),
+        ("proposal", json!("Send it")),
+    ] {
+        let mut data = payload.clone();
+        data[key] = value;
+        send(data).await.assert_status(409);
+    }
+    send(payload.clone()).await.assert_no_content();
+    send(payload).await.assert_status(409);
+    let reply = AttentionRevision::latest(note.id, a.li_id).await?.unwrap();
+    assert_eq!(
+        (
+            reply.reply_to_revision,
+            reply.author_id,
+            reply.client.as_str(),
+            reply.active
+        ),
+        (Some(1), a.li_id, "web", false)
+    );
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_snoozed_proposal_keeps_each_author_and_the_answer_in_note_history(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    note_support::join(&app, &a.li, &a.billing).await;
+    let note = assign(&app, &a.marta, &a.billing, a.li_id, None).await?;
+    let path = format!("/inbox/{}", note.number);
+    let ask = async |recipient_id, previous, proposal: &str| {
+        Change {
+            recipient_id,
+            previous,
+            action: if previous == 2 { "updated" } else { "requested" },
+            explicit: true,
+            assigned: recipient_id == a.li_id,
+            message: Some("Send it?".into()),
+            proposal: Some(proposal.into()),
+            ..Change::default()
+        }
+        .record(&note, (note.created_by, "web", None, laravel::now().timestamp()))
+        .await
+    };
+    ask(note.created_by, 0, "$500").await?;
+    ask(a.li_id, 1, "$500").await?;
+    let propose = async |revision: i32, proposal: &str| {
+        app.post(format!("{path}/reply")).with_cookies_from(&a.li)
+        .json(json!({"person":a.li_id,"revision":revision,"text_version":1,"card_version":1,"proposal":proposal,"reply":"Yes, send it."})).await
+    };
+    ask(a.li_id, 2, " $800 ").await?;
+    propose(2, "$500").await.assert_status(409);
+    propose(3, "$500").await.assert_status(409);
+    app.put(&path)
+        .with_cookies_from(&a.li)
+        .json(json!({"person":a.li_id,"revision":3,"until":"tomorrow"}))
+        .await
+        .assert_no_content();
+    app.get(format!("/notes/{}", note.number))
+        .with_cookies_from(&a.li)
+        .await
+        .assert_inertia()
+        .equals("note.inbox.request.sender.name", "Marta Ruiz")
+        .equals("note.inbox.request.proposal", " $800 ");
+    propose(4, " $800 ").await.assert_no_content();
+    let history = app
+        .get(format!("/notes/{}/versions", note.number))
+        .with_cookies_from(&a.marta)
+        .await;
+    history.assert_ok();
+    let entries = history.json()["requests"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|r| r["recipient"] == a.li_id)
+        .cloned()
+        .collect::<Vec<_>>();
+    assert_eq!(entries.len(), 5);
+    assert_eq!(entries[0]["by"]["name"], "Marta Ruiz");
+    assert_eq!(entries[1]["proposal"], "$500");
+    assert_eq!(entries[2]["action"], "updated");
+    assert_eq!(entries[3]["action"], "snoozed");
+    assert_eq!(entries[3]["proposal"], " $800 ");
+    assert!(entries[3].get("snoozed_until").is_none());
+    assert_eq!(entries[4]["reply"], "Yes, send it.");
+    assert_eq!(entries[4]["reply_to_revision"], 4);
+    assert_eq!(entries[4]["by"]["client"], "web");
+    assert_ne!(entries[4]["by"]["name"], "Marta Ruiz");
+    assert!(entries[4]["at"].is_string());
+    assert_eq!(history.json()["current"]["body"], note.body);
+    assert_eq!(inbox(&app, &a.marta, note.number).await["rows"][0]["revision"], 1);
+    assert_eq!(
+        Note::query()
+            .filter(Note::id.eq(note.id))
+            .first_or_fail()
+            .await?
+            .assignee,
+        Some(a.li_id)
+    );
+    Ok(())
+}
