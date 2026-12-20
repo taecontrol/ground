@@ -306,7 +306,7 @@ export interface CardState {
     id: number;
     en: string;
     es: string;
-    finished: boolean;
+    category: 'pending' | 'in_progress' | 'finished';
 }
 
 export type Assignee = { id: number; name: string; kind: NoteWriter['kind'] };

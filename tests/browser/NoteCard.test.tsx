@@ -24,9 +24,9 @@ const note = {
     number: 12,
     can_write: true,
     states: [
-        { id: 3, en: 'Done', es: 'Terminada', finished: true },
-        { id: 2, en: 'Doing', es: 'En curso', finished: false },
-        { id: 1, en: 'To do', es: 'Por hacer', finished: false },
+        { id: 3, en: 'Done', es: 'Terminada', category: 'finished' as const },
+        { id: 2, en: 'Doing', es: 'En curso', category: 'in_progress' as const },
+        { id: 1, en: 'To do', es: 'Por hacer', category: 'pending' as const },
     ],
     assignee_has_access: true,
 };
@@ -76,7 +76,7 @@ function startCard() {
 test('card updates preserve focus on the state button and an unfinished reference', () => {
     const { container, show, reference } = mountNote();
     show(card(1, mara));
-    const state = container.querySelector<HTMLButtonElement>('button[aria-label="State, Doing"]')!;
+    const state = container.querySelector<HTMLButtonElement>('button[aria-label="State, Doing, In progress"]')!;
     flushSync(() => state.focus());
     show(card(2, ana, '2027-04-01'));
     expect(document.activeElement).toBe(state);
@@ -120,6 +120,11 @@ test('replacing the add action with the state name field keeps the picker open',
     expect(state.getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement?.id).toBe('state-name');
     expect(document.activeElement?.closest('[role=menu]')).toBeNull();
+    const categories = container.querySelectorAll<HTMLInputElement>('#card-state input[type=radio]');
+    expect(Array.from(categories, (radio) => radio.value)).toEqual(['pending', 'in_progress', 'finished']);
+    expect(categories[0].checked).toBe(true);
+    flushSync(() => categories[1].click());
+    expect(categories[1].checked).toBe(true);
     flushSync(() =>
         document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
     );

@@ -1,11 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
-import { CardStateIcon } from '@/components/notes/CardStateIcon';
-import { saveState, type SavedState } from '@/components/notes/cards';
+import { CategoryIcon } from '@/components/notes/CardStateIcon';
+import { columnCategories, saveState, type SavedState } from '@/components/notes/cards';
 import { uuid } from '@/components/notes/saving';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
+import { SegmentedChoice } from '@/components/ui/SegmentedChoice';
 import { TextField } from '@/components/ui/TextField';
 import { useLocale } from '@/i18n/locale';
 import { problemOf, refresh } from '@/lib/api';
@@ -23,7 +24,7 @@ export function StateEditor({ space, state, picker, onSave, onCancel }: EditorPr
     const { copy, locale } = useLocale();
     const [request] = useState(uuid);
     const [name, setName] = useState(state?.[locale] ?? '');
-    const [finished, setFinished] = useState(state?.finished ?? false);
+    const [category, setCategory] = useState<CardState['category']>(state?.category ?? 'pending');
     const [error, setError] = useState<string | null>(null);
     const [problem, setProblem] = useState('');
     const [pending, setPending] = useState(false);
@@ -49,8 +50,8 @@ export function StateEditor({ space, state, picker, onSave, onCancel }: EditorPr
         const reply = await saveState(
             space,
             state
-                ? { kind: 'edit', seen: state, name: label === state[locale] ? null : label, finished }
-                : { kind: 'add', request, name: label, finished },
+                ? { kind: 'edit', seen: state, name: label === state[locale] ? null : label, category }
+                : { kind: 'add', request, name: label, category },
         );
         if (!editor.current) return;
         const fresh = await refresh<{ space: ShownSpace }>(['note', 'space', 'notes']);
@@ -85,17 +86,15 @@ export function StateEditor({ space, state, picker, onSave, onCancel }: EditorPr
                 }}
                 onSubmit={save}
             />
-            {!picker && (
-                <label className="flex min-h-11 cursor-pointer items-center gap-3 leading-snug">
-                    <input
-                        type="checkbox"
-                        className="size-5 min-h-0 min-w-0 flex-none cursor-pointer accent-blue"
-                        checked={finished}
-                        onChange={(event) => setFinished(event.target.checked)}
-                    />
-                    {copy.stateFinished}
-                </label>
-            )}
+            <SegmentedChoice
+                label={copy.stateCategory}
+                options={columnCategories(copy)}
+                icon={(value) => <CategoryIcon category={value} />}
+                value={category}
+                disabled={pending}
+                onChange={setCategory}
+                onSubmit={save}
+            />
             {problem && <Message problem>{problem}</Message>}
             <div className="flex flex-wrap justify-end gap-1">
                 <Button variant="ghost" onClick={onCancel}>
@@ -134,15 +133,12 @@ export function States({ space }: { space: ShownSpace }) {
                             className="min-h-12 w-full gap-2 px-2.5 text-left text-[16px] font-medium focus-visible:-outline-offset-3"
                             onClick={() => setEditing(state)}
                         >
-                            <CardStateIcon state={state} />
+                            <CategoryIcon category={state.category} />
                             <span className="min-w-0 wrap-anywhere">{state[locale]}</span>
-                            {state.finished && (
-                                <span className="ml-auto text-[14px] font-normal text-sub">{copy.finalState}</span>
-                            )}
-                            <Icon
-                                name="pencil"
-                                className={state.finished ? 'size-[18px] text-sub' : 'ml-auto size-[18px] text-sub'}
-                            />
+                            <span className="ml-auto flex-none pl-2 text-[14px] font-normal whitespace-nowrap text-sub">
+                                {columnCategories(copy)[state.category]}
+                            </span>
+                            <Icon name="pencil" className="size-[18px] flex-none text-sub" />
                         </Button>
                     )}
                 </div>

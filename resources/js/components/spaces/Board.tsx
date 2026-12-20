@@ -118,7 +118,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
         if (fresh && !column && result?.conflict) {
             const { value, version } = result.current;
             const latest = result.states.find((s) => s.id === value?.state);
-            const finished = latest?.finished;
+            const finished = latest?.category === 'finished';
             const message = !latest ? copy.removedCard : finished ? copy.cardDone : copy.movedCard;
             setAction({
                 kind: 'conflict',
@@ -217,7 +217,8 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
         const rows = columns.get(id)!;
         const composing = editable && draft?.state === id;
         const label = fill(copy.newCardIn, { state: state[locale] });
-        const hidden = state.finished && !expanded.includes(id);
+        const finished = state.category === 'finished';
+        const hidden = finished && !expanded.includes(id);
         const column: ColumnMove = { kind: 'column', state: id, seen: ids };
         const controls = action?.kind === 'column' && action.state === id;
         const moving = drag?.item.kind === 'column' && drag.item.state === id;
@@ -268,7 +269,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                                 onPointerDown={(e) => start(e, column)}
                                 onClick={() => setAction(controls ? null : column)}
                             />
-                            {!state.finished && !composing && draft?.status !== 'createCardUnknown' && (
+                            {!finished && !composing && draft?.status !== 'createCardUnknown' && (
                                 <IconButton
                                     icon="add"
                                     data-add=""
@@ -316,7 +317,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                             submit={() => void create(draft)}
                         />
                     ))}
-                {state.finished && rows.length > 0 && (
+                {finished && rows.length > 0 && (
                     <Button
                         variant="link"
                         className={cn(

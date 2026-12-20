@@ -175,3 +175,42 @@ async fn pages_and_counts_depend_only_on_the_agents_current_readable_matches(app
     assert_eq!(empty["total"], 0);
     Ok(())
 }
+
+#[laravel::test]
+async fn category_search_follows_each_spaces_columns_even_when_ids_and_names_match(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let agent = create_agent(&app, &owner).await;
+    let token = connect(&app, &owner, &register(&app).await, agent).await;
+    let ongoing = space(&app, &owner, "members_only").await;
+    let pending = space(&app, &owner, "members_only").await;
+    for (space, category) in [(&ongoing, "in_progress"), (&pending, "pending")] {
+        grant(&app, &owner, space, agent).await;
+        let review = app
+            .put(format!("/spaces/{space}/states"))
+            .with_cookies_from(&owner)
+            .json(json!({"change":{"kind":"add","request":Uuid::new_v4(),"name":"Review","category":category}}))
+            .await;
+        review.assert_ok();
+        for state in [2, 4] {
+            let number = create(&app, &owner, space, "Invoice", "Check the total.").await;
+            app.put(format!("/notes/{number}/card")).with_cookies_from(&owner)
+                .json(json!({"request":Uuid::new_v4(),"seen_card":0,"change":{"kind":"create","state":state,"assignee":agent}})).await.assert_ok();
+        }
+    }
+    let results = search(&app, &token, json!({"category":"in_progress"})).await;
+    assert_eq!(results["total"], 3);
+    let waiting = search(&app, &token, json!({"category":"pending"})).await;
+    assert_eq!(waiting["total"], 1);
+    assert_eq!(waiting["hits"][0]["space"], pending);
+    let states = invoke(&app, &token, "list_spaces", json!({})).await;
+    let review = &states["spaces"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == ongoing)
+        .unwrap()["columns"][3];
+    assert_eq!(review["category"], "in_progress");
+    Ok(())
+}

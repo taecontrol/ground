@@ -22,7 +22,7 @@ test('card history opens first and switching to versions compares the previous t
     const history = {
         current,
         earlier: [{ by, at, text_version: 1 }],
-        states: [{ id: 1, en: 'Doing', es: 'En curso', finished: false }],
+        states: [{ id: 1, en: 'Doing', es: 'En curso', category: 'in_progress' as const }],
         cards: [
             { version: 1, by, at, value },
             { version: 2, by, at, value: { ...value, external_reference: 'order-42' } },

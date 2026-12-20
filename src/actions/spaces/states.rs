@@ -6,7 +6,7 @@ use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 
 use crate::access::{SpaceOperation, SpacePermit, SpaceRule};
-use crate::models::{Change, SpaceEventKind, State};
+use crate::models::{Change, ColumnCategory, SpaceEventKind, State};
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -14,12 +14,12 @@ pub enum StateChange {
     Add {
         request: Uuid,
         name: String,
-        finished: bool,
+        category: ColumnCategory,
     },
     Edit {
         seen: State,
         name: Option<String>,
-        finished: bool,
+        category: ColumnCategory,
     },
 }
 
@@ -57,11 +57,11 @@ impl SpaceOperation for SaveState {
             StateChange::Add {
                 request,
                 name,
-                finished,
+                category,
             } => {
                 let name = label(name)?;
                 if let Some(state) = states.iter().find(|s| s.request == Some(request)) {
-                    if state.en != name || state.es != name || state.finished != finished {
+                    if state.en != name || state.es != name || state.category != category {
                         return Err(laravel::abort(409));
                     }
                     return Ok(SavedState { id: state.id, states });
@@ -71,13 +71,13 @@ impl SpaceOperation for SaveState {
                     id,
                     en: name.clone(),
                     es: name,
-                    finished,
+                    category,
                     request: Some(request),
                 };
                 states.push(state.clone());
                 (None, state)
             }
-            StateChange::Edit { seen, name, finished } => {
+            StateChange::Edit { seen, name, category } => {
                 let state = states
                     .iter_mut()
                     .find(|s| s.id == seen.id)
@@ -87,7 +87,7 @@ impl SpaceOperation for SaveState {
                     next.en = label(name)?;
                     next.es.clone_from(&next.en);
                 }
-                next.finished = finished;
+                next.category = category;
                 if *state == next {
                     return Ok(SavedState { id: next.id, states });
                 }
