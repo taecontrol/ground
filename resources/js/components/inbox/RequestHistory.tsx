@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AgentBadge, clientName, fullTime } from '@/components/notes/Attribution';
 import { MemberAvatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { ScreenDialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Message } from '@/components/ui/Message';
@@ -121,7 +122,6 @@ export function RequestHistory({
     receipt?: boolean;
 }) {
     const { copy } = useLocale();
-    const dialog = useRef<HTMLDialogElement>(null);
     const [open, setOpen] = useState(false);
     const [log, setLog] = useState<RequestLog | null>();
     useEffect(() => {
@@ -140,36 +140,23 @@ export function RequestHistory({
                 onClick={() => {
                     setLog(undefined);
                     setOpen(true);
-                    dialog.current?.showModal();
                 }}
             >
                 {receipt ? copy.replySeeHistory : copy.replyRequests}
             </Button>
-            <dialog
-                ref={dialog}
-                aria-label={copy.replyRequestHistory}
-                className="m-auto hidden h-full max-h-none w-full max-w-none flex-col border-0 bg-white p-0 text-ink backdrop:bg-night/40 open:flex min-[998px]:h-[90dvh] min-[998px]:w-[90vw] min-[998px]:max-w-[1180px] min-[998px]:rounded-field"
-                onKeyDown={(e) => e.stopPropagation()}
-                onClose={() => {
-                    setOpen(false);
-                    setLog(undefined);
-                }}
-            >
-                <header className="flex min-h-14 shrink-0 items-center gap-2 border-b border-rule pl-2.5 min-[998px]:min-h-[68px]">
-                    <IconButton
-                        icon="back"
-                        label={copy.back}
-                        className="size-11"
-                        onClick={() => dialog.current?.close()}
-                    />
-                    <h2 className="font-bold">{fill(copy.historyOfNote, { n: String(number) })}</h2>
-                </header>
-                {log ? (
-                    <Timeline log={log} revision={revision} />
-                ) : log === null ? (
-                    <Message problem>{copy.inboxFailed}</Message>
-                ) : null}
-            </dialog>
+            {open && (
+                <ScreenDialog title={copy.replyRequestHistory} onClose={() => setOpen(false)}>
+                    <header className="flex min-h-14 shrink-0 items-center gap-2 border-b border-rule pl-2.5 min-[998px]:min-h-[68px]">
+                        <IconButton icon="back" label={copy.back} className="size-11" onClick={() => setOpen(false)} />
+                        <h2 className="font-bold">{fill(copy.historyOfNote, { n: String(number) })}</h2>
+                    </header>
+                    {log ? (
+                        <Timeline log={log} revision={revision} />
+                    ) : log === null ? (
+                        <Message problem>{copy.inboxFailed}</Message>
+                    ) : null}
+                </ScreenDialog>
+            )}
         </>
     );
 }

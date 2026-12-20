@@ -2,6 +2,7 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardE
 import { AgentBadge } from '@/components/notes/Attribution';
 import { MemberAvatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
+import { ScreenDialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Message } from '@/components/ui/Message';
@@ -294,7 +295,6 @@ function Composer({ p }: { p: Props }) {
 export function Workspace({ p, note }: { p: Props; note: ReactNode }) {
     const { copy } = useLocale();
     const large = useWide();
-    const dialog = useRef<HTMLDialogElement>(null);
     const { row } = p;
     const title = fill(copy.replyTitle, { name: row.sender.name });
     function close() {
@@ -309,7 +309,6 @@ export function Workspace({ p, note }: { p: Props; note: ReactNode }) {
         }
     }
     useLayoutEffect(() => {
-        if (!large) dialog.current?.showModal();
         if (!p.changed) focusDraft();
     }, [large, p.changed]);
     const where = (
@@ -331,16 +330,7 @@ export function Workspace({ p, note }: { p: Props; note: ReactNode }) {
     );
     if (!large)
         return (
-            <dialog
-                ref={dialog}
-                aria-labelledby={`reply-title-${row.number}`}
-                className="m-0 hidden h-dvh max-h-none w-full max-w-none flex-col border-0 bg-white p-0 text-ink backdrop:bg-night/40 open:flex motion-safe:animate-[open_200ms_ease-out_both]"
-                onCancel={(event) => {
-                    event.preventDefault();
-                    close();
-                }}
-                onKeyDown={escape}
-            >
+            <ScreenDialog full title={title} onClose={close}>
                 <header className="flex min-h-14 flex-none items-center gap-1 border-b border-rule pr-5 pl-2">
                     <IconButton icon="back" label={copy.replyClose} className="size-11" onClick={close} />
                     <div className="min-w-0">
@@ -356,7 +346,7 @@ export function Workspace({ p, note }: { p: Props; note: ReactNode }) {
                     </div>
                     {disclosure}
                 </div>
-            </dialog>
+            </ScreenDialog>
         );
     if (p.place === 'note')
         return (

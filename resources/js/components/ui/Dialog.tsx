@@ -221,3 +221,35 @@ export function useDialogFocus(view: string) {
         target?.closest('dialog')?.scrollTo(0, 0);
     }, [view]);
 }
+
+export function ScreenDialog({
+    title,
+    onClose,
+    children,
+    full = false,
+}: Pick<Props, 'title' | 'onClose' | 'children'> & { full?: boolean }) {
+    const dialog = useRef<HTMLDialogElement>(null);
+    useLayoutEffect(() => {
+        const node = dialog.current;
+        node?.showModal();
+        return () => node?.close();
+    }, []);
+    return (
+        <dialog
+            ref={dialog}
+            aria-label={title}
+            className={cn(
+                'm-auto hidden h-dvh max-h-none w-full max-w-none flex-col border-0 bg-white p-0 pb-[env(safe-area-inset-bottom)] text-ink backdrop:bg-night/40 open:flex motion-safe:animate-[open_200ms_ease-out_both]',
+                !full &&
+                    'min-[998px]:h-[90dvh] min-[998px]:w-[90vw] min-[998px]:max-w-[1180px] min-[998px]:rounded-pane',
+            )}
+            onKeyDown={(event) => event.stopPropagation()}
+            onCancel={(event) => {
+                event.preventDefault();
+                onClose();
+            }}
+        >
+            {children}
+        </dialog>
+    );
+}
