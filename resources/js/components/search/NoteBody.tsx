@@ -9,7 +9,7 @@ import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import type { Preview } from './search';
 
-export default function NoteBody({ note }: { note: Preview }) {
+export default function NoteBody({ note }: { note: Pick<Preview, 'citations' | 'body'> }) {
     const { copy } = useLocale();
     const titles = useRef(titlesOf(note.citations));
     const host = useRef<HTMLDivElement>(null);

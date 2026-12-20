@@ -38,6 +38,7 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
         }
     }, [arriving]);
 
+    const onHome = page.component === 'Home';
     const onPeople = page.url.startsWith('/people');
 
     return (
@@ -73,6 +74,18 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                     </span>
                 </div>
                 {person && <NoteSearch key={person.id} />}
+                <Link
+                    href="/"
+                    className={cn(
+                        navRow,
+                        '-mt-3 min-h-[42px] font-semibold max-md:hidden',
+                        onHome && 'bg-selected text-blue hover:bg-selected',
+                    )}
+                    aria-current={onHome ? 'page' : undefined}
+                >
+                    <Icon name="inbox" className={cn(!onHome && 'text-sub')} />
+                    {copy.inbox}
+                </Link>
                 <Link
                     href="/people"
                     prefetch
@@ -123,6 +136,15 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
             {browsing && (
                 <Dialog title={community ?? ''} align="start" onClose={() => setBrowsing(false)}>
                     <div className="-mx-2.5 mt-3 flex min-h-0 flex-col">
+                        <Link
+                            href="/"
+                            className={cn(navRow, onHome && 'bg-selected text-blue hover:bg-selected')}
+                            aria-current={onHome ? 'page' : undefined}
+                            onClick={() => setBrowsing(false)}
+                        >
+                            <Icon name="inbox" className={cn(!onHome && 'text-sub')} />
+                            {copy.inbox}
+                        </Link>
                         <Link
                             href="/people"
                             prefetch

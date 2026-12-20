@@ -1,5 +1,6 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import { Inbox } from '@/components/inbox/Inbox';
 import { CreateLink, InviteDialog } from '@/components/people/Invite';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, emptyStateText } from '@/components/ui/EmptyState';
@@ -18,78 +19,71 @@ interface Props extends SharedProps {
 export default function Home() {
     const { copy } = useLocale();
     const page = usePage<Props>();
-    const { community, is_admin: admin, alone, spaces_to_find: toFind } = page.props;
+    const { community, is_admin: admin, alone, person } = page.props;
     const [welcome] = useState(page.flash.welcome === true);
     const [link, setLink] = useState<NewLink | null>(null);
     const [failed, setFailed] = useState(false);
     const first = admin && alone;
-    const found = toFind > 0;
-    const heading = welcome ? fill(copy.welcome, { community: community ?? '' }) : found ? copy.findSpace : copy.empty;
 
     return (
-        <Inside admin={admin}>
-            <Head title={`${heading} · Ground`} />
-            {welcome ? (
-                <EmptyState title={heading} layers={first ? 1 : 3}>
-                    {first && !failed ? (
-                        <CreateLink
-                            className="mt-6"
-                            onCreated={(created) => {
-                                setLink(created);
-                                setFailed(!created);
-                            }}
-                        />
-                    ) : (
-                        <Button href="/people" variant="primary" className="mt-6">
-                            <Icon name="people" />
-                            {copy.members}
-                        </Button>
-                    )}
-                    {failed && (
-                        <Message problem className="mt-4">
-                            {copy.createFailed}
-                        </Message>
-                    )}
-                    <AboutLink className="mx-auto mt-2 flex" />
-                    {link && (
-                        <InviteDialog
-                            link={link}
-                            onClose={() => {
-                                setLink(null);
-                                router.visit('/people');
-                            }}
-                        />
-                    )}
-                </EmptyState>
-            ) : (
-                <EmptyState title={heading} layers={found ? 3 : 1}>
-                    {!found && <p className={emptyStateText}>{copy.orient}</p>}
-                    <Button variant="primary" className="mt-6" href={found ? '/spaces' : '/spaces/new'} over>
-                        <Icon name={found ? 'find' : 'add'} />
-                        {found ? copy.browseSpaces : copy.createSpace}
-                    </Button>
-                    <div className="mt-2 flex flex-wrap justify-center gap-1">
-                        {first && (
-                            <Button href="/people" variant="link" className="px-2.5">
-                                <Icon name="people" />
-                                {copy.members}
-                            </Button>
-                        )}
-                        <AboutLink className="px-2.5" />
+        <Inside admin={admin} fills>
+            <Head title={copy.inbox + ' · Ground'} />
+            {person && (
+                <Inbox key={person.id} person={person.id}>
+                    <div className="flex min-h-0 flex-1 justify-center overflow-auto px-5 pb-20">
+                        <div className="my-auto">
+                            <EmptyState
+                                title={welcome ? fill(copy.welcome, { community: community ?? '' }) : copy.inboxEmpty}
+                                layers={welcome ? 3 : 1}
+                            >
+                                {welcome && (
+                                    <>
+                                        <p className={emptyStateText}>{copy.inboxEmpty}</p>
+                                        {first ? (
+                                            !failed && (
+                                                <CreateLink
+                                                    className="mt-5"
+                                                    onCreated={(created) => {
+                                                        setLink(created);
+                                                        setFailed(!created);
+                                                    }}
+                                                />
+                                            )
+                                        ) : (
+                                            <Button variant="primary" href="/spaces" className="mt-5">
+                                                <Icon name="find" />
+                                                {copy.browseSpaces}
+                                            </Button>
+                                        )}
+                                        {failed && (
+                                            <Message problem className="mt-4">
+                                                {copy.createFailed}
+                                            </Message>
+                                        )}
+                                        <div className="mt-2 flex flex-wrap justify-center">
+                                            <Button href="/people" variant="link">
+                                                {copy.members}
+                                            </Button>
+                                            <Button href="/about" variant="link">
+                                                {copy.about}
+                                            </Button>
+                                        </div>
+                                    </>
+                                )}
+                            </EmptyState>
+                        </div>
                     </div>
-                </EmptyState>
+                </Inbox>
+            )}
+            {link && (
+                <InviteDialog
+                    link={link}
+                    onClose={() => {
+                        setLink(null);
+                        router.visit('/people');
+                    }}
+                />
             )}
         </Inside>
-    );
-}
-
-function AboutLink({ className }: { className: string }) {
-    const { copy } = useLocale();
-
-    return (
-        <Button href="/about" variant="link" className={className}>
-            <Icon name="info" />
-            {copy.about}
-        </Button>
     );
 }

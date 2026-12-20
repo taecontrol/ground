@@ -1,4 +1,5 @@
 const paths = {
+    inbox: <path d="M3 14 6 5h12l3 9v5H3zM3 14h5l1.5 2h5l1.5-2h5" />,
     notes: (
         <>
             <rect x="5" y="3" width="14" height="18" rx="2" />
