@@ -13,7 +13,6 @@ import type { NewLink, SharedProps } from '@/types';
 interface Props extends SharedProps {
     is_admin: boolean;
     alone: boolean;
-    spaces_to_find: number;
 }
 
 export default function Home() {

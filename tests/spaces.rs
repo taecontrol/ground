@@ -665,7 +665,7 @@ async fn the_rail_lists_only_the_viewers_spaces_by_name_then_purpose(app: Applic
         .with_cookies_from(&acme.member)
         .await
         .assert_inertia()
-        .equals("spaces_to_find", 4)
+        .missing("spaces_to_find")
         .has_count("spaces", 3)
         .equals("spaces.0.purpose", "Campaigns.")
         .equals("spaces.1.purpose", "Launch plan.")
@@ -675,7 +675,14 @@ async fn the_rail_lists_only_the_viewers_spaces_by_name_then_purpose(app: Applic
         .with_cookies_from(&acme.other)
         .await
         .assert_inertia()
-        .equals("spaces_to_find", 3);
+        .missing("spaces_to_find")
+        .has_count("spaces", 1)
+        .equals("spaces.0.name", "Billing");
+    app.get("/spaces")
+        .with_cookies_from(&acme.member)
+        .await
+        .assert_inertia()
+        .has_count("browsing.spaces", 4);
     app.get("/spaces")
         .with_cookies_from(&acme.other)
         .await
