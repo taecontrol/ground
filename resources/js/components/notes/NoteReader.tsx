@@ -1,45 +1,21 @@
 import { router } from '@inertiajs/react';
-import { EditorContent } from '@tiptap/react';
-import {
-    useEffect,
-    useLayoutEffect,
-    useRef,
-    useState,
-    useSyncExternalStore,
-    type DragEvent,
-    type ReactNode,
-} from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { NoteInbox } from '@/components/inbox/NoteInbox';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuAction, MenuDivider } from '@/components/ui/Menu';
 import { fill, useLocale } from '@/i18n/locale';
 import type { Problem } from '@/lib/api';
-import { cn } from '@/lib/cn';
 import type { SavedNote, ShownNote } from '@/types';
 import { Byline, EditLine, GuideMark } from './Attribution';
 import { NoteCard } from './NoteCard';
-import { CitationPickerMenu, CitedIn } from './CitationMenus';
-import { pickerStore, titlesOf, type Titles } from './citations';
-import { replaceText, useNoteEditor } from './editor';
-import { FormatButton, PlusButton, SlashMenu, TableBar } from './EditorMenus';
+import { CitedIn } from './CitationMenus';
+import { pickerStore } from './citations';
 import { AddFileButton, DropVeil, FilePicker, FilesMention, FilesSection, useNoteFiles } from './Files';
-import {
-    begin,
-    edit,
-    hear,
-    listening,
-    noteTitle,
-    numbered,
-    readyForHistory,
-    release,
-    resume,
-    useSession,
-    type Basis,
-} from './saving';
+import { numbered, flushNote } from './saving';
+import { useNoteDraft } from './useNoteDraft';
 import { slashStore } from './slash';
 import { Tags } from './Tags';
-import { noteText } from './noteText';
 import { InTrashMark, TrashedBand, type Purging } from './Trash';
 import { add, fits } from './uploads';
 
@@ -83,36 +59,24 @@ export function NoteReader({
     restored,
 }: Props) {
     const { copy } = useLocale();
-    const [start] = useState(() => resume(note));
-    const { opening } = start;
-    const session = useSession(opening);
-    const [titles, setTitles] = useState<Titles>(() => titlesOf(note?.citations ?? []));
-    const [title, setTitle] = useState(start.text.title);
-    const [tags, setTags] = useState(start.text.tags);
-    const editor = useNoteEditor({
-        markdown: start.text.body,
-        stored: session?.acked.body ?? start.text.body,
-        editable: writable,
-        copy,
-        titles,
-        onChange: (body) => edit(opening, { body }),
-        onOpen: onOpenNote,
-    });
-    const titleField = useRef<HTMLTextAreaElement>(null);
+    const {
+        opening,
+        session,
+        number,
+        last,
+        basis,
+        fresh,
+        heard,
+        title,
+        tags,
+        titleField,
+        changeTags,
+        titleInput,
+        bodyInput,
+        menus,
+    } = useNoteDraft(space, note, writable, onOpenNote);
     const header = useRef<HTMLDivElement>(null);
-    const number = session?.number ?? note?.number ?? null;
     const trashed = note?.trashed ?? null;
-    const last = session?.last;
-    const [heard, setHeard] = useState<Basis | null>(null);
-    const slashOpen = useSyncExternalStore(slashStore.subscribe, () => slashStore.get().open);
-    const picking = useSyncExternalStore(pickerStore.subscribe, () => pickerStore.get().open);
-    const [composing, setComposing] = useState(false);
-    const hearing = listening(session) && !slashOpen && !picking && !composing;
-    const basis = [last, heard, start.basis].reduce<Basis | null>(
-        (shown, text) => (text && (!shown || text.text_version > shown.text_version) ? text : shown),
-        null,
-    );
-    const fresh = basis !== null && basis === heard;
     const origin = note?.origin ?? (last && number !== null ? last.by : null);
     const attachable = writable && !trashed;
     const { files, uploads, focus, said, arrival } = useNoteFiles(
@@ -140,53 +104,6 @@ export function NoteReader({
             add(target, list, focus);
         }
     }
-
-    useLayoutEffect(() => {
-        if (editor) {
-            begin(start, space, note?.number ?? null);
-        }
-    }, [editor, space, note?.number, start]);
-
-    useEffect(() => () => release(opening), [opening]);
-
-    useEffect(() => {
-        if (note) {
-            setTitles(titlesOf(note.citations));
-        }
-    }, [note]);
-
-    useEffect(() => {
-        if (last) {
-            setTitles(titlesOf(last.citations));
-        }
-    }, [last]);
-
-    useEffect(() => {
-        if (!editor) {
-            return;
-        }
-        const dom = editor.view.dom;
-        const starts = () => setComposing(true);
-        const ends = () => setComposing(false);
-        dom.addEventListener('compositionstart', starts);
-        dom.addEventListener('compositionend', ends);
-        return () => {
-            dom.removeEventListener('compositionstart', starts);
-            dom.removeEventListener('compositionend', ends);
-        };
-    }, [editor]);
-
-    useEffect(() => {
-        if (!editor || !note || !hearing || editor.view.composing) {
-            return;
-        }
-        const applied = hear(opening, note, () => replaceText(editor, note.body));
-        if (applied) {
-            setTitle(note.title);
-            setTags(note.tags);
-            setHeard(note);
-        }
-    }, [editor, note, opening, hearing]);
 
     const shownNumber = useRef(note?.number);
     shownNumber.current = note?.number;
@@ -233,24 +150,10 @@ export function NoteReader({
         });
     }, [last, space]);
 
-    useLayoutEffect(() => {
-        if (!editor) {
-            return;
-        }
-        const dom = editor.view.dom;
-        dom.setAttribute('aria-label', copy.noteText);
-        dom.setAttribute('role', 'textbox');
-        dom.setAttribute('aria-multiline', 'true');
-        dom.setAttribute('aria-readonly', String(!writable));
-        for (const box of dom.querySelectorAll<HTMLInputElement>('input[type=checkbox]')) {
-            box.disabled = !writable;
-        }
-    });
-
     const startsBlank = useRef(note === null);
     useLayoutEffect(() => {
         (startsBlank.current ? titleField : header).current?.focus({ preventScroll: true });
-    }, []);
+    }, [titleField]);
 
     const restoredHere =
         restored && !last && session?.saving === 'idle' && restored.text_version === basis?.text_version;
@@ -355,7 +258,7 @@ export function NoteReader({
                                     <MenuAction
                                         icon="history"
                                         onClick={choose(async () => {
-                                            if (await readyForHistory(opening)) onHistory(number);
+                                            if (await flushNote(opening)) onHistory(number);
                                         })}
                                     >
                                         {copy.versionHistory}
@@ -437,33 +340,7 @@ export function NoteReader({
                         {joinPrompt}
                         {origin && <Byline origin={origin} />}
                         <div className="mt-2 mb-2 text-[31px] leading-[1.18] font-bold tracking-[-0.025em] wrap-anywhere @max-[580px]:text-[25px]">
-                            {writable ? (
-                                <textarea
-                                    ref={titleField}
-                                    rows={1}
-                                    maxLength={200}
-                                    aria-label={copy.noteTitle}
-                                    placeholder={copy.untitled}
-                                    value={title}
-                                    className="block [field-sizing:content] min-h-[1lh] w-full resize-none overflow-hidden rounded-small tracking-[-0.025em] caret-blue outline-none placeholder:text-sub in-data-keyed:focus:outline-3 in-data-keyed:focus:outline-offset-8 in-data-keyed:focus:outline-focus"
-                                    onChange={(event) => {
-                                        const next = noteTitle(event.target.value);
-                                        setTitle(next);
-                                        edit(opening, { title: next });
-                                    }}
-                                    onCompositionStart={() => setComposing(true)}
-                                    onCompositionEnd={() => setComposing(false)}
-                                    onKeyDown={(event) => {
-                                        if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
-                                            event.preventDefault();
-                                            editor?.view.focus();
-                                            editor?.commands.focus('start');
-                                        }
-                                    }}
-                                />
-                            ) : (
-                                <h2>{note?.title || copy.untitled}</h2>
-                            )}
+                            {writable ? titleInput : <h2>{note?.title || copy.untitled}</h2>}
                         </div>
                         {basis && (
                             <div className="relative pr-14">
@@ -485,18 +362,7 @@ export function NoteReader({
                                 request={note.inbox}
                             />
                         )}
-                        <Tags
-                            tags={tags}
-                            choices={tagChoices}
-                            onChange={
-                                writable
-                                    ? (next) => {
-                                          setTags(next);
-                                          edit(opening, { tags: next });
-                                      }
-                                    : undefined
-                            }
-                        >
+                        <Tags tags={tags} choices={tagChoices} onChange={writable ? changeTags : undefined}>
                             {attachable && <AddFileButton onPick={pick} />}
                         </Tags>
                         {refused && number === null && (
@@ -509,26 +375,15 @@ export function NoteReader({
                                 space={space}
                                 note={note}
                                 history={async () => {
-                                    if (await readyForHistory(opening)) onHistory(note.number, true);
+                                    if (await flushNote(opening)) onHistory(note.number, true);
                                 }}
                             />
                         )}
                         <span role="status" className="sr-only">
                             {fresh && heard ? fill(copy.editedBy, { name: heard.by.name }) : ''}
                         </span>
-                        <EditorContent
-                            editor={editor}
-                            className={cn('mt-5', noteText, !writable && 'border-t border-rule pt-5')}
-                        />
-                        {writable && editor && (
-                            <>
-                                <SlashMenu editor={editor} />
-                                <CitationPickerMenu editor={editor} />
-                                <PlusButton editor={editor} />
-                                <TableBar editor={editor} />
-                                <FormatButton editor={editor} />
-                            </>
-                        )}
+                        {bodyInput}
+                        {menus}
                         {number !== null && (
                             <FilesSection
                                 number={number}

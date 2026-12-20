@@ -251,3 +251,59 @@ test('a reply saved just before going offline is confirmed from history when the
     await vi.waitFor(() => expect(container.textContent).toContain('You replied'));
     expect(posted).toBe(1);
 });
+
+test('an Inbox edit survives a lost response and leaving the Space returns to the saved read-only note', async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    await page.viewport(1440, 900);
+    const author = { id: 2, name: 'Li', kind: 'person', client: 'web' };
+    const row = { number: 301, space: 'Printing', title: 'Quote', sender: author, revision: 1, until: null };
+    const note = {
+        number: row.number,
+        space: 'print',
+        title: row.title,
+        origin: author,
+        by: author,
+        at: '2027-01-01T12:00:00Z',
+        can_write: true,
+        text_version: 1,
+        body: 'For 500 copies',
+        tags: [],
+        citations: [],
+        card: { version: 0, value: null },
+        states: [],
+        assignees: [],
+    };
+    const attempts: unknown[] = [];
+    vi.mocked(send).mockImplementation(async (method, path, data) => {
+        if (method === 'put') {
+            attempts.push(data);
+            if (attempts.length === 1) return { ok: false, status: 0, body: null };
+            note.title = row.title = 'Approved quote';
+            note.text_version = 2;
+            return { ok: true, status: 200, body: { ...note, also_changed_by: [] } };
+        }
+        return {
+            ok: true,
+            status: 200,
+            body: { person: 1, today: '2027-01-01', rows: [{ ...row }], snoozed: [], note: { ...note } },
+        };
+    });
+    const { container } = render(<Inbox person={1}>{null}</Inbox>);
+    const title = () => container.querySelector<HTMLTextAreaElement>('article textarea');
+    await vi.waitFor(() => expect(title()?.value).toBe('Quote'));
+    title()!.setRangeText('Approved quote', 0, 5);
+    title()!.dispatchEvent(new Event('input', { bubbles: true }));
+    const retry = () => container.querySelector<HTMLButtonElement>('article [role=alert] button');
+    await vi.waitFor(() => expect(retry()).toBeTruthy(), { timeout: 3000 });
+    expect(title()?.value).toBe('Approved quote');
+    retry()!.click();
+    await vi.waitFor(() => expect(container.querySelector('li')?.textContent).toContain('Approved quote'));
+    expect(attempts).toHaveLength(2);
+    expect(attempts[1]).toEqual(attempts[0]);
+    expect(attempts[0]).toMatchObject({ title: 'Approved quote', body: note.body, seen_text: 1 });
+    note.can_write = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(title()).toBeNull());
+    expect(container.querySelector('article h2')?.textContent).toBe('Approved quote');
+});

@@ -119,6 +119,7 @@ export const es: Copy = {
     inboxAssignment: 'Te asignó esta tarjeta.',
     inboxSaved: 'Guardaste esta nota para más tarde.',
     inboxAsked: 'Pidió tu atención.',
+    editorFailed: 'No se pudo cargar el editor.',
     inboxFailed: 'No se pudo cargar la bandeja.',
     clearFailed: 'No se pudo quitar la solicitud. Vuelve a intentarlo.',
     requestChanged: 'La solicitud cambió. Revísala antes de continuar.',

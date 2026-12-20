@@ -1,21 +1,27 @@
-import { useEffect, useEffectEvent, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { send, refresh } from '@/lib/api';
-import type { InboxRow, Card, CardState, NoteCitation, NoteWriter } from '@/types';
+import type { InboxRow, CardState, ShownNote } from '@/types';
 import { returnDate, failure, writeRequest, type Action, type Failure } from './requests';
 
 export type { InboxRow } from '@/types';
 
-export interface Reading {
-    can_write: boolean;
-    tags: string[];
-    text_version: number;
-    number: number;
-    origin: NoteWriter;
-    state: CardState | null;
-    card: Card;
-    body: string;
-    citations: NoteCitation[];
-}
+export type Reading = Pick<
+    ShownNote,
+    | 'space'
+    | 'number'
+    | 'title'
+    | 'body'
+    | 'tags'
+    | 'text_version'
+    | 'can_write'
+    | 'origin'
+    | 'at'
+    | 'by'
+    | 'citations'
+    | 'card'
+    | 'assignees'
+    | 'states'
+> & { state: CardState | null };
 
 interface Inbox {
     person: number;
@@ -56,6 +62,10 @@ export function useInbox(person: number) {
         visible?.find((row) => row.number === data?.note?.number) ??
         visible?.[0];
 
+    const reload = useCallback(() => {
+        setQuery((current) => ({ number: current.number ?? selected?.number, later: current.later }));
+    }, [selected?.number]);
+
     const receive = useEffectEvent((fresh: Inbox | null | undefined) => {
         if (fresh === undefined && data && data.note?.number === selected?.number) return;
         const all = fresh && [...fresh.rows, ...fresh.snoozed];
@@ -64,6 +74,15 @@ export function useInbox(person: number) {
             void refresh(['spaces']);
         }
         const updated = all?.find((row) => row.number === selected?.number);
+        if (fresh && !updated && selected && visible) {
+            const index = visible.indexOf(selected);
+            const next =
+                visible.slice(index + 1).find((r) => current.has(r.number)) ??
+                visible.slice(0, index).findLast((r) => current.has(r.number));
+            if (next && next.number !== fresh.note?.number) {
+                setQuery({ number: next.number, later: query.later });
+            }
+        }
         if (fresh && problem?.message === 'unconfirmed') {
             const row = all?.find((r) => r.number === problem.number);
             report(
@@ -71,7 +90,18 @@ export function useInbox(person: number) {
                     ? { ...problem, message: 'dateFailed' }
                     : undefined,
             );
-        } else if (updated && updated.revision !== selected?.revision) {
+        } else if (
+            updated &&
+            selected &&
+            updated.revision !== selected.revision &&
+            !(
+                selected.assigned &&
+                !updated.assigned &&
+                updated.message === selected.message &&
+                updated.proposal === selected.proposal &&
+                updated.until === selected.until
+            )
+        ) {
             report({
                 number: updated.number,
                 message: 'requestChanged',
@@ -168,6 +198,6 @@ export function useInbox(person: number) {
         act,
         problem,
         dismiss: () => report(undefined),
-        retry: () => setQuery({ ...query, fetched: false }),
+        retry: reload,
     };
 }

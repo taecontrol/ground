@@ -118,6 +118,7 @@ export const en = {
     inboxAssignment: 'Assigned this card to you.',
     inboxSaved: 'Saved for later.',
     inboxAsked: 'Asked for your attention.',
+    editorFailed: 'Could not load the editor.',
     inboxFailed: 'Could not load your inbox.',
     clearFailed: 'Could not clear this request. Try again.',
     requestChanged: 'The request changed. Review it before continuing.',
