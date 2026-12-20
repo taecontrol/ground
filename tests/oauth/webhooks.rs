@@ -239,3 +239,32 @@ async fn closing_an_open_space_forgets_the_unjoined_readers_even_if_reopened(app
     );
     Ok(())
 }
+
+#[laravel::test]
+async fn each_saved_permission_change_reaches_other_readers_even_while_suspended(
+    app: Application,
+) -> laravel::Result<()> {
+    let ana = support::community().await?;
+    let owner = support::sign_in(&app, &ana).await;
+    let agent = create_agent(&app, &owner).await;
+    let team = space(&app, &owner, "members_only").await;
+    grant(&app, &owner, &team, agent).await;
+    connect(&app, &owner, &register(&app).await, agent).await;
+    let personal = register_hook(&app, &owner, ana.member_id).await;
+    let hook = register_hook(&app, &owner, agent).await;
+    for action in ["pause", "pause", "block"] {
+        app.put(format!("/agents/{agent}/{action}"))
+            .with_cookies_from(&owner)
+            .await
+            .assert_no_content();
+    }
+    for action in ["pause", "block"] {
+        app.delete(format!("/agents/{agent}/{action}"))
+            .with_cookies_from(&owner)
+            .await
+            .assert_no_content();
+    }
+    assert_eq!(pending(&personal).await?, vec![("space_agent_access".into(), None); 4]);
+    assert!(pending(&hook).await?.is_empty());
+    Ok(())
+}

@@ -155,7 +155,7 @@ export const es: Copy = {
     verifyDeliveries: 'Úsala para verificar los envíos a {domain}.',
     copyKey: 'Copiar clave',
     copyKeyFailed: 'No se pudo copiar. Copia la clave a mano.',
-    hookAlreadySet: 'Ya hay un webhook. Cierra este diálogo para consultar el destino.',
+    hookAlreadySet: 'El webhook está registrado. Ground ya no puede mostrar su clave.',
     connections: 'Conexiones',
     sessionInstructions: 'Usar Ground en sesiones nuevas',
     clientApp: 'Cliente',

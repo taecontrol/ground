@@ -152,7 +152,7 @@ export const en = {
     verifyDeliveries: 'Use it to verify deliveries to {domain}.',
     copyKey: 'Copy key',
     copyKeyFailed: 'Copy failed. Copy the key manually.',
-    hookAlreadySet: 'A webhook is already set up. Close this dialog to check the destination.',
+    hookAlreadySet: 'The webhook is registered. Ground can no longer show its key.',
     connections: 'Connections',
     sessionInstructions: 'Use Ground in new sessions',
     clientApp: 'Client',

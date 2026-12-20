@@ -10,14 +10,14 @@ import { change, type Problem } from '@/lib/api';
 import { copyText } from '@/lib/clipboard';
 import type { ListedAgent, Webhook } from '@/types';
 
-type View = 'form' | 'details' | { remove: Webhook } | { domain: string; key: string } | null;
+type View = 'manage' | { remove: Webhook } | { domain: string; key: string } | null;
 
 export function MemberWebhook({ member, hook, agent }: { member: number; hook: Webhook | null; agent?: ListedAgent }) {
     const { copy } = useLocale();
     const [view, show] = useState<View>(null);
     const [address, setAddress] = useState('');
     const [invalid, setInvalid] = useState(false);
-    const [problem, report] = useState<Problem | 'hookAlreadySet' | null>(null);
+    const [problem, report] = useState<Problem | null>(null);
     const [saving, setSaving] = useState(false);
     const path = '/members/' + member + '/webhook';
     const reload = agent ? ['listing'] : ['webhook'];
@@ -47,7 +47,7 @@ export function MemberWebhook({ member, hook, agent }: { member: number; hook: W
         if (saving) return;
         setAddress('');
         setInvalid(false);
-        report(null);
+        if (problem !== 'unconfirmed') report(null);
         show(null);
     }
 
@@ -65,7 +65,7 @@ export function MemberWebhook({ member, hook, agent }: { member: number; hook: W
             setInvalid(true);
             document.getElementById('webhook-url')?.focus();
         } else {
-            report(reply.status === 409 ? 'hookAlreadySet' : (reply.problem ?? 'unconfirmed'));
+            report(reply.problem ?? 'unconfirmed');
         }
     }
 
@@ -78,6 +78,8 @@ export function MemberWebhook({ member, hook, agent }: { member: number; hook: W
         report(reply.problem);
     }
 
+    if (!view && problem === 'unconfirmed') return message;
+
     return (
         <div className={agent ? '[&>button]:mt-2' : 'pb-5 text-left text-[15px] leading-snug text-ink [&>button]:mt-1'}>
             <ActionRow
@@ -86,7 +88,7 @@ export function MemberWebhook({ member, hook, agent }: { member: number; hook: W
                 opensDialog
                 onClick={() => {
                     report(null);
-                    show(hook ? 'details' : 'form');
+                    show('manage');
                 }}
             >
                 {hook ? (
@@ -101,7 +103,7 @@ export function MemberWebhook({ member, hook, agent }: { member: number; hook: W
                 )}
             </ActionRow>
             {!view && message}
-            {view === 'form' && (
+            {view === 'manage' && (!hook || saving) && (
                 <Dialog
                     title={agent ? fill(copy.addAgentHook, fields) : copy.addOwnHook}
                     subtitle={fill(copy.hookStep, { step: '1' })}
@@ -134,7 +136,7 @@ export function MemberWebhook({ member, hook, agent }: { member: number; hook: W
                     </DialogActions>
                 </Dialog>
             )}
-            {view === 'details' && hook && (
+            {view === 'manage' && hook && !saving && (
                 <Dialog
                     title={agent ? fill(copy.agentWebhook, fields) : copy.personalWebhook}
                     subtitle={hook.domain}
@@ -142,6 +144,11 @@ export function MemberWebhook({ member, hook, agent }: { member: number; hook: W
                     width="form"
                     onClose={close}
                 >
+                    {problem && (
+                        <Message className="mt-4" problem>
+                            {copy.hookAlreadySet}
+                        </Message>
+                    )}
                     {scope}
                     <p className="mt-5 border-t border-rule pt-4 text-pretty">{copy.hookRecovery}</p>
                     <DialogActions className="mt-3">
@@ -169,7 +176,7 @@ export function MemberWebhook({ member, hook, agent }: { member: number; hook: W
                             label={copy.removeWebhook}
                             onConfirm={() => remove(view.remove.id)}
                             onCancel={() => {
-                                if (!saving) show('details');
+                                if (!saving) show('manage');
                             }}
                         />
                     </Dialog>
@@ -189,7 +196,7 @@ function SigningKey({
     secret: string;
     domain: string;
     close: () => void;
-    problem: Problem | 'hookAlreadySet' | null;
+    problem: Problem | null;
 }) {
     const { copy } = useLocale();
     const shown = useRef<HTMLElement>(null);
@@ -229,12 +236,7 @@ function SigningKey({
                 </p>
             )}
             <DialogActions className="mt-5 grid grid-cols-[3fr_2fr] gap-3">
-                <Button
-                    variant="primary"
-                    className="min-h-11 gap-2 rounded-button text-[15px] font-semibold max-md:my-0 max-md:min-h-11 max-md:after:inset-y-0"
-                    aria-live="polite"
-                    onClick={copyKey}
-                >
+                <Button variant="primary" size="lg" aria-live="polite" onClick={copyKey}>
                     <Icon name={result === 'copied' ? 'check' : 'copy'} />
                     {result === 'copied' ? copy.copied : copy.copyKey}
                 </Button>

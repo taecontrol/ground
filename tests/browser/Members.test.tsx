@@ -215,3 +215,47 @@ test('the owner can copy the signing key before closing the dialog and the key d
     click('Done');
     expect(container.textContent).not.toContain('test-signing-key');
 });
+
+test('a lost registration response shows the confirmed destination and key recovery', async () => {
+    const { container, show, click } = directory();
+    const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.change>>>();
+    const change = vi.mocked(api.change).mockReturnValueOnce(reply.promise);
+    onTestFinished(() => change.mockRestore());
+    click('Atlas');
+    click('Add webhook');
+    enter(container.querySelector<HTMLInputElement>('dialog input')!, 'https://hooks.example.org/private');
+    flushSync(() => container.querySelector<HTMLButtonElement>('dialog button:not([aria-label]):last-child')!.click());
+    const saved = {
+        ...listing,
+        agents: listing.agents.map((agent) => ({
+            ...agent,
+            webhook: { id: 'registered', domain: 'hooks.example.org' },
+        })),
+    };
+    show(<Directory listing={saved} viewer={1} community="Acme" />);
+    reply.resolve({ ok: false, status: 0, body: null, problem: 'unanswered' });
+    await expect.poll(() => container.querySelector('dialog')?.textContent).toContain('hooks.example.org');
+    expect(container.querySelector('dialog input')).toBeNull();
+    expect(container.querySelector('dialog')?.textContent).toContain('remove the webhook and create it again');
+    expect(container.querySelector('dialog code')).toBeNull();
+});
+
+test('closing the key leaves a reload warning instead of a stale registration action when the read fails', async () => {
+    const { container, click } = directory();
+    const change = vi.mocked(api.change).mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        body: { id: 'registered', domain: 'hooks.example.org', key: 'test-signing-key' },
+        problem: 'unconfirmed',
+    });
+    onTestFinished(() => change.mockRestore());
+    click('Atlas');
+    click('Add webhook');
+    enter(container.querySelector<HTMLInputElement>('dialog input')!, 'https://hooks.example.org/private');
+    flushSync(() => container.querySelector<HTMLButtonElement>('dialog button:not([aria-label]):last-child')!.click());
+    await expect.poll(() => container.querySelector('dialog code')?.textContent).toBe('test-signing-key');
+    click('Done');
+    expect(container.textContent).not.toContain('test-signing-key');
+    expect(container.textContent).toContain('Reload the page');
+    expect(container.textContent).not.toContain('Add webhook');
+});

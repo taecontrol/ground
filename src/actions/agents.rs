@@ -49,7 +49,7 @@ impl Operation for ChangeAgent {
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<()> {
         let mut agent = permit.target(&self).await?;
         let mut name = agent.member.name.clone();
-        let suspended = agent.paused || agent.blocked;
+        let permissions = matches!(self.edit, Edit::Pause(_) | Edit::Block(_));
         match self.edit {
             Edit::Rename(next) if name != next => {
                 name = next;
@@ -64,7 +64,7 @@ impl Operation for ChangeAgent {
             Edit::Remove => return remove(agent, permit.stamp()).await,
             _ => return Ok(()),
         }
-        if suspended != (agent.paused || agent.blocked) {
+        if permissions {
             super::webhooks::agent_access(agent.member_id, None).await?;
         }
         record(&agent, name, permit.stamp()).await

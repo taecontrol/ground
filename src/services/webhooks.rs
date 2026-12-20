@@ -13,7 +13,7 @@ pub(crate) struct Destination {
 }
 
 pub(crate) fn address(input: &str) -> Option<Url> {
-    if input.len() > 2048 || input.contains(['\\']) || input.chars().any(|c| c.is_whitespace() || c.is_control()) {
+    if input.len() > 2048 || input.contains('\\') || input.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return None;
     }
     let url = Url::parse(input).ok()?;
@@ -82,16 +82,7 @@ impl Destination {
 impl Receiver {
     pub async fn completed(self, body: Vec<u8>) -> bool {
         let timestamp = laravel::now().timestamp().as_second().to_string();
-        let mut mac = Hmac::<Sha256>::new_from_slice(self.key.as_bytes()).expect("HMAC accepts any key length");
-        mac.update(timestamp.as_bytes());
-        mac.update(b".");
-        mac.update(&body);
-        let signature = mac
-            .finalize()
-            .into_bytes()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect::<String>();
+        let signature = signature(&self.key, &timestamp, &body);
         let Ok(response) = self
             .client
             .post(self.url)
@@ -104,11 +95,52 @@ impl Receiver {
         else {
             return false;
         };
-        let status = response.status();
-        !status.is_server_error()
-            && !matches!(
-                status,
-                StatusCode::REQUEST_TIMEOUT | StatusCode::TOO_MANY_REQUESTS | StatusCode::TOO_EARLY
-            )
+        !retryable(response.status())
+    }
+}
+
+fn signature(key: &str, timestamp: &str, body: &[u8]) -> String {
+    let mut mac = Hmac::<Sha256>::new_from_slice(key.as_bytes()).expect("HMAC accepts any key length");
+    mac.update(timestamp.as_bytes());
+    mac.update(b".");
+    mac.update(body);
+    mac.finalize()
+        .into_bytes()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>()
+}
+
+fn retryable(status: StatusCode) -> bool {
+    status.is_server_error()
+        || matches!(
+            status,
+            StatusCode::FOUND
+                | StatusCode::TEMPORARY_REDIRECT
+                | StatusCode::REQUEST_TIMEOUT
+                | StatusCode::TOO_MANY_REQUESTS
+                | StatusCode::TOO_EARLY
+        )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn temporary_redirects_retry_the_original_destination() {
+        assert!(retryable(StatusCode::TEMPORARY_REDIRECT));
+        assert!(retryable(StatusCode::SERVICE_UNAVAILABLE));
+        assert!(retryable(StatusCode::TOO_MANY_REQUESTS));
+        assert!(!retryable(StatusCode::GONE));
+        assert!(!retryable(StatusCode::NO_CONTENT));
+    }
+
+    #[test]
+    fn the_signature_covers_the_exact_body_and_timestamp() {
+        assert_eq!(
+            signature("test-key", "1797777777", br#"{"kind":"replied"}"#),
+            "1487b358a2575efe4fb255605babb36d8c21821fd20f86321225567c91d6d65f"
+        );
     }
 }
