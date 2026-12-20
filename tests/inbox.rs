@@ -418,3 +418,34 @@ async fn a_snoozed_proposal_keeps_each_author_and_the_answer_in_note_history(app
     );
     Ok(())
 }
+
+#[laravel::test]
+async fn withdrawing_a_question_ends_its_draft_even_when_the_assignment_stays(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let note = assign(&app, &a.marta, &a.billing, a.li_id, None).await?;
+    let revise = async |action, previous| {
+        Change {
+            recipient_id: a.li_id,
+            previous,
+            action,
+            assigned: true,
+            explicit: action != "withdrawn",
+            message: (action != "withdrawn").then(|| "Send it?".into()),
+            ..Change::default()
+        }
+        .record(&note, (note.created_by, "web", None, laravel::now().timestamp()))
+        .await
+    };
+    let row = async || inbox(&app, &a.li, note.number).await["rows"][0].clone();
+    revise("requested", 1).await?;
+    let first = row().await;
+    revise("updated", 2).await?;
+    assert_eq!(first["start_revision"], row().await["start_revision"]);
+    revise("withdrawn", 3).await?;
+    let assignment = row().await;
+    assert_eq!(assignment["assigned"], true);
+    assert_ne!(first["start_revision"], assignment["start_revision"]);
+    revise("requested", 4).await?;
+    assert_ne!(first["start_revision"], row().await["start_revision"]);
+    Ok(())
+}

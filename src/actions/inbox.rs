@@ -41,7 +41,7 @@ struct Pending {
     text_version: i32,
     card_version: i32,
     revision: i32,
-    start_revision: i32,
+    start_revision: Option<i32>,
     assigned: bool,
     explicit: bool,
     message: Option<String>,
@@ -58,7 +58,7 @@ struct Request {
     due: Option<Date>,
     until: Option<Date>,
     revision: i32,
-    start_revision: i32,
+    start_revision: Option<i32>,
     assigned: bool,
     explicit: bool,
     sender: Assignee,
@@ -82,18 +82,22 @@ struct Reading {
 
 fn pending(person: i64, spaces: Vec<Uuid>) -> db::Builder {
     list_inbox::current(person, spaces)
-            .add_select([
-                "ar.snoozed_until as until",
-                "n.text_version",
-                "n.card_version",
-                "ar.message",
-                "ar.proposal",
-                "ar.conversation_url",
-            ])
-            .add_select([db::raw!("1 + coalesce((select max(closed.revision) from attention_revisions as closed
-                 where closed.note_id = ar.note_id and closed.recipient_id = ar.recipient_id and not closed.active), 0)").alias("start_revision")])
-            .add_select([db::raw!(
-                "(select source.author_id from attention_revisions as source
+        .add_select([
+            "ar.snoozed_until as until",
+            "n.text_version",
+            "n.card_version",
+            "ar.message",
+            "ar.proposal",
+            "ar.conversation_url",
+        ])
+        .add_select([db::raw!(
+            "(select max(question.revision) from attention_revisions as question
+                where ar.explicit and question.note_id = ar.note_id and question.recipient_id = ar.recipient_id
+                and question.action in ('requested','saved'))"
+        )
+        .alias("start_revision")])
+        .add_select([db::raw!(
+            "(select source.author_id from attention_revisions as source
                 where source.note_id = ar.note_id and source.recipient_id = ar.recipient_id
                 and source.revision <= ar.revision
                 and not exists (select 1 from attention_revisions as closed
@@ -102,8 +106,8 @@ fn pending(person: i64, spaces: Vec<Uuid>) -> db::Builder {
                 and ((ar.explicit and source.action in ('requested','saved','updated'))
                   or (not ar.explicit and source.action = 'assigned'))
                 order by source.revision desc limit 1)"
-            )
-            .alias("sender")])
+        )
+        .alias("sender")])
 }
 
 impl Request {

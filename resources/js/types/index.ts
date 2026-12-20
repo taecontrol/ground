@@ -319,7 +319,7 @@ export interface InboxRow {
     title: string;
     due: string | null;
     revision: number;
-    start_revision: number;
+    start_revision: number | null;
     assigned: boolean;
     explicit: boolean;
     sender: Assignee;

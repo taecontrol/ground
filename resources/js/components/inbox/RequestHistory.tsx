@@ -20,7 +20,7 @@ function sequences(events: RequestEvent[]) {
             open.set(event.recipient, group);
         }
         group.push(event);
-        if (!event.active) open.delete(event.recipient);
+        if (!event.active || event.action === 'withdrawn') open.delete(event.recipient);
     }
     return groups.reverse();
 }

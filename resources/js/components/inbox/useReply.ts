@@ -137,7 +137,7 @@ export function useReply(
         discard: (d: Draft) => replace(d),
         receipt,
     };
-    if (!row || note?.number !== row.number || row.sender.id === person || (!row.explicit && !row.message)) {
+    if (!row || note?.number !== row.number || row.sender.id === person || row.start_revision === null) {
         return common;
     }
     if (!note.can_write) return { ...common, readonly: true };
