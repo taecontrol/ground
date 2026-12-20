@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { useEffect, useRef } from 'react';
+import { useEffect } from 'react';
 import { Byline } from '@/components/notes/Attribution';
 import { NoteCard } from '@/components/notes/NoteCard';
 import { retrySave } from '@/components/notes/saving';
@@ -18,13 +18,8 @@ const pencil =
 
 export default function InboxEditor({ note, space, reload }: { note: Reading; space: string; reload: () => void }) {
     const { copy } = useLocale();
-    const header = useRef<HTMLElement>(null);
-    const { opening, session, titleInput, bodyInput, menus, last, tags, changeTags, fresh, heard } = useNoteDraft(
-        note.space,
-        note,
-        true,
-        (number) => router.visit('/notes/' + number),
-    );
+    const { header, opening, session, titleInput, bodyInput, menus, last, tags, changeTags, fresh, heard } =
+        useNoteDraft(note.space, note, true, (number) => router.visit('/notes/' + number));
     useEffect(() => {
         if (last) reload();
     }, [last, reload]);
@@ -41,7 +36,7 @@ export default function InboxEditor({ note, space, reload }: { note: Reading; sp
                     event.key === 'Escape' &&
                     !event.defaultPrevented &&
                     event.target instanceof HTMLElement &&
-                    event.target.closest('input, textarea, [contenteditable=true]')
+                    event.target.closest('input, textarea')
                 ) {
                     event.stopPropagation();
                     header.current?.focus();

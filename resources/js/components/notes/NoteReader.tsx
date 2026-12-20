@@ -10,11 +10,9 @@ import type { SavedNote, ShownNote } from '@/types';
 import { Byline, EditLine, GuideMark } from './Attribution';
 import { NoteCard } from './NoteCard';
 import { CitedIn } from './CitationMenus';
-import { pickerStore } from './citations';
 import { AddFileButton, DropVeil, FilePicker, FilesMention, FilesSection, useNoteFiles } from './Files';
 import { numbered, flushNote } from './saving';
 import { useNoteDraft } from './useNoteDraft';
-import { slashStore } from './slash';
 import { Tags } from './Tags';
 import { InTrashMark, TrashedBand, type Purging } from './Trash';
 import { add, fits } from './uploads';
@@ -70,12 +68,12 @@ export function NoteReader({
         title,
         tags,
         titleField,
+        header,
         changeTags,
         titleInput,
         bodyInput,
         menus,
     } = useNoteDraft(space, note, writable, onOpenNote);
-    const header = useRef<HTMLDivElement>(null);
     const trashed = note?.trashed ?? null;
     const origin = note?.origin ?? (last && number !== null ? last.by : null);
     const attachable = writable && !trashed;
@@ -153,7 +151,7 @@ export function NoteReader({
     const startsBlank = useRef(note === null);
     useLayoutEffect(() => {
         (startsBlank.current ? titleField : header).current?.focus({ preventScroll: true });
-    }, [titleField]);
+    }, [titleField, header]);
 
     const restoredHere =
         restored && !last && session?.saving === 'idle' && restored.text_version === basis?.text_version;
@@ -206,17 +204,6 @@ export function NoteReader({
                 event.preventDefault();
                 event.stopPropagation();
                 void attach(pasted, false);
-            }}
-            onKeyDownCapture={(event) => {
-                if (event.key !== 'Escape' || slashStore.get().open || pickerStore.get().open) {
-                    return;
-                }
-                if (!(event.target as HTMLElement).closest('[contenteditable=true]')) {
-                    return;
-                }
-                event.preventDefault();
-                event.stopPropagation();
-                header.current?.focus({ preventScroll: true });
             }}
             onKeyDown={(event) => {
                 if (event.key !== 'Escape' || event.defaultPrevented || document.querySelector('dialog[open]')) {

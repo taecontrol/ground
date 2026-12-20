@@ -1,4 +1,4 @@
-import { page } from 'vite-plus/test/browser';
+import { page, userEvent } from 'vite-plus/test/browser';
 import { Inbox } from '@/components/inbox/Inbox';
 import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { useInbox } from '@/components/inbox/useInbox';
@@ -277,7 +277,7 @@ function printing(number: number) {
     return { row, note };
 }
 
-test('Escape leaves the title, then returns to the list from the phone detail', async () => {
+test('Escape leaves the title or body, then returns to the list from the phone detail', async () => {
     const { innerWidth, innerHeight } = window;
     onTestFinished(() => page.viewport(innerWidth, innerHeight));
     await page.viewport(390, 844);
@@ -292,12 +292,15 @@ test('Escape leaves the title, then returns to the list from the phone detail', 
     await vi.waitFor(() => expect(container.querySelector('article textarea')).toBeTruthy());
     const title = container.querySelector<HTMLTextAreaElement>('article textarea')!;
     title.focus();
-    const escape = () =>
-        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    escape();
+    await userEvent.keyboard('{Escape}');
     expect(document.activeElement?.closest('article')).toBeTruthy();
-    expect(document.activeElement).not.toBe(title);
-    escape();
+    const header = document.activeElement;
+    expect(header).not.toBe(title);
+    const body = page.getByRole('textbox', { name: 'Note text' });
+    await body.click();
+    await userEvent.keyboard('{Escape}');
+    expect(document.activeElement === header).toBe(true);
+    await userEvent.keyboard('{Escape}');
     await vi.waitFor(() => expect(container.querySelector('h1')?.textContent).toBe('Inbox'));
     expect(document.activeElement?.textContent).toContain('Quote');
 });

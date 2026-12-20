@@ -43,6 +43,7 @@ export function useNoteDraft(
         onChange: (body) => edit(opening, { body }),
         onOpen: onOpenNote,
     });
+    const header = useRef<HTMLDivElement>(null);
     const titleField = useRef<HTMLTextAreaElement>(null);
     const number = session?.number ?? note?.number ?? null;
     const last = session?.last;
@@ -147,7 +148,21 @@ export function useNoteDraft(
         />
     );
     const bodyInput = (
-        <EditorContent editor={editor} className={cn('mt-5', noteText, !writable && 'border-t border-rule pt-5')} />
+        <EditorContent
+            editor={editor}
+            onKeyDownCapture={(event) => {
+                if (event.key !== 'Escape' || slashStore.get().open || pickerStore.get().open) {
+                    return;
+                }
+                if (!(event.target as HTMLElement).closest('[contenteditable=true]')) {
+                    return;
+                }
+                event.preventDefault();
+                event.stopPropagation();
+                header.current?.focus();
+            }}
+            className={cn('mt-5', noteText, !writable && 'border-t border-rule pt-5')}
+        />
     );
     const menus = (
         <>
@@ -173,6 +188,7 @@ export function useNoteDraft(
         title,
         tags,
         titleField,
+        header,
         changeTags,
         titleInput,
         bodyInput,
