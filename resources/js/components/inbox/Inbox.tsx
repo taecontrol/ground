@@ -1,5 +1,5 @@
 import { ReferenceErrors } from '@/components/notes/CardReference';
-import { useUnsaved } from '@/components/notes/saving';
+import { useFailing, useLocalDraft } from '@/components/notes/saving';
 import { useReply } from './useReply';
 import { ReplyStatus } from './RequestHistory';
 import { Trigger, ReadOnly, Workspace, useWide } from './ReplyEditor';
@@ -55,6 +55,7 @@ export function RequestText({
 }) {
     const { copy } = useLocale();
     const sender = row.sender;
+    const failing = useFailing();
     const message =
         row.message ??
         (row.explicit ? (sender.id === person ? copy.inboxSaved : copy.inboxAsked) : copy.inboxAssignment);
@@ -86,6 +87,7 @@ export function RequestText({
                         <span className="max-w-[50%] truncate">{row.space}</span>
                         <span aria-hidden>·</span>
                         <span className="truncate">{row.title.trim() || copy.untitled}</span>
+                        {failing.includes(row.number) && <span className="shrink-0 text-red">{copy.notSaved}</span>}
                     </span>
                 )}
             </span>
@@ -97,6 +99,7 @@ export function Note({ row, note, today }: { row: InboxRow; note: Reading | null
     const { copy, locale } = useLocale();
     const current = note?.number === row.number ? note : null;
     const card = current?.card.value;
+    const draft = useLocalDraft(current && !current.can_write ? current.number : undefined);
     return (
         <article
             aria-labelledby="inbox-title"
@@ -109,6 +112,14 @@ export function Note({ row, note, today }: { row: InboxRow; note: Reading | null
                 </span>
             </header>
             <div className="mx-auto max-w-[826px] px-11 pt-7 pb-12 @max-[680px]:px-6 @max-[580px]:px-5 @max-[580px]:pt-5">
+                {draft && (
+                    <Message problem className="mb-4">
+                        {copy.saveStopped}
+                        <span className="mt-2 block whitespace-pre-wrap text-ink select-all">
+                            {[draft.title, draft.tags.join(' · '), draft.body].filter(Boolean).join('\n\n')}
+                        </span>
+                    </Message>
+                )}
                 {current && <Byline origin={current.origin} />}
                 <h2
                     id="inbox-title"
@@ -179,7 +190,7 @@ function Requests({ person, children }: Props) {
             void import('./InboxEditor').then(setEditorModule, () => setEditorModule(null));
         }
     }, [data?.note?.can_write, editorModule]);
-    const unsaved = useUnsaved(data?.note?.can_write ? selected?.number : undefined);
+    const unsaved = !!useLocalDraft(data?.note?.can_write ? selected?.number : undefined);
     const reply = useReply(
         person,
         selected,

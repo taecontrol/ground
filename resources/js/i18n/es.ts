@@ -445,6 +445,7 @@ export const es: Copy = {
     assignTo: 'Asignar a {name}',
     setDue: 'Cambiar al {date}',
     applyCard: 'Aplicar mi cambio',
+    saveNoteFirst: 'Guarda la nota antes de cambiar la tarjeta.',
     cardFailed: 'Ground no pudo confirmar tu cambio.',
     cardInvalid: 'Revisa el responsable, el estado y la fecha.',
     retryCard: 'Reintentar',

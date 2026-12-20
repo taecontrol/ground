@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Byline } from '@/components/notes/Attribution';
 import { NoteCard } from '@/components/notes/NoteCard';
 import { retrySave } from '@/components/notes/saving';
@@ -18,6 +18,7 @@ const pencil =
 
 export default function InboxEditor({ note, space, reload }: { note: Reading; space: string; reload: () => void }) {
     const { copy } = useLocale();
+    const header = useRef<HTMLElement>(null);
     const { opening, session, titleInput, bodyInput, menus, last, tags, changeTags, fresh, heard } = useNoteDraft(
         note.space,
         note,
@@ -40,16 +41,18 @@ export default function InboxEditor({ note, space, reload }: { note: Reading; sp
                     event.key === 'Escape' &&
                     !event.defaultPrevented &&
                     event.target instanceof HTMLElement &&
-                    event.target.matches('input, textarea, [contenteditable=true]')
+                    event.target.closest('input, textarea, [contenteditable=true]')
                 ) {
                     event.stopPropagation();
-                    event.target.blur();
+                    header.current?.focus();
                 }
             }}
         >
             <header
+                ref={header}
+                tabIndex={-1}
                 className={cn(
-                    'flex min-h-16 flex-wrap items-center gap-x-3 border-b border-rule px-6 text-[14px] font-medium max-[1090px]:min-h-14 max-[1090px]:px-5',
+                    'flex min-h-16 flex-wrap items-center gap-x-3 border-b border-rule px-6 text-[14px] font-medium outline-none in-data-keyed:focus:outline-3 in-data-keyed:focus:-outline-offset-3 in-data-keyed:focus:outline-focus max-[1090px]:min-h-14 max-[1090px]:px-5',
                     failed && 'sticky top-0 z-10 bg-blush',
                 )}
             >

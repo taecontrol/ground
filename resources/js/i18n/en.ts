@@ -438,6 +438,7 @@ export const en = {
     assignTo: 'Assign to {name}',
     setDue: 'Set date to {date}',
     applyCard: 'Apply my change',
+    saveNoteFirst: 'Save the note before changing the card.',
     cardFailed: 'Ground could not confirm your change.',
     cardInvalid: 'Check the assignee, state and date.',
     retryCard: 'Try again',
