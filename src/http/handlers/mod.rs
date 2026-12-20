@@ -9,6 +9,7 @@ pub mod confirmation_options;
 pub mod confirmations;
 pub mod deleted_spaces;
 pub mod home;
+pub mod inbox;
 pub mod invites;
 pub mod join_passkey_options;
 pub mod joins;

@@ -106,18 +106,6 @@ pub struct Browsing {
     pub unseen: Option<Unseen>,
 }
 
-pub struct CountSpaces;
-
-impl Operation for CountSpaces {
-    type Output = u64;
-
-    const RULE: Rule = Rule::Anyone;
-
-    async fn perform(self, permit: Permit<Self>) -> laravel::Result<u64> {
-        permit.readable_spaces().count().await
-    }
-}
-
 pub struct Browse;
 
 impl Operation for Browse {
