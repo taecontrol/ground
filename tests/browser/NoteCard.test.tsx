@@ -133,7 +133,7 @@ test('replacing the add action with the state name field keeps the picker open',
     expect(document.activeElement).toBe(state);
 });
 
-test('the Spanish category labels fit the card menu at double text size on a narrow phone', async () => {
+test('Spanish categories fit the card menu and accept clicks at double text size on a narrow phone', async () => {
     const { innerWidth, innerHeight } = window;
     const style = document.documentElement.style;
     const original = style.fontSize;
@@ -145,13 +145,22 @@ test('the Spanish category labels fit the card menu at double text size on a nar
     style.fontSize = '32px';
     const { container, show } = mountNote([mara], 'es');
     show(card(1, mara));
-    await page.getByRole('button', { name: /Estado, En curso/ }).click();
-    await page.getByRole('menuitem', { name: 'Añadir estado' }).click();
+    flushSync(() => container.querySelector<HTMLButtonElement>('[aria-controls=card-state]')!.click());
+    const add = page.getByRole('menuitem', { name: 'Añadir estado' }).element() as HTMLButtonElement;
+    flushSync(() => add.click());
     await document.fonts.ready;
     const choices = container.querySelectorAll<HTMLElement>('#card-state fieldset label');
     expect(choices).toHaveLength(3);
     for (const choice of choices) {
         expect(choice.scrollWidth).toBeLessThanOrEqual(choice.clientWidth);
+        choice.scrollIntoView({ block: 'center' });
+        const box = choice.getBoundingClientRect();
+        const target = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        const radio = choice.querySelector('input')!;
+        expect(target).toBe(radio);
+        flushSync(() => radio.click());
+        expect(radio.checked).toBe(true);
+        expect(container.querySelector('#state-name')).toBeTruthy();
     }
 });
 
