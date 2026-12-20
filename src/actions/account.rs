@@ -9,6 +9,7 @@ use crate::models::{Member, PairingLink, Passkey, SecurityActor, SecurityEvent, 
 const HISTORY_LIMIT: u64 = 20;
 
 pub struct Security {
+    pub webhook: Option<super::webhooks::Listed>,
     pub passkeys: Vec<ListedPasskey>,
     pub link: Option<PendingPairing>,
     pub history: Vec<ListedSecurityEvent>,
@@ -59,6 +60,7 @@ impl Operation for OwnSecurity {
             .await?;
 
         Ok(Security {
+            webhook: super::webhooks::listed(&[actor]).await?.remove(&actor),
             history: history(actor).await?,
             passkeys: passkeys
                 .into_iter()

@@ -1,3 +1,4 @@
+import '../../resources/css/app.css';
 import * as api from '@/lib/api';
 import { copyText } from '@/lib/clipboard';
 import { flushSync } from 'react-dom';
@@ -31,7 +32,18 @@ const listing: Listing = {
     former: [],
     spaces: [{ id: 's', name: 'Sales', on_list: true, purpose: null, visibility: 'open' }],
     people: [{ id: 1, name: 'Li Wei', email: 'li@acme.example', is_admin: true, is_you: true }],
-    agents: [{ id: 2, name: 'Atlas', owner_id: 1, paused: false, blocked: false, grants: [], connections: [] }],
+    agents: [
+        {
+            id: 2,
+            name: 'Atlas',
+            owner_id: 1,
+            webhook: null,
+            paused: false,
+            blocked: false,
+            grants: [],
+            connections: [],
+        },
+    ],
 };
 
 function directory(members = listing) {
@@ -50,7 +62,18 @@ test("an admin can open the agent from an owner found by email without seeing th
             { id: 1, name: 'Ana', email: 'ana@acme.example', is_admin: true, is_you: true },
             { id: 2, name: 'Li Wei', email: 'li@acme.example', is_admin: false, is_you: false },
         ],
-        agents: [{ id: 3, name: 'Atlas', owner_id: 2, paused: true, blocked: true, grants: null, connections: null }],
+        agents: [
+            {
+                id: 3,
+                name: 'Atlas',
+                owner_id: 2,
+                webhook: null,
+                paused: true,
+                blocked: true,
+                grants: null,
+                connections: null,
+            },
+        ],
     });
     const search = container.querySelector('input')!;
     enter(search, 'li@acme.example');
@@ -157,4 +180,38 @@ test('client instructions and optional Codex approvals copy separately', async (
     expect(clipboard.mock.calls.map(([text]) => text)).toEqual(['Search the ground MCP server.', 'Codex tool rules']);
     flushSync(() => dialog.querySelector<HTMLButtonElement>('[aria-label="Back"]')!.click());
     expect(dialog.textContent).toContain('AGENTS.md');
+});
+
+test('the owner can copy the signing key before closing the dialog and the key disappears on close', async () => {
+    const { container, click, button } = directory();
+    const change = vi.mocked(api.change);
+    onTestFinished(() => change.mockRestore());
+    change
+        .mockResolvedValueOnce({ ok: false, status: 422, body: null, problem: 'actionFailed' })
+        .mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            body: { id: 'registration', domain: 'hooks.example.org', key: 'test-signing-key' },
+            problem: null,
+        });
+    click('Atlas');
+    click('Add webhook');
+    const field = container.querySelector<HTMLInputElement>('dialog input')!;
+    enter(field, 'http://hooks.example.org');
+    flushSync(() => container.querySelector<HTMLButtonElement>('dialog button:not([aria-label]):last-child')?.click());
+    await expect.poll(() => field.getAttribute('aria-invalid')).toBe('true');
+    expect(field.value).toBe('http://hooks.example.org');
+    enter(field, 'https://hooks.example.org/events');
+    flushSync(() => container.querySelector<HTMLButtonElement>('dialog button:not([aria-label]):last-child')?.click());
+    await expect.poll(() => container.querySelector('dialog code')?.textContent).toBe('test-signing-key');
+    expect(change).toHaveBeenLastCalledWith('post', '/members/2/webhook', { url: 'https://hooks.example.org/events' }, [
+        'listing',
+    ]);
+    expect(button('Copy key').getBoundingClientRect().top).toBe(button('Done').getBoundingClientRect().top);
+    vi.mocked(copyText).mockResolvedValueOnce(true);
+    click('Copy key');
+    await expect.poll(() => container.textContent).toContain('Copied');
+    expect(copyText).toHaveBeenCalledWith('test-signing-key', container.querySelector('dialog code'));
+    click('Done');
+    expect(container.textContent).not.toContain('test-signing-key');
 });

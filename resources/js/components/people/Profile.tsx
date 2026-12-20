@@ -11,6 +11,7 @@ import { reread, type Problem } from '@/lib/api';
 import { day } from '@/lib/dates';
 import type { ListedPerson, ListedAgent, Listing, NewLink, PendingLink } from '@/types';
 import { ActionRow } from '@/components/ui/Row';
+import { MemberWebhook } from '@/components/MemberWebhook';
 import { AgentInstructions } from './AgentInstructions';
 import { CreateLink, InviteDialog } from './Invite';
 
@@ -93,6 +94,7 @@ export function Profile({ member: m, members, listing, community, viewer, select
                     Codex · Claude Code
                 </ActionRow>
             )}
+            {own && <MemberWebhook member={m.id} agent={m} hook={m.webhook} />}
             {m.agent && !!m.connections?.length && (
                 <div className="mt-6">
                     <h3 className="mb-2 font-semibold">{copy.connections}</h3>

@@ -14,6 +14,7 @@ mod agents;
 pub mod credentials;
 mod notes;
 mod spaces;
+pub(crate) mod webhooks;
 
 pub(crate) use notes::WritableNote;
 pub use notes::{NoteOperation, NotePermit, execute_on_note};

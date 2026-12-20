@@ -49,6 +49,7 @@ impl Operation for ChangeAgent {
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<()> {
         let mut agent = permit.target(&self).await?;
         let mut name = agent.member.name.clone();
+        let suspended = agent.paused || agent.blocked;
         match self.edit {
             Edit::Rename(next) if name != next => {
                 name = next;
@@ -62,6 +63,9 @@ impl Operation for ChangeAgent {
             }
             Edit::Remove => return remove(agent, permit.stamp()).await,
             _ => return Ok(()),
+        }
+        if suspended != (agent.paused || agent.blocked) {
+            super::webhooks::agent_access(agent.member_id, None).await?;
         }
         record(&agent, name, permit.stamp()).await
     }
@@ -85,6 +89,7 @@ async fn remove(mut agent: Agent, stamp: Stamp) -> laravel::Result<()> {
     let name = agent.member.name.clone();
     update!(agent { removed_at: stamp.at() }).await?;
     crate::access::credentials::end(agent.member_id, stamp).await?;
+    super::webhooks::agent_access(agent.member_id, Some(stamp)).await?;
     record(&agent, name, stamp).await
 }
 
@@ -152,7 +157,7 @@ async fn save(
         }
         (None, None) => return Ok(()),
     }
-    SpaceEvent::record(
+    let event = SpaceEvent::record(
         space_id,
         SpaceEventKind::AgentAccess,
         stamp.author(),
@@ -160,8 +165,8 @@ async fn save(
         Some(agent_id),
         Some(Change::Grant { from: old, to: next }),
     )
-    .await
-    .map(|_| ())
+    .await?;
+    super::webhooks::space_event(event).await
 }
 
 pub(super) enum Loss<'a> {
@@ -188,6 +193,7 @@ pub(super) async fn cut(space: Uuid, loss: Loss<'_>, stamp: Stamp) -> laravel::R
 
 #[derive(Serialize)]
 pub struct Listed {
+    webhook: Option<super::webhooks::Listed>,
     id: i64,
     owner_id: i64,
     name: String,
@@ -225,6 +231,7 @@ pub(super) async fn directory(
         .filter(|a| a.owner_id == viewer)
         .map(|a| a.member_id)
         .collect::<Vec<_>>();
+    let mut hooks = super::webhooks::listed(&owned).await?;
     let grants = AgentGrant::query()
         .filter(AgentGrant::agent_id.is_in(owned))
         .get()
@@ -245,6 +252,7 @@ pub(super) async fn directory(
     let listed = agents
         .into_iter()
         .map(|a| Listed {
+            webhook: hooks.remove(&a.member_id),
             id: a.member_id,
             owner_id: a.owner_id,
             name: a.member.name.clone(),

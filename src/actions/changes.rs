@@ -11,14 +11,20 @@ async fn next_position() -> laravel::Result<i64> {
         .ok_or_else(|| laravel::abort(500))
 }
 
-pub(super) async fn trash(event: SpaceEvent) -> laravel::Result<()> {
+pub(super) async fn trash(event: SpaceEvent, number: i64) -> laravel::Result<()> {
     let position = next_position().await?;
     db::table("note_changes")
         .insert(db::values! {
             position:position, space_id:event.space_id, event_id:event.id
         })
         .await?;
-    Ok(())
+    let kind = serde_json::to_value(event.kind)?;
+    super::webhooks::note(
+        event.space_id,
+        kind.as_str().ok_or_else(|| laravel::abort(500))?,
+        number,
+    )
+    .await
 }
 
 struct Entry<'a> {
@@ -39,6 +45,7 @@ impl Entry<'_> {
                 author:self.author, client:self.client, at:self.at, group_key:self.group, detail:db::Json(self.detail)
             })
             .await?;
+        super::webhooks::note(note.space_id, self.kind, note.number).await?;
         Ok(position)
     }
 }

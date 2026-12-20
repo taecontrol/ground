@@ -1,4 +1,6 @@
 mod support;
+#[path = "oauth/webhooks.rs"]
+mod webhooks;
 
 use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;

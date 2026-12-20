@@ -43,3 +43,4 @@ pub mod unattended_spaces;
 
 pub mod machines;
 pub mod oauth;
+pub mod webhooks;

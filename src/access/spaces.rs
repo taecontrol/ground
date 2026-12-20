@@ -226,7 +226,7 @@ pub(super) fn readable_by(person: i64) -> db::Builder {
         .select(["readable.id"])
 }
 
-fn active_entries() -> db::Builder {
+pub(super) fn active_entries() -> db::Builder {
     db::table("space_members as entry")
         .join("people as person", col("person.member_id").eq(col("entry.member_id")))
         .filter(col("person.removed_at").is_null())

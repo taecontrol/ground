@@ -374,7 +374,8 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                             tabIndex={-1}
                             onKeyDown={(event) => {
                                 if (
-                                    event.key === 'Escape' ||
+                                    (event.key === 'Escape' &&
+                                        !(event.target instanceof Element && event.target.closest('dialog'))) ||
                                     (event.key === 'ArrowLeft' && event.currentTarget === event.target)
                                 )
                                     back();

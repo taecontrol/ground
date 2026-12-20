@@ -6,6 +6,8 @@
 
 **Agent**: a member that is software, such as a chat bot or a coding agent. It has its own name, its own credentials, and an owner. It reaches only the Spaces it was added to, and never more than its owner can reach.
 
+**Webhook**: a public HTTPS destination that receives a signed notice for each change in the Spaces one member can read. A delivery identifies a single notice across retries.
+
 **Owner**: the person who created an agent and answers for it. When the owner leaves the community, their agents stop working.
 
 An **agent grant** gives one agent read or write access to one Space, subject to the owner's current access.

@@ -13,18 +13,20 @@ import { Inside } from '@/layouts/Inside';
 import { Outside } from '@/layouts/Outside';
 import { reread, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import type { Keyring, ListedSecurityEvent, SharedProps, Standing } from '@/types';
+import { MemberWebhook } from '@/components/MemberWebhook';
+import type { Webhook, Keyring, ListedSecurityEvent, SharedProps, Standing } from '@/types';
 
 const SECURITY = ['passkeys', 'link', 'history'];
 
 interface Props extends SharedProps, Keyring {
+    webhook: Webhook | null;
     standing: Standing;
     history: ListedSecurityEvent[];
 }
 
 export default function Account() {
     const { copy } = useLocale();
-    const { community, person, standing, passkeys, link, history } = usePage<Props>().props;
+    const { community, person, standing, webhook, passkeys, link, history } = usePage<Props>().props;
     const [confirming, setConfirming] = useState(false);
     const [problem, setProblem] = useState<'failure' | 'unconfirmed' | null>(null);
     const [left, setLeft] = useState<string | null>(null);
@@ -62,6 +64,7 @@ export default function Account() {
                         { icon: 'mail', term: copy.email, detail: person && <Email address={person.email} /> },
                     ]}
                 />
+                {person && <MemberWebhook member={person.id} hook={webhook} />}
                 <Passkeys passkeys={passkeys} link={link} reload={SECURITY} />
                 <SecurityHistory events={history} />
                 {!standing.alone && (
