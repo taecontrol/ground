@@ -72,3 +72,19 @@ test('after removal a refreshed list drops the Space, its selected note and its 
     expect(container.textContent).toContain('Invoice');
     expect(refresh).toHaveBeenCalledWith(['spaces']);
 });
+
+test('finishing the last card keeps the selected assignee until the filter is cleared', async () => {
+    vi.mocked(send).mockResolvedValue({ ok: true, status: 200, body: { person: 1, spaces, rows } });
+    const { container } = render(<WorkList person={1} />);
+    await vi.waitFor(() => expect(container.querySelectorAll('li')).toHaveLength(3));
+    const assignee = container.querySelectorAll('select')[1];
+    assignee.value = '3';
+    assignee.dispatchEvent(new Event('change', { bubbles: true }));
+    await vi.waitFor(() => expect(container.querySelectorAll('li')).toHaveLength(1));
+    vi.mocked(send).mockResolvedValue({ ok: true, status: 200, body: { person: 1, spaces, rows: rows.slice(0, 3) } });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(container.textContent).toContain('No cards match'));
+    expect(assignee.selectedOptions[0].textContent).toContain('Iris');
+    container.querySelector('button')!.click();
+    await vi.waitFor(() => expect(container.querySelectorAll('li')).toHaveLength(3));
+});

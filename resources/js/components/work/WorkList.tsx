@@ -100,7 +100,10 @@ export function WorkList({ person }: { person: number }) {
     const format = useMemo(() => new Intl.RelativeTimeFormat(locale, { style: 'narrow' }), [locale]);
     const { data, retry } = useWork(person);
     const [space, setSpace] = useState('');
-    const [assignee, setAssignee] = useState('mine');
+    const [{ assignee, source }, setFilter] = useState<{
+        assignee: string;
+        source?: Pick<WorkRow, 'space' | 'assignee'>;
+    }>({ assignee: 'mine' });
     const [reading, open] = useState<number>();
     const filters = useRef<HTMLDivElement>(null);
     const rows = data?.rows ?? [];
@@ -118,7 +121,14 @@ export function WorkList({ person }: { person: number }) {
         if (member.id !== person) memberOptions.set(String(member.id), assigneeLabel(member, copy));
     }
     if (data && space && !spaceOptions.has(space)) setSpace('');
-    if (data && assignee && !memberOptions.has(assignee)) setAssignee('mine');
+    if (data && source && !memberOptions.has(assignee)) {
+        if (spaceOptions.has(source.space)) memberOptions.set(assignee, assigneeLabel(source.assignee, copy));
+        else setFilter({ assignee: 'mine' });
+    }
+    function selectAssignee(value: string) {
+        const row = rows.find((row) => String(row.assignee.id) === value);
+        setFilter({ assignee: value, source: row && { space: row.space, assignee: row.assignee } });
+    }
     const matching = rows.filter((row) => {
         if (space && row.space !== space) return false;
         if (assignee === 'mine') return row.assignee.id === person || row.own_agent;
@@ -143,7 +153,7 @@ export function WorkList({ person }: { person: number }) {
                                 label={copy.workAssignees}
                                 options={memberOptions}
                                 value={assignee}
-                                onChange={setAssignee}
+                                onChange={selectAssignee}
                             />
                         </div>
                     )}
@@ -211,7 +221,7 @@ export function WorkList({ person }: { person: number }) {
                             variant="link"
                             onClick={() => {
                                 setSpace('');
-                                setAssignee('');
+                                selectAssignee('');
                                 filters.current?.querySelector('select')?.focus();
                             }}
                         >
