@@ -216,5 +216,6 @@ test('the reply on an open note follows a new card revision even when the text i
     await page.getByLabelText('Your reply').fill('Yes');
     show(reader(card(2, ana, '2027-01-05')));
     await vi.waitFor(() => expect(container.textContent).toContain(en.replyNoteChanged));
+    expect(document.activeElement).toBe(container.querySelector('textarea[data-draft]'));
     await page.getByRole('button', { name: 'Discard draft' }).click();
 });

@@ -100,10 +100,6 @@ function Proposal({ p }: { p: Props }) {
     const { row, changed, original } = p;
     const oldProposal = original.proposal;
     const different = oldProposal !== row.proposal;
-    const heading = useRef<HTMLHeadingElement>(null);
-    useLayoutEffect(() => {
-        if (changed) heading.current?.focus();
-    }, [changed, row.revision, p.version]);
     if (changed) {
         const part = difference(oldProposal ?? '', row.proposal ?? '');
         return (
@@ -112,9 +108,8 @@ function Proposal({ p }: { p: Props }) {
                 className="mt-4 rounded-field border border-blue bg-white px-4 py-3.5 motion-safe:animate-[open_200ms_ease-out_both]"
             >
                 <h3
-                    ref={heading}
+                    role="status"
                     id="proposal-changed"
-                    tabIndex={-1}
                     className="flex items-start gap-2 text-[16px] leading-[1.4] font-semibold text-blue outline-none"
                 >
                     <Icon name="info" className="mt-0.5 flex-none" />
@@ -309,8 +304,8 @@ export function Workspace({ p, note }: { p: Props; note: ReactNode }) {
         }
     }
     useLayoutEffect(() => {
-        if (!p.changed) focusDraft();
-    }, [large, p.changed]);
+        focusDraft();
+    }, [large]);
     const where = (
         <span className="flex min-w-0 items-center gap-2 text-[14px] font-medium text-sub">
             <span className="truncate">{row.space}</span>

@@ -194,3 +194,60 @@ test('a draft belongs to one request and a new proposal needs an explicit confir
         ]),
     );
 });
+
+test('a reply saved just before going offline is confirmed from history when the request disappears', async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    await page.viewport(1440, 900);
+    const row = {
+        number: 74,
+        revision: 3,
+        start_revision: 1,
+        sender: { id: 2, kind: 'agent', name: 'Faro' },
+        explicit: true,
+        message: 'Send?',
+        proposal: null,
+        title: 'Quote',
+    };
+    const note = {
+        number: 74,
+        can_write: true,
+        text_version: 2,
+        card: { version: 0, value: null },
+        origin: row.sender,
+        body: '',
+        tags: [],
+        citations: [],
+    };
+    const log = {
+        recipient: 1,
+        author: 1,
+        action: 'replied',
+        reply_to_revision: 3,
+        reply: 'Go ahead',
+        text_version: 2,
+        card_version: 0,
+    };
+    let offline = false;
+    let posted = 0;
+    vi.mocked(send).mockImplementation(async (method, path) => {
+        if (method === 'post') {
+            posted++;
+            offline = true;
+        }
+        if (offline) return { ok: false, status: 0, body: null };
+        const body = path.endsWith('/versions')
+            ? { person: 1, requests: [log] }
+            : { person: 1, today: '2027-01-01', rows: posted ? [] : [row], snoozed: [], note: posted ? null : note };
+        return { ok: true, status: 200, body };
+    });
+    const { container } = render(<Inbox person={1}>{null}</Inbox>);
+    await page.getByRole('button', { name: 'Reply to Faro…' }).click();
+    await page.getByLabelText('Your reply').fill('Go ahead');
+    await page.getByRole('button', { name: 'Send reply' }).click();
+    await vi.waitFor(() => expect(container.textContent).toContain('couldn’t confirm'));
+    offline = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(container.textContent).toContain('You replied'));
+    expect(posted).toBe(1);
+});

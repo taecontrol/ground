@@ -175,7 +175,8 @@ export function ReplyStatus({ state }: { state: ReplyState }) {
             {state.closed.map((d) => (
                 <div key={d.number + '-' + d.start} className="max-h-60 overflow-auto border-b border-rule p-4">
                     <p role="status" className="text-[15px]">
-                        {copy.replyClosed}
+                        {fill(copy.noteNumber, { n: String(d.number) })} ·{' '}
+                        {d.failed ? copy.replyFailed : copy.replyClosed}
                     </p>
                     <textarea
                         className="mt-2 w-full rounded-field border border-edge p-2"
@@ -184,6 +185,11 @@ export function ReplyStatus({ state }: { state: ReplyState }) {
                         value={d.text}
                         onFocus={(e) => e.target.select()}
                     />
+                    {d.failed && (
+                        <Button variant="link" onClick={() => void state.check(d)}>
+                            {copy.replyCheck}
+                        </Button>
+                    )}
                     <Button variant="ghost" onClick={() => state.discard(d)}>
                         {copy.replyDiscard}
                     </Button>
