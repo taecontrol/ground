@@ -1,3 +1,4 @@
+import { router } from '@inertiajs/react';
 import { send } from '@/lib/api';
 import type { Locale, PersonalRequest } from '@/types';
 
@@ -23,14 +24,16 @@ export function dateLabel(date: string, today: string, locale: Locale, full = fa
     });
 }
 
-export function writeRequest(
+export async function writeRequest(
     number: number,
     { person, revision }: Pick<PersonalRequest, 'person' | 'revision'>,
     action: Action,
 ) {
     const method = action === 'clear' ? 'delete' : action === 'save' ? 'post' : 'put';
     const until = typeof action === 'object' ? action.until : action === 'return' ? 'now' : undefined;
-    return send(method, '/inbox/' + number, { person, revision, until }, {}, AbortSignal.timeout(15000));
+    const result = await send(method, '/inbox/' + number, { person, revision, until }, {}, AbortSignal.timeout(15000));
+    router.clearHistory();
+    return result;
 }
 
 export function failure(

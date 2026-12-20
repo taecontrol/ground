@@ -172,18 +172,23 @@ export function Inbox({ person, children }: { person: number; children: ReactNod
     const active = useRef<HTMLButtonElement>(null);
     const toggle = useRef<HTMLButtonElement>(null);
     const backButton = useRef<HTMLButtonElement>(null);
-    const previous = useRef<number>(undefined);
+    const previous = useRef<{ id?: number; reading: boolean; until?: string | null }>({ reading: false });
     const id = selected?.number;
+    const returnDay = selected?.until;
     const error = problem?.number === id ? problem : undefined;
     useLayoutEffect(() => {
-        if (busy || error?.date) return;
-        if (reading) backButton.current?.focus();
-        else if (previous.current !== undefined && previous.current !== id) {
+        if (busy) return;
+        const last = previous.current;
+        if (reading) {
+            if (!last.reading && !error?.date) backButton.current?.focus();
+        } else if (last.reading || (last.id !== undefined && (last.id !== id || last.until !== returnDay))) {
             setDetail(undefined);
-            (active.current ?? toggle.current)?.focus();
+            const target = active.current ?? toggle.current;
+            target?.focus({ preventScroll: true });
+            target?.closest('li')?.scrollIntoView({ block: 'nearest' });
         }
-        previous.current = id;
-    }, [id, reading, busy, error?.date]);
+        previous.current = { id, reading, until: returnDay };
+    }, [id, reading, busy, error?.date, returnDay]);
     useLayoutEffect(() => {
         if (split) active.current?.closest('li')?.scrollIntoView({ block: 'nearest' });
     }, [split, id, error, selected?.until]);
@@ -212,11 +217,6 @@ export function Inbox({ person, children }: { person: number; children: ReactNod
     const day = (date: string, full = false) => dateLabel(date, today, locale, full);
     function back() {
         setDetail(undefined);
-        requestAnimationFrame(() => {
-            const target = active.current ?? toggle.current;
-            target?.focus({ preventScroll: true });
-            target?.closest('li')?.scrollIntoView({ block: 'nearest' });
-        });
     }
     async function submit(action: Action) {
         if (!selected) return;

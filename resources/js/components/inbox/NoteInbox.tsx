@@ -1,4 +1,3 @@
-import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import { refresh } from '@/lib/api';
 import type { PersonalRequest, ShownNote } from '@/types';
@@ -13,7 +12,6 @@ export function NoteInbox({ number, request, due }: { number: number; request: P
         setPending(action);
         report(undefined);
         await writeRequest(number, request, action);
-        router.clearHistory();
         const fresh = await refresh<{ note: ShownNote | null }>(['space', 'notes', 'note']);
         const current = fresh?.note?.inbox;
         if (current && current.person !== request.person) return window.location.reload();

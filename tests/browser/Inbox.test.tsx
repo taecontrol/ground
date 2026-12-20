@@ -1,3 +1,5 @@
+import { page } from 'vite-plus/test/browser';
+import { Inbox } from '@/components/inbox/Inbox';
 import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { useInbox } from '@/components/inbox/useInbox';
 import { send } from '@/lib/api';
@@ -73,4 +75,48 @@ test('a lost snooze response still opens the next current note without waiting f
     await vi.waitFor(() => expect(container.querySelector('output')?.textContent).toBe('Quote'));
     container.querySelector('button')!.click();
     await vi.waitFor(() => expect(container.querySelector('output')?.textContent).toBe('Review cover'));
+});
+
+test('returning a snoozed request on a phone focuses its row when the list reappears', async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    await page.viewport(390, 844);
+    const row = {
+        number: 42,
+        revision: 1,
+        until: '2027-01-02',
+        sender: { id: 1, name: 'Ana', kind: 'person' },
+        title: 'Quote',
+        space: 'Printing',
+    };
+    const inbox = { person: 1, today: '2027-01-01', note: null };
+    const later = { ...inbox, rows: [], snoozed: [row] };
+    const current = { ...inbox, rows: [{ ...row, revision: 2, until: null }], snoozed: [] };
+    let returned = false;
+    vi.mocked(send).mockImplementation(async (method) => {
+        if (method === 'put') returned = true;
+        return { ok: true, status: 200, body: returned ? current : later };
+    });
+    const { container } = render(<Inbox person={1}>{null}</Inbox>);
+    const button = async (label: string) => {
+        const find = () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent.includes(label));
+        await vi.waitFor(() => expect(find()).toBeDefined());
+        return find()!;
+    };
+    (await button('Snoozed')).click();
+    (await button('Quote')).click();
+    const restore = await button('Return to inbox');
+    const focusWhenVisible = new Promise<Element | null>((resolve) => {
+        const observer = new MutationObserver(() => {
+            if (!container.querySelector('header h1')) return;
+            observer.disconnect();
+            resolve(document.activeElement);
+        });
+        observer.observe(container, { subtree: true, childList: true });
+    });
+    restore.focus();
+    restore.click();
+    const focus = await focusWhenVisible;
+    expect(focus?.tagName).toBe('BUTTON');
+    expect(focus).toBe(container.querySelector('li button'));
 });
