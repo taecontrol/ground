@@ -319,7 +319,6 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                 {state.finished && rows.length > 0 && (
                     <Button
                         variant="link"
-                        size="sm"
                         className={cn(
                             'ml-1 self-start',
                             hidden &&

@@ -115,7 +115,6 @@ export function Profile({ member: m, members, listing, community, viewer, select
                             </div>
                             <Button
                                 variant="ghost"
-                                size="sm"
                                 className="text-red hover:bg-blush"
                                 aria-label={fill(copy.revokeNamed, { name: c.name, destination: c.destination })}
                                 pendingAnnouncement={copy.revokeConnection}
@@ -189,12 +188,11 @@ export function Profile({ member: m, members, listing, community, viewer, select
                 <div className="mt-4 flex flex-wrap gap-1.5 border-t border-rule pt-4">
                     {own && (
                         <>
-                            <Button size="sm" variant="link" onClick={() => open({ kind: 'rename', member: m })}>
+                            <Button variant="link" onClick={() => open({ kind: 'rename', member: m })}>
                                 <Icon name="pencil" className="size-4" />
                                 {copy.renameAgent}
                             </Button>
                             <Button
-                                size="sm"
                                 variant="link"
                                 pendingAnnouncement={m.paused ? copy.resumeAgent : copy.pauseAgent}
                                 onClick={() => mutate(m.paused ? 'delete' : 'put', path + '/pause')}
@@ -205,7 +203,6 @@ export function Profile({ member: m, members, listing, community, viewer, select
                     )}
                     {admin && (
                         <Button
-                            size="sm"
                             variant="link"
                             pendingAnnouncement={m.blocked ? copy.unblockAgent : copy.blockAgent}
                             onClick={() => mutate(m.blocked ? 'delete' : 'put', path + '/block')}
@@ -214,7 +211,6 @@ export function Profile({ member: m, members, listing, community, viewer, select
                         </Button>
                     )}
                     <Button
-                        size="sm"
                         variant="ghost"
                         className="text-red hover:bg-blush"
                         onClick={() => open({ kind: 'remove', member: m })}
@@ -226,7 +222,6 @@ export function Profile({ member: m, members, listing, community, viewer, select
             {admin && !m.agent && !(m.is_you && listing.only_admin) && (
                 <div className="mt-5 flex flex-wrap gap-2 border-t border-rule pt-4">
                     <Button
-                        size="sm"
                         variant="link"
                         onClick={() => mutate(m.is_admin ? 'delete' : 'post', '/people/' + m.id + '/admin')}
                     >
@@ -234,7 +229,6 @@ export function Profile({ member: m, members, listing, community, viewer, select
                     </Button>
                     {!m.is_you && (
                         <Button
-                            size="sm"
                             variant="ghost"
                             className="text-red hover:bg-blush"
                             onClick={() => open({ kind: 'remove', member: m })}
@@ -418,9 +412,7 @@ export function MemberDialog({ action, listing, community, open, mutate, busy, p
                             {fill(copy.linkBy, { name: link.created_by })}
                             <span className="block text-[14px] text-sub">{dates(link)}</span>
                         </span>
-                        <Button size="sm" onClick={() => open({ kind: 'revoke', link })}>
-                            {copy.revoke}
-                        </Button>
+                        <Button onClick={() => open({ kind: 'revoke', link })}>{copy.revoke}</Button>
                     </div>
                 ))
             ) : (

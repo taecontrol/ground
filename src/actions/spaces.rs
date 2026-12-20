@@ -14,7 +14,8 @@ use crate::actions::{
     attachments, notes, trash,
 };
 use crate::models::{
-    Change, MemberKind, Note, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, SpacePurge, Visibility,
+    Agent, AgentGrant, Change, MemberKind, Note, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, SpacePurge,
+    Visibility,
 };
 
 #[derive(Serialize)]
@@ -248,6 +249,18 @@ pub struct OnList {
 }
 
 #[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Candidate {
+    Person(OnList),
+    Agent {
+        id: i64,
+        name: String,
+        paused: bool,
+        blocked: bool,
+    },
+}
+
+#[derive(Serialize)]
 #[serde(untagged)]
 pub enum LineKind {
     Recorded(SpaceEventKind),
@@ -276,7 +289,7 @@ pub struct Shown {
     pub can_keep: bool,
     pub people: Vec<OnList>,
     pub agents: Vec<agents::InSpace>,
-    pub candidates: Option<Vec<OnList>>,
+    pub candidates: Option<Vec<Candidate>>,
     pub history: Option<Vec<HistoryLine>>,
     pub trash_count: Option<u64>,
     pub trash: Option<Vec<trash::Trashed>>,
@@ -321,10 +334,31 @@ impl SpaceOperation for ShowSpace {
             })
             .collect();
         people.sort_by_key(|person| person.name.to_lowercase());
-        let candidates = adding.then(|| {
+        let candidates = if adding {
             let listed: HashSet<_> = permit.people().iter().copied().collect();
-            people.extract_if(.., |person| !listed.contains(&person.id)).collect()
-        });
+            let others = people
+                .extract_if(.., |person| !listed.contains(&person.id))
+                .map(Candidate::Person);
+            let grants = AgentGrant::query().filter(AgentGrant::space_id.eq(self.space));
+            let agents = Agent::query()
+                .with(Agent::member)
+                .filter(Agent::owner_id.eq(viewer) & Agent::removed_at.is_null())
+                .filter(Agent::member_id.is_not_in(grants.select_column(AgentGrant::agent_id)))
+                .get()
+                .await?;
+            Some(
+                others
+                    .chain(agents.into_iter().map(|agent| Candidate::Agent {
+                        id: agent.member_id,
+                        name: agent.member.name.clone(),
+                        paused: agent.paused,
+                        blocked: agent.blocked,
+                    }))
+                    .collect(),
+            )
+        } else {
+            None
+        };
         let history = if self.panel == Some(Panel::History) {
             Some(history(permit.space().id).await?)
         } else {

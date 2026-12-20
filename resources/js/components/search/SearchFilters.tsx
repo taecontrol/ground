@@ -59,20 +59,16 @@ export function SearchFilters({ query, choices, expanded, toggle, change, clear 
             <div className="flex items-center justify-between px-3.5 py-1 max-md:px-2.5">
                 <Button
                     variant="ghost"
-                    size="sm"
                     aria-expanded={expanded}
                     aria-controls="search-filters"
-                    className={cn(
-                        'gap-1 px-2.5 text-[15px] max-md:min-h-11',
-                        (expanded || active.length > 0) && 'text-blue',
-                    )}
+                    className={cn('gap-1 px-2.5', (expanded || active.length > 0) && 'text-blue')}
                     onClick={toggle}
                 >
                     {copy.searchFilters}
                     <Icon name="expand" className={cn('size-4', expanded && 'rotate-180')} />
                 </Button>
                 {active.length > 0 && (
-                    <Button variant="link" size="sm" className="px-2.5 text-[15px] max-md:min-h-11" onClick={clear}>
+                    <Button variant="link" className="px-2.5" onClick={clear}>
                         {copy.clearFilters}
                     </Button>
                 )}

@@ -67,7 +67,6 @@ export function TrashList({
                             <div className="mt-3 flex flex-wrap gap-1">
                                 <Button
                                     variant="secondary"
-                                    size="sm"
                                     aria-label={fill(copy.restoreNote, { n })}
                                     pendingAnnouncement={copy.restore}
                                     onClick={() => onRestore(entry.number)}
@@ -77,7 +76,6 @@ export function TrashList({
                                 </Button>
                                 <Button
                                     variant="ghost"
-                                    size="sm"
                                     data-purge={entry.number}
                                     className="text-red hover:bg-blush"
                                     aria-label={fill(copy.purgeNote, { n })}
@@ -122,7 +120,6 @@ export function MovedNotice({ number, onUndo }: { number: number; onUndo: () => 
             <Button
                 ref={undo}
                 variant="ghost"
-                size="sm"
                 className="flex-none text-blue hover:bg-selected"
                 pendingAnnouncement={copy.undo}
                 onClick={onUndo}
@@ -169,7 +166,6 @@ export function TrashedBand({
                 <div className="flex max-w-full flex-wrap gap-1.5">
                     <Button
                         variant="primary"
-                        size="sm"
                         aria-label={fill(copy.restoreNote, { n })}
                         pendingAnnouncement={copy.restore}
                         onClick={onRestore}
@@ -179,7 +175,6 @@ export function TrashedBand({
                     </Button>
                     <Button
                         variant="ghost"
-                        size="sm"
                         className="text-red hover:bg-blush"
                         aria-label={fill(copy.purgeNote, { n })}
                         onClick={onPurge}

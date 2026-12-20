@@ -125,7 +125,6 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
                                 ) : (
                                     <Button
                                         variant="secondary"
-                                        size="sm"
                                         className="w-full text-blue"
                                         aria-label={fill(copy.joinNamed, { name: space.name })}
                                         pendingAnnouncement={copy.join}
@@ -168,7 +167,6 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
                     {unseen &&
                         (unseen.unattended > 0 ? (
                             <Button
-                                size="sm"
                                 variant="ghost"
                                 className="flex-wrap justify-start gap-1.5 px-2 text-left font-medium hover:bg-hover"
                                 href="/spaces/unattended"
@@ -189,7 +187,6 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
                         ))}
                     {browsing.has_deleted && (
                         <Button
-                            size="sm"
                             variant="ghost"
                             className="ml-auto px-2 font-medium hover:bg-hover"
                             href="/spaces/deleted"

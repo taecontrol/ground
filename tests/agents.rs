@@ -31,6 +31,55 @@ async fn grant(app: &Application, owner: &TestResponse, space: &str, agent: i64,
 }
 
 #[laravel::test]
+async fn adding_members_offers_only_my_agents_without_access_to_this_space(app: Application) -> laravel::Result<()> {
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let other = support::sign_in(&app, &support::person("Li Wei", "li@acme.example", false).await?).await;
+    let sales = space(&app, &owner, "open").await;
+    let path = format!("/spaces/{sales}/people/new");
+    let atlas = agent(&app, &owner).await;
+    agent(&app, &other).await;
+    let retired = agent(&app, &owner).await;
+    app.delete(format!("/agents/{retired}"))
+        .with_cookies_from(&owner)
+        .await
+        .assert_no_content();
+    app.put(format!("/agents/{atlas}/pause"))
+        .with_cookies_from(&owner)
+        .await
+        .assert_no_content();
+    app.put(format!("/agents/{atlas}/block"))
+        .with_cookies_from(&owner)
+        .await
+        .assert_no_content();
+
+    app.get(&path)
+        .with_cookies_from(&other)
+        .await
+        .assert_inertia()
+        .equals("space.candidates", json!(null));
+    app.get(&path)
+        .with_cookies_from(&owner)
+        .await
+        .assert_inertia()
+        .has_count("space.candidates", 2)
+        .equals("space.candidates.0.name", "Li Wei")
+        .equals(
+            "space.candidates.1",
+            json!({"kind":"agent","id":atlas,"name":"Atlas","paused":true,"blocked":true}),
+        );
+    app.assert_database_count("agent_grants", 0).await;
+
+    grant(&app, &owner, &sales, atlas, "read").await.assert_no_content();
+    app.get(&path)
+        .with_cookies_from(&owner)
+        .await
+        .assert_inertia()
+        .has_count("space.candidates", 1)
+        .equals("space.agents.0.access", "read");
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_first_person_can_create_several_agents_with_no_implicit_access(app: Application) -> laravel::Result<()> {
     let ana = support::community().await?;
     let owner = support::sign_in(&app, &ana).await;
