@@ -353,7 +353,7 @@ export function NoteHistory({ note, onClose, cards }: Props) {
                     <div className="motion-safe:animate-pulse m-7 h-20 rounded-small bg-tint" />
                 )}
             </div>
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-rule px-5 py-3 max-[998px]:empty:hidden min-[998px]:col-start-2 min-[998px]:row-start-1 min-[998px]:border-t-0 min-[998px]:border-b max-[998px]:[@media(max-height:520px)]:sticky max-[998px]:[@media(max-height:520px)]:bottom-0 max-[998px]:[@media(max-height:520px)]:bg-white">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-rule px-5 py-3 max-[998px]:empty:hidden min-[998px]:col-start-2 min-[998px]:row-start-1 min-[998px]:border-t-0 min-[998px]:border-b max-[998px]:[@media(max-height:520px)]:sticky max-[998px]:[@media(max-height:520px)]:bottom-0 max-[998px]:[@media(max-height:520px)]:bg-surface">
                 {(failed || unconfirmed || session?.saving === 'retrying') && (
                     <span role="alert" className="text-[14px] text-red">
                         {session?.saving === 'retrying' ? copy.restoreRetrying : copy.restoreFailed}

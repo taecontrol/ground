@@ -30,7 +30,7 @@ export function CategoryIcon({ category, label }: { category: CardState['categor
                 <path
                     d="m8 12 2.7 2.7 5.3-5.4"
                     fill="none"
-                    stroke="white"
+                    stroke="var(--color-surface)"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                     strokeWidth="1.9"

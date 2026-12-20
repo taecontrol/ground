@@ -56,7 +56,7 @@ export function Tabs<Id extends string>({ label, tabs, selected, controls, onSel
                         segmented
                             ? [
                                   segmentSize,
-                                  'gap-[5px] rounded-small px-2.5 text-[14px] font-medium text-sub hover:text-blue aria-selected:bg-white aria-selected:font-semibold aria-selected:text-blue aria-selected:shadow-sm max-md:px-[9px] @max-[30rem]:px-[8px]',
+                                  'gap-[5px] rounded-small px-2.5 text-[14px] font-medium text-sub hover:text-blue aria-selected:bg-surface aria-selected:font-semibold aria-selected:text-blue aria-selected:shadow-sm max-md:px-[9px] @max-[30rem]:px-[8px]',
                               ]
                             : [
                                   'relative h-[46px] rounded-none text-[15px] font-medium text-sub hover:text-blue',

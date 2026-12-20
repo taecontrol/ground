@@ -245,7 +245,7 @@ function Code({ text }: { text: string }) {
         <svg
             role="img"
             aria-label={copy.linkScan}
-            className="mx-auto mt-1 h-auto max-w-full"
+            className="mx-auto mt-1 h-auto max-w-full bg-white text-night"
             width={size * 4}
             height={size * 4}
             viewBox={`${-QUIET_ZONE} ${-QUIET_ZONE} ${size} ${size}`}

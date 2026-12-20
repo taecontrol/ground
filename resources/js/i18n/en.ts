@@ -1,4 +1,9 @@
 export const en = {
+    language: 'Language',
+    theme: 'Theme',
+    system: 'System',
+    light: 'Light',
+    dark: 'Dark',
     replyTo: 'Reply to {name}…',
     replyTitle: 'Reply to {name}',
     replyDraft: 'Draft',

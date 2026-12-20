@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { ThemeSwitch } from '@/components/ThemeSwitch';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { pressable } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -80,7 +81,10 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
             >
                 <Icon
                     name="user"
-                    className={cn('size-[34px] rounded-full bg-sky p-[7px] text-blue', 'group-aria-expanded:bg-white')}
+                    className={cn(
+                        'size-[34px] rounded-full bg-sky p-[7px] text-blue',
+                        'group-aria-expanded:bg-surface',
+                    )}
                 />
                 <span className="flex-1 max-md:hidden">
                     {name}
@@ -95,7 +99,7 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
             <div
                 id="account-menu"
                 className={cn(
-                    'absolute bottom-full left-0 z-2 w-[266px] rounded-[19px] border border-edge bg-white p-1.5',
+                    'absolute bottom-full left-0 z-2 max-h-[calc(100dvh-90px)] w-[282px] max-w-[calc(100vw-20px)] overflow-y-auto rounded-[19px] border border-edge bg-raised p-1.5',
                     'shadow-[0_8px_26px_#152a501c,0_2px_4px_#182b4710]',
                     'max-md:top-[calc(100%+6px)] max-md:right-0 max-md:bottom-auto max-md:left-auto',
                     open && 'motion-safe:animate-[open_150ms_both]',
@@ -108,7 +112,10 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
                 <MenuItem icon="info" href="/about" prefetch onClick={() => setOpen(false)}>
                     {copy.about}
                 </MenuItem>
-                <LanguageSwitch surface="inside" />
+                <div className="my-[3px] flex items-center justify-between gap-3 border-y border-rule px-1 py-[9px]">
+                    <LanguageSwitch surface="inside" />
+                    <ThemeSwitch />
+                </div>
                 <MenuItem icon="exit" href="/sign-out" method="post" onNetworkError={() => window.location.assign('/')}>
                     {copy.signOut}
                 </MenuItem>

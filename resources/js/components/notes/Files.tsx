@@ -209,7 +209,7 @@ export function FilePicker({ ref, onFiles }: { ref: Ref<HTMLInputElement>; onFil
 }
 
 const slip =
-    'group/slip relative flex min-h-16 min-w-0 items-center gap-3 rounded-field border border-rule bg-white py-2 pr-1.5 pl-2';
+    'group/slip relative flex min-h-16 min-w-0 items-center gap-3 rounded-field border border-rule bg-surface py-2 pr-1.5 pl-2';
 
 function FileSlip({
     number,
@@ -517,11 +517,11 @@ export function DropVeil() {
     return (
         <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-20 bg-white p-3 motion-safe:animate-[veil_120ms_ease-out_both] [@media(pointer:coarse)]:hidden"
+            className="pointer-events-none absolute inset-0 z-20 bg-surface p-3 motion-safe:animate-[veil_120ms_ease-out_both] [@media(pointer:coarse)]:hidden"
         >
             <div className="grid size-full place-items-center rounded-pane border-2 border-dashed border-blue bg-sky">
                 <div className="flex flex-col items-center gap-3 text-center">
-                    <span className="grid size-14 place-items-center rounded-field bg-white text-blue shadow-[0_8px_26px_#152a501c]">
+                    <span className="grid size-14 place-items-center rounded-field bg-surface text-blue shadow-[0_8px_26px_#152a501c]">
                         <Icon name="clip" className="size-7" />
                     </span>
                     <span className="text-[20px] font-bold tracking-[-0.02em] text-ink">{copy.dropToAttach}</span>

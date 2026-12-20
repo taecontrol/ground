@@ -10,7 +10,7 @@ import { deleteRow, markDoomed, type Doomed, type Editor } from './editor';
 import { Glyph } from './Glyph';
 import { slashStore } from './slash';
 
-export const floating = 'rounded-[19px] border border-edge bg-white shadow-[0_8px_26px_#152a501c,0_2px_4px_#182b4710]';
+export const floating = 'rounded-[19px] border border-edge bg-raised shadow-[0_8px_26px_#152a501c,0_2px_4px_#182b4710]';
 
 export const option = 'cursor-pointer rounded-button aria-selected:bg-hover';
 
@@ -83,7 +83,7 @@ export function SlashMenu({ editor }: { editor: Editor }) {
                         onPointerMove={() => slashStore.point(place)}
                         onClick={() => slash.choose(block)}
                     >
-                        <span className="grid size-9 flex-none place-items-center rounded-small border border-rule bg-white text-ink">
+                        <span className="grid size-9 flex-none place-items-center rounded-small border border-rule bg-raised text-ink">
                             <Glyph name={block.glyph} className="size-[18px]" />
                         </span>
                         <span className="flex min-w-0 flex-1 flex-col leading-[1.25]">
@@ -178,7 +178,7 @@ export function FormatButton({ editor }: { editor: Editor }) {
     return createPortal(
         <div
             ref={bar}
-            className="fixed inset-x-0 bottom-0 z-40 flex justify-end border-t border-rule bg-white px-3 py-1.5"
+            className="fixed inset-x-0 bottom-0 z-40 flex justify-end border-t border-rule bg-raised px-3 py-1.5"
         >
             <button
                 type="button"
@@ -276,7 +276,7 @@ export function TableBar({ editor }: { editor: Editor }) {
                 role="toolbar"
                 aria-label={copy.blockTable}
                 aria-keyshortcuts="Alt+F10"
-                className="relative flex items-center gap-0.5 rounded-button border border-edge bg-white p-[3px] shadow-[0_4px_14px_#152a5018]"
+                className="relative flex items-center gap-0.5 rounded-button border border-edge bg-raised p-[3px] shadow-[0_4px_14px_#152a5018]"
                 onPointerDown={(event) => event.preventDefault()}
                 onBlur={(event) => {
                     if (!event.currentTarget.contains(event.relatedTarget)) setMore(false);

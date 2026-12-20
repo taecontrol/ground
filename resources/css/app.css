@@ -34,27 +34,38 @@
     --font-weight-extrabold: 650;
 
     --color-*: initial;
+    --color-plate: light-dark(#edf2ff, #172c55);
+    --color-plate-edge: light-dark(#99affc, #284eaa);
+    --color-plate-middle: light-dark(#5278ff, #214fda);
+    --color-plate-accent: light-dark(#bdcdff, #3657a3);
+    --color-plate-top: light-dark(#d6e0ff, #1c3260);
     --color-white: #fff;
-    --color-ink: #172035;
-    --color-sub: #47556d;
-    --color-blue: #214fda;
-    --color-rule: #d2dae8;
-    --color-edge: #c3cfe1;
-    --color-tint: #f3f6fc;
-    --color-canvas: #edf1f8;
-    --color-hover: #e2e9f6;
-    --color-selected: #dce5f5;
-    --color-ocean: #2146ed;
-    --color-sky: #e2edff;
+    --color-surface: light-dark(#fff, #090c12);
+    --color-raised: light-dark(#fff, #1b212e);
+    --color-action: light-dark(#214fda, #4168e1);
+    --color-action-hover: light-dark(#1536c7, #3459ce);
+    --color-danger: light-dark(#931a32, #c73852);
+    --color-scrim: light-dark(#17203559, #020611a6);
+    --color-ink: light-dark(#172035, #f4f7ff);
+    --color-sub: light-dark(#47556d, #b6c0d2);
+    --color-blue: light-dark(#214fda, #87adff);
+    --color-rule: light-dark(#d2dae8, #262e3c);
+    --color-edge: light-dark(#c3cfe1, #444f66);
+    --color-tint: light-dark(#f3f6fc, #161b24);
+    --color-canvas: light-dark(#edf1f8, #030507);
+    --color-hover: light-dark(#e2e9f6, #202d45);
+    --color-selected: light-dark(#dce5f5, #1c3260);
+    --color-ocean: light-dark(#2146ed, #142d9f);
+    --color-sky: light-dark(#e2edff, #172c55);
     --color-night: #122470;
-    --color-deep: #10267f;
-    --color-field: #1536c7;
-    --color-shade: #1231b8;
+    --color-deep: light-dark(#10267f, #bad0ff);
+    --color-field: light-dark(#1536c7, #11267d);
+    --color-shade: light-dark(#1231b8, #091b67);
     --color-amber: #ffdb79;
     --color-mint: #adffd6;
-    --color-red: #931a32;
-    --color-blush: #fff0ed;
-    --color-focus: #1841ba;
+    --color-red: light-dark(#931a32, #ff9ba8);
+    --color-blush: light-dark(#fff0ed, #42232f);
+    --color-focus: light-dark(#1841ba, #a7c7ff);
 
     --radius-*: initial;
     --radius-small: 10px;
@@ -76,14 +87,30 @@
 @custom-variant shallow (@container (height < 510px) and (width >= 540px));
 
 @utility bg-dots {
-    background: radial-gradient(circle, #adbfdb 0.85px, transparent 1.15px) center / 16px 16px;
+    background: radial-gradient(circle, light-dark(#adbfdb, #405272) 0.85px, transparent 1.15px) center / 16px 16px;
 }
 
 @layer base {
     :root {
+        color-scheme: light dark;
         color: var(--color-ink);
         background: var(--color-canvas);
         font: 16px/1.5 var(--font-sans);
+    }
+
+    :root[data-theme='light'] {
+        color-scheme: light;
+    }
+
+    :root[data-theme='dark'] {
+        color-scheme: dark;
+    }
+
+    [data-scene] {
+        --color-sky: #e2edff;
+        --color-deep: light-dark(#10267f, #0b1b5e);
+        --color-surface: #fff;
+        --color-tint: #f3f6fc;
     }
 
     #app {

@@ -14,7 +14,7 @@ interface Props {
 }
 
 const field =
-    'mt-1 block h-10 w-full min-w-0 rounded-small border border-edge bg-white px-2.5 text-[15px] font-normal text-ink hover:border-sub focus-visible:outline-blue max-md:h-11 max-md:px-1.5 max-md:text-[16px]';
+    'mt-1 block h-10 w-full min-w-0 rounded-small border border-edge bg-surface px-2.5 text-[15px] font-normal text-ink hover:border-sub focus-visible:outline-blue max-md:h-11 max-md:px-1.5 max-md:text-[16px]';
 
 export function SearchFilters({ query, choices, expanded, toggle, change, clear }: Props) {
     const { copy, locale } = useLocale();
