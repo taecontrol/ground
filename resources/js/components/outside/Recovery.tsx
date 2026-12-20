@@ -193,7 +193,7 @@ function Waiting({ reference }: { reference: string }) {
                     {reference}
                 </code>
                 <Button
-                    variant="outline"
+                    variant="field"
                     className="min-w-27 gap-2 border-0 px-3 text-field max-xs:min-w-24"
                     onClick={share}
                 >

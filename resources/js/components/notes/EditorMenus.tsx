@@ -1,7 +1,7 @@
 import { BubbleMenu, FloatingMenu } from '@tiptap/react/menus';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { pressable } from '@/components/ui/Button';
+import { actionSize, pressable } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { cn } from '@/lib/cn';
 import { useLocale } from '@/i18n/locale';
@@ -186,7 +186,8 @@ export function FormatButton({ editor }: { editor: Editor }) {
                 aria-haspopup="listbox"
                 className={cn(
                     pressable,
-                    'min-h-11 gap-2 rounded-button px-3.5 text-[15px] font-medium text-ink hover:bg-tint aria-expanded:bg-sky aria-expanded:text-blue',
+                    actionSize,
+                    'gap-2 rounded-small px-3.5 text-[14px] font-medium text-ink hover:bg-tint aria-expanded:bg-sky aria-expanded:text-blue',
                 )}
                 onPointerDown={(event) => event.preventDefault()}
                 onClick={(event) => slashStore.openByButton(editor, event.currentTarget.getBoundingClientRect(), copy)}
@@ -252,7 +253,8 @@ export function TableBar({ editor }: { editor: Editor }) {
 
     const tool = cn(
         pressable,
-        'min-h-8 gap-1.5 rounded-small px-2.5 text-[13.5px] font-medium text-ink hover:bg-tint @max-[580px]:min-h-10',
+        actionSize,
+        'gap-1.5 rounded-small px-2.5 text-[13.5px] font-medium text-ink hover:bg-tint',
     );
     const item = cn(
         pressable,

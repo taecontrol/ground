@@ -199,7 +199,7 @@ export function SettingsDialog({ space, review, community, onClose }: Props) {
                         <Access visibility={space.visibility} />
                     </span>
                     {(open ? space.can_keep : space.on_list) && (
-                        <Button variant="secondary" size="sm" onClick={() => reviewing(open ? 'close' : 'open')}>
+                        <Button variant="secondary" onClick={() => reviewing(open ? 'close' : 'open')}>
                             {open ? copy.makeMembersOnly : fill(copy.openTo, values)}
                         </Button>
                     )}

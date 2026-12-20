@@ -181,9 +181,8 @@ export function AddFileButton({ onPick, className }: { onPick: () => void; class
     return (
         <Button
             variant="ghost"
-            size="sm"
             data-add-file=""
-            className={cn('min-h-7 gap-1 px-2 py-1 font-medium hover:text-blue max-md:min-h-11', className)}
+            className={cn('gap-1 px-2 hover:text-blue', className)}
             onClick={onPick}
         >
             <Icon name="clip" className="size-4" />
@@ -364,9 +363,8 @@ function UploadSlip({
                     {upload.state === 'failed' && writable && (
                         <Button
                             variant="ghost"
-                            size="sm"
                             aria-label={fill(copy.fileTryAgainNamed, { name })}
-                            className="min-h-10 px-2.5 text-blue hover:text-blue max-md:size-11 max-md:p-0"
+                            className="px-2.5 text-blue hover:text-blue max-md:p-0"
                             onClick={onRetry}
                         >
                             <Icon name="retry" className="size-5 md:hidden" />

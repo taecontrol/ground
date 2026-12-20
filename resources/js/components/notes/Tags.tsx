@@ -105,7 +105,6 @@ export function Tags({ tags, choices, onChange, children }: Props) {
                 <Button
                     ref={addButton}
                     variant="ghost"
-                    size="sm"
                     className="gap-1 px-2 hover:text-blue"
                     onClick={() => setAdding(true)}
                 >

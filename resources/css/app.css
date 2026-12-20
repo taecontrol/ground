@@ -71,6 +71,7 @@
     --default-transition-timing-function: ease;
 }
 
+@custom-variant touch-target (@media (width < 821px) or (any-pointer: coarse));
 @custom-variant short (@container (height < 760px));
 @custom-variant shallow (@container (height < 510px) and (width >= 540px));
 

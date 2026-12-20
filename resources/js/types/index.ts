@@ -56,6 +56,8 @@ export interface SpacePerson {
     is_you: boolean;
 }
 
+export type SpaceCandidate = (SpacePerson & { kind: 'person' }) | (Agent & { kind: 'agent' });
+
 export type SpaceEventKind =
     | 'created'
     | 'renamed'
@@ -116,7 +118,7 @@ export interface ShownSpace extends ListedSpace {
     can_keep: boolean;
     people: SpacePerson[];
     agents: SpaceAgent[];
-    candidates: SpacePerson[] | null;
+    candidates: SpaceCandidate[] | null;
     history: HistoryLine[] | null;
     trash_count: number | null;
     trash: TrashedNote[] | null;

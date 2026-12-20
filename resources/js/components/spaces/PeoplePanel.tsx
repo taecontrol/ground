@@ -9,9 +9,7 @@ import type { ShownSpace, SpacePerson } from '@/types';
 
 interface Props {
     space: ShownSpace;
-    adding: boolean;
     last: boolean;
-    community: string;
     onAdding: () => void;
     onAdd: (person: SpacePerson) => Promise<boolean>;
     onRemove: (person: SpacePerson) => Promise<boolean>;
@@ -24,30 +22,17 @@ function byName(one: SpacePerson, other: SpacePerson) {
     return one.name.localeCompare(other.name);
 }
 
-export function PeoplePanel({
-    space,
-    adding,
-    last,
-    community,
-    onAdding,
-    onAdd,
-    onRemove,
-    onRevoke,
-    onJoin,
-    onLeave,
-}: Props) {
+export function PeoplePanel({ space, last, onAdding, onAdd, onRemove, onRevoke, onJoin, onLeave }: Props) {
     const { copy } = useLocale();
     const add = useRef<HTMLButtonElement>(null);
     const [undone, setUndone] = useState<SpacePerson[]>([]);
-    const awaited = adding && space.candidates === null;
-    const listed = adding ? (space.candidates ?? []) : space.people;
+    const listed = space.people;
     const kept = undone.filter((person) => !listed.some((other) => other.id === person.id));
     const rows = [...listed, ...kept].sort(byName);
     const canChange = space.on_list;
 
     async function toggle(person: SpacePerson, reverts: boolean) {
-        const takesOff = adding === reverts;
-        const done = await (takesOff ? onRemove(person) : onAdd(person));
+        const done = await (reverts ? onAdd(person) : onRemove(person));
         if (done) {
             setUndone((now) =>
                 reverts ? now.filter((other) => other.id !== person.id) : [...now, person].sort(byName),
@@ -57,46 +42,41 @@ export function PeoplePanel({
 
     return (
         <>
-            {canChange && !adding && (
+            {canChange && (
                 <Button ref={add} variant="link" className="mb-2 -ml-2.5 px-2.5" onClick={onAdding}>
                     <Icon name="addPerson" />
-                    {copy.addPeople}
+                    {copy.addMembers}
                 </Button>
             )}
             {rows.length > 0 && (
                 <ul className="divide-y divide-rule border-y border-rule">
                     {rows.map((person) => {
                         const reverts = kept.includes(person);
-                        const action = reverts ? copy.undo : adding ? copy.add : copy.remove;
+                        const action = reverts ? copy.undo : copy.remove;
 
                         return (
                             <li key={person.id} className="flex min-h-[70px] items-center gap-3 py-3">
                                 <Avatar
                                     name={person.name}
-                                    className={cn('size-9 text-[13px]', reverts && !adding && 'bg-canvas text-sub')}
+                                    className={cn('size-9 text-[13px]', reverts && 'bg-canvas text-sub')}
                                 />
                                 <div
                                     className={cn(
                                         'min-w-0 flex-1 text-[15px] leading-snug font-semibold wrap-anywhere',
-                                        reverts && !adding && 'text-sub',
+                                        reverts && 'text-sub',
                                     )}
                                 >
                                     {person.name}
                                     {(person.is_you || reverts) && (
                                         <p className="mt-0.5 text-[14px] font-normal">
-                                            {reverts ? (adding ? copy.added : copy.removed) : copy.you}
+                                            {reverts ? copy.removed : copy.you}
                                         </p>
                                     )}
                                 </div>
                                 {canChange && !person.is_you && (
                                     <Button
-                                        size="sm"
-                                        variant={reverts ? 'link' : adding ? 'outline' : 'ghost'}
-                                        className={cn(
-                                            'px-2.5',
-                                            !adding && !reverts && 'hover:bg-blush hover:text-red',
-                                            (reverts || !adding) && '-mr-2.5',
-                                        )}
+                                        variant={reverts ? 'link' : 'ghost'}
+                                        className={cn('-mr-2.5 px-2.5', !reverts && 'hover:bg-blush hover:text-red')}
                                         aria-label={`${action} ${person.name}`}
                                         pendingAnnouncement={action}
                                         onClick={() => toggle(person, reverts)}
@@ -110,7 +90,7 @@ export function PeoplePanel({
                     })}
                 </ul>
             )}
-            {!adding && space.agents.length > 0 && (
+            {space.agents.length > 0 && (
                 <ul className="divide-y divide-rule border-b border-rule">
                     {space.agents.map((a) => (
                         <li key={a.id} className="flex min-h-[70px] items-center gap-3 py-3">
@@ -130,7 +110,6 @@ export function PeoplePanel({
                             </div>
                             {canChange && (
                                 <Button
-                                    size="sm"
                                     variant="ghost"
                                     className="-mr-2.5 px-2.5 hover:bg-blush hover:text-red"
                                     aria-label={copy.remove + ' ' + a.name}
@@ -149,22 +128,19 @@ export function PeoplePanel({
                     ))}
                 </ul>
             )}
-            {rows.length === 0 && (adding || !space.agents.length) && !awaited && (
-                <p className="mt-2">{adding ? fill(copy.everyoneHere, { community }) : copy.nobodyHere}</p>
+            {rows.length === 0 && !space.agents.length && <p className="mt-2">{copy.nobodyHere}</p>}
+            {last ? (
+                <p className="mt-5 text-[15px]">{copy.lastMember}</p>
+            ) : space.on_list ? (
+                <Button variant="ghost" className="mt-3 -ml-3 px-3" onClick={onLeave}>
+                    <Icon name="exit" />
+                    {copy.leaveSpace}
+                </Button>
+            ) : (
+                <Button variant="primary" className="mt-5" pendingAnnouncement={copy.joinSpace} onClick={onJoin}>
+                    {copy.joinSpace}
+                </Button>
             )}
-            {!adding &&
-                (last ? (
-                    <p className="mt-5 text-[15px]">{copy.lastMember}</p>
-                ) : space.on_list ? (
-                    <Button variant="ghost" className="mt-3 -ml-3 px-3" onClick={onLeave}>
-                        <Icon name="exit" />
-                        {copy.leaveSpace}
-                    </Button>
-                ) : (
-                    <Button variant="primary" className="mt-5" pendingAnnouncement={copy.joinSpace} onClick={onJoin}>
-                        {copy.joinSpace}
-                    </Button>
-                ))}
         </>
     );
 }

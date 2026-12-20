@@ -1,5 +1,5 @@
 import { Avatar } from '@/components/ui/Avatar';
-import { pressable } from '@/components/ui/Button';
+import { actionSize, pressable } from '@/components/ui/Button';
 import { Menu, MenuAction, MenuDivider } from '@/components/ui/Menu';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
@@ -46,7 +46,8 @@ export function SpaceHeader({ space, panel, last, onPeople, ...menu }: Props) {
                         aria-expanded={showing}
                         className={cn(
                             pressable,
-                            'min-h-11 flex-none gap-2 px-2 text-[14px] text-sub hover:bg-tint',
+                            actionSize,
+                            'flex-none gap-2 px-2 text-[14px] text-sub hover:bg-tint',
                             'aria-expanded:bg-sky aria-expanded:text-deep max-md:gap-1.5 max-md:px-1',
                         )}
                         onClick={onPeople}
@@ -57,7 +58,7 @@ export function SpaceHeader({ space, panel, last, onPeople, ...menu }: Props) {
                                     key={person.id}
                                     name={person.name}
                                     className={cn(
-                                        'size-[33px] border-2 border-white text-[12px] max-md:size-7 max-md:text-[11px]',
+                                        'size-[28px] border-2 border-white text-[11px] max-md:size-[28px] max-md:text-[11px]',
                                         place > 0 && '-ml-1.5',
                                         faces[place],
                                     )}

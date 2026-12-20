@@ -46,8 +46,15 @@ export function Panel({ title, context, onBack, onClose, children }: Props) {
                 }
             }}
         >
-            <div className="flex flex-none items-center gap-2 px-6 pt-4 pb-2">
-                {onBack && <IconButton icon="back" label={copy.back} className="-ml-2 size-10" onClick={onBack} />}
+            <div className="flex flex-none items-center gap-[8px] px-[24px] pt-4 pb-2">
+                {onBack && (
+                    <IconButton
+                        icon="back"
+                        label={copy.back}
+                        className="-ml-[8px] size-[40px] touch-target:size-[44px]"
+                        onClick={onBack}
+                    />
+                )}
                 <h2
                     id={heading}
                     tabIndex={-1}
@@ -58,12 +65,12 @@ export function Panel({ title, context, onBack, onClose, children }: Props) {
                 <IconButton
                     icon="close"
                     label={copy.close}
-                    className="-mr-2 size-10"
+                    className="-mr-[8px] size-[40px] touch-target:size-[44px]"
                     iconClassName="size-[22px]"
                     onClick={onClose}
                 />
             </div>
-            <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-1 pb-6">{children}</div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-[24px] pt-1 pb-6">{children}</div>
         </section>
     );
 }

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import { Button, pressable } from '@/components/ui/Button';
+import { actionSize, Button, pressable } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { DateInput } from '@/components/ui/DateInput';
 import { Message } from '@/components/ui/Message';
@@ -209,7 +209,8 @@ export function RequestActions({ source, active = true, busy, url, act, ...dates
                                         rel="noopener noreferrer"
                                         className={cn(
                                             pressable,
-                                            '-ml-2 min-h-[34px] gap-[5px] rounded-small px-[9px] text-[14px] font-medium hover:bg-hover max-md:min-h-11',
+                                            actionSize,
+                                            '-ml-2 gap-[5px] rounded-small px-[9px] text-[14px] font-medium hover:bg-hover',
                                         )}
                                     >
                                         {copy.openConversation}

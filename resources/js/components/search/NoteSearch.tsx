@@ -46,7 +46,7 @@ export function NoteSearch() {
     return (
         <>
             <Button
-                variant="outline"
+                variant="field"
                 aria-label={copy.searchNotes}
                 aria-haspopup="dialog"
                 aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}

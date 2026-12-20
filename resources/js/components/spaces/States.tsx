@@ -98,10 +98,10 @@ export function StateEditor({ space, state, picker, onSave, onCancel }: EditorPr
             )}
             {problem && <Message problem>{problem}</Message>}
             <div className="flex flex-wrap justify-end gap-1">
-                <Button size="sm" variant="ghost" onClick={onCancel}>
+                <Button variant="ghost" onClick={onCancel}>
                     {copy.cancel}
                 </Button>
-                <Button size="sm" variant="primary" onClick={save}>
+                <Button variant="primary" onClick={save}>
                     {state ? copy.save : picker ? copy.createAndUse : copy.add}
                 </Button>
             </div>

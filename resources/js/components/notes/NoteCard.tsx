@@ -453,7 +453,7 @@ export function NoteCard({ space, note, history, inbox }: Props) {
     return (
         <div ref={root} aria-busy={!!pending}>
             {!inbox && !data && !issue && !pending && note.can_write && (
-                <Button id="create-card" variant="link" size="sm" className="mt-2 -ml-2.5 px-2.5" onClick={start}>
+                <Button id="create-card" variant="link" className="mt-2 -ml-2.5 px-2.5" onClick={start}>
                     <Icon name="add" />
                     {copy.turnIntoCard}
                 </Button>
@@ -555,7 +555,6 @@ export function NoteCard({ space, note, history, inbox }: Props) {
                             <div className="flex flex-wrap items-center gap-1 pt-2 pb-1">
                                 <Button
                                     variant="primary"
-                                    size="sm"
                                     onClick={() => {
                                         if (reference?.error) {
                                             root.current?.querySelector<HTMLInputElement>('#card-reference')?.focus();
@@ -576,7 +575,7 @@ export function NoteCard({ space, note, history, inbox }: Props) {
                                 >
                                     {copy.turnIntoCard}
                                 </Button>
-                                <Button variant="ghost" size="sm" onClick={() => focus(create, reset)}>
+                                <Button variant="ghost" onClick={() => focus(create, reset)}>
                                     {copy.cancel}
                                 </Button>
                             </div>
@@ -598,7 +597,6 @@ export function NoteCard({ space, note, history, inbox }: Props) {
                                     <div className="flex flex-wrap gap-1 wrap-anywhere">
                                         <Button
                                             variant="primary"
-                                            size="sm"
                                             aria-describedby="card-conflict"
                                             onClick={() => focus(latest.value ? status : create, reset)}
                                         >
@@ -607,12 +605,7 @@ export function NoteCard({ space, note, history, inbox }: Props) {
                                         {(!card.value
                                             ? !inbox && intent?.kind !== 'remove'
                                             : intent?.kind !== 'create') && (
-                                            <Button
-                                                variant="ghost"
-                                                size="sm"
-                                                aria-describedby="card-conflict"
-                                                onClick={resolve}
-                                            >
+                                            <Button variant="ghost" aria-describedby="card-conflict" onClick={resolve}>
                                                 {applyLabel()}
                                             </Button>
                                         )}
@@ -622,14 +615,13 @@ export function NoteCard({ space, note, history, inbox }: Props) {
                                 <div tabIndex={-1} id="card-error">
                                     <Message problem>{copy[issue.error ?? 'cardFailed']}</Message>
                                     {issue.error !== 'cardInvalid' && (
-                                        <Button size="sm" onClick={() => void save(issue.edit)}>
+                                        <Button onClick={() => void save(issue.edit)}>
                                             {issue.error === 'saveNoteFirst' ? applyLabel() : copy.retryCard}
                                         </Button>
                                     )}
                                     {!draft && (
                                         <Button
                                             variant="ghost"
-                                            size="sm"
                                             onClick={() => focus(latest.value ? status : create, reset)}
                                         >
                                             {copy.cancel}

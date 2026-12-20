@@ -1,6 +1,6 @@
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { pressable } from '@/components/ui/Button';
+import { actionSize, pressable } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { cn } from '@/lib/cn';
 
@@ -165,7 +165,7 @@ export function Menu({
                 className={cn(
                     pressable,
                     'text-sub hover:bg-tint aria-expanded:bg-sky aria-expanded:text-blue',
-                    shown ? 'h-10 gap-1.5 px-2.5 text-[14px] font-medium max-md:h-11' : 'size-10 max-md:size-11',
+                    shown ? [actionSize, 'gap-1.5 px-2.5 text-[14px] font-medium'] : 'size-10 max-md:size-11',
                 )}
                 onClick={() => setOpen(!open)}
             >
