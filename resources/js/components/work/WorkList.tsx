@@ -8,6 +8,7 @@ import { PaneEmptyState } from '@/components/ui/EmptyState';
 import { Filter } from '@/components/ui/Filter';
 import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
+import { GridRow } from '@/components/ui/Row';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import { WorkNote } from './WorkNote';
@@ -30,68 +31,51 @@ function WorkItem({ row, open, format }: { row: WorkRow; open: () => void; forma
     const progress = row.category === 'in_progress';
     const category = progress ? copy.workInProgress : copy.workPending;
     return (
-        <li className="border-b border-rule">
-            <button
-                type="button"
-                onClick={open}
-                aria-haspopup="dialog"
-                aria-labelledby={titleId}
-                aria-describedby={`${titleId}-assignee ${titleId}-state ${titleId}-assignment ${titleId}-age`}
-                className={cn(
-                    columns,
-                    'relative w-full py-2 text-left text-[14px] leading-[1.3] hover:bg-tint focus-visible:-outline-offset-2 @min-[720px]:min-h-14',
-                    '@max-[720px]:grid-cols-2 @max-[720px]:items-start @max-[720px]:gap-x-3 @max-[720px]:gap-y-1.5 @max-[720px]:px-3 @max-[720px]:py-2.5',
-                )}
+        <GridRow
+            onClick={open}
+            aria-haspopup="dialog"
+            aria-labelledby={titleId}
+            aria-describedby={`${titleId}-assignee ${titleId}-state ${titleId}-assignment ${titleId}-age`}
+            className={columns}
+        >
+            <span
+                id={titleId}
+                className="min-w-0 text-[16px] font-semibold wrap-anywhere @max-[720px]:col-span-2 @max-[720px]:pr-5"
             >
-                <span
-                    id={titleId}
-                    className="min-w-0 text-[16px] font-semibold wrap-anywhere @max-[720px]:col-span-2 @max-[720px]:pr-5"
+                {row.title || copy.untitled}
+            </span>
+            <span id={`${titleId}-assignee`} className="flex min-w-0 items-center gap-1.5 font-medium wrap-anywhere">
+                <span className="sr-only">{copy.cardAssignee} </span>
+                <CardAssignee assignee={row.assignee} lostAccess={false} view="list" />
+            </span>
+            <span id={`${titleId}-state`} className="flex min-w-0 items-start gap-1.5 [&>svg]:size-[18px]">
+                <CategoryIcon category={row.category} />
+                <span className="grid min-w-0 gap-0.5 wrap-anywhere">
+                    <span className={cn('font-medium', progress ? 'text-blue' : 'text-sub')}>{category}</span>
+                    {category !== row[locale] && <span className="text-[13px] text-sub">{row[locale]}</span>}
+                </span>
+            </span>
+            <span id={`${titleId}-assignment`} className="grid min-w-0 gap-0.5 text-sub">
+                <span className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 wrap-anywhere">
+                    <span className="text-[13px] @min-[720px]:sr-only">{copy.workAssignedBy}</span>
+                    <span>{row.by.name}</span>
+                    <AgentBadge writer={row.by} />
+                </span>
+                <time
+                    className="text-[13px] tabular-nums"
+                    dateTime={row.assigned}
+                    title={fullTime(row.assigned, locale)}
                 >
-                    {row.title || copy.untitled}
-                </span>
-                <span
-                    id={`${titleId}-assignee`}
-                    className="flex min-w-0 items-center gap-1.5 font-medium wrap-anywhere"
-                >
-                    <span className="sr-only">{copy.cardAssignee} </span>
-                    <CardAssignee assignee={row.assignee} lostAccess={false} view="list" />
-                </span>
-                <span id={`${titleId}-state`} className="flex min-w-0 items-start gap-1.5 [&>svg]:size-[18px]">
-                    <CategoryIcon category={row.category} />
-                    <span className="grid min-w-0 gap-0.5 wrap-anywhere">
-                        <span className={cn('font-medium', progress ? 'text-blue' : 'text-sub')}>{category}</span>
-                        {category !== row[locale] && <span className="text-[13px] text-sub">{row[locale]}</span>}
-                    </span>
-                </span>
-                <span id={`${titleId}-assignment`} className="grid min-w-0 gap-0.5 text-sub">
-                    <span className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 wrap-anywhere">
-                        <span className="text-[13px] @min-[720px]:sr-only">{copy.workAssignedBy}</span>
-                        <span>{row.by.name}</span>
-                        <AgentBadge writer={row.by} />
-                    </span>
-                    <time
-                        className="text-[13px] tabular-nums"
-                        dateTime={row.assigned}
-                        title={fullTime(row.assigned, locale)}
-                    >
-                        {shortTime(row.assigned, locale)}
-                    </time>
-                </span>
-                <span
-                    id={`${titleId}-age`}
-                    className="grid min-w-0 gap-0.5 text-sub tabular-nums @max-[720px]:text-[13px]"
-                >
-                    <span className="@min-[720px]:sr-only">{copy.lastChange}</span>
-                    <time dateTime={row.changed} title={fullTime(row.changed, locale)}>
-                        {elapsed(row.changed, format, copy.justNow)}
-                    </time>
-                </span>
-                <Icon
-                    name="next"
-                    className="size-3.5 text-sub @max-[720px]:absolute @max-[720px]:top-3.5 @max-[720px]:right-3"
-                />
-            </button>
-        </li>
+                    {shortTime(row.assigned, locale)}
+                </time>
+            </span>
+            <span id={`${titleId}-age`} className="grid min-w-0 gap-0.5 text-sub tabular-nums @max-[720px]:text-[13px]">
+                <span className="@min-[720px]:sr-only">{copy.lastChange}</span>
+                <time dateTime={row.changed} title={fullTime(row.changed, locale)}>
+                    {elapsed(row.changed, format, copy.justNow)}
+                </time>
+            </span>
+        </GridRow>
     );
 }
 
@@ -146,10 +130,17 @@ export function WorkList({ person }: { person: number }) {
                     {data && (
                         <div
                             ref={filters}
-                            className="grid min-w-0 grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2 max-[365px]:grid-cols-1 @min-[720px]:w-[400px] @min-[720px]:grid-cols-2 [&>label]:min-w-0 [&>label]:justify-between [&>label]:border [&>label]:border-rule [&>label]:px-2 @min-[720px]:[&>label]:px-3"
+                            className="grid min-w-0 grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2 max-[365px]:grid-cols-1 @min-[720px]:w-[400px] @min-[720px]:grid-cols-2"
                         >
-                            <Filter label={copy.spaces} options={spaceOptions} value={space} onChange={setSpace} />
                             <Filter
+                                variant="outline"
+                                label={copy.spaces}
+                                options={spaceOptions}
+                                value={space}
+                                onChange={setSpace}
+                            />
+                            <Filter
+                                variant="outline"
                                 label={copy.workAssignees}
                                 options={memberOptions}
                                 value={assignee}
