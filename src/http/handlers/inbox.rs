@@ -3,12 +3,13 @@ use laravel::prelude::*;
 use laravel::session::Session;
 
 use crate::access::{self, Evidence};
-use crate::actions::inbox::{OpenInbox, ProcessRequest};
+use crate::actions::inbox::{Action, ManageRequest, OpenInbox};
 use crate::models::Person;
 
 #[laravel::query]
 pub struct Selection {
     pub number: Option<i64>,
+    pub later: Option<bool>,
 }
 
 pub async fn index(
@@ -20,6 +21,7 @@ pub async fn index(
         Evidence::of(&person, &session),
         OpenInbox {
             number: selection.number,
+            later: selection.later.unwrap_or(false),
         },
     )
     .await?;
@@ -29,10 +31,44 @@ pub async fn index(
 #[laravel::input]
 #[validate(authenticated)]
 pub struct Seen {
+    #[validate(min_value(0))]
+    pub revision: i32,
+    #[validate(min_value(1))]
+    pub person: i64,
+}
+
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Snooze {
     #[validate(min_value(1))]
     pub revision: i32,
     #[validate(min_value(1))]
     pub person: i64,
+    #[validate(regex(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$"))]
+    pub until: String,
+}
+
+pub async fn store(
+    session: Session,
+    Authenticated(person): Authenticated<Person>,
+    Params(number): Params<i64>,
+    Valid(seen): Valid<Seen>,
+) -> laravel::Result<Response> {
+    manage(Evidence::of(&person, &session), number, seen, Action::Save).await
+}
+
+pub async fn update(
+    session: Session,
+    Authenticated(person): Authenticated<Person>,
+    Params(number): Params<i64>,
+    Valid(input): Valid<Snooze>,
+) -> laravel::Result<Response> {
+    let until = input.until.parse().map_err(|_| laravel::abort(422))?;
+    let seen = Seen {
+        person: input.person,
+        revision: input.revision,
+    };
+    manage(Evidence::of(&person, &session), number, seen, Action::Snooze(until)).await
 }
 
 pub async fn destroy(
@@ -41,11 +77,19 @@ pub async fn destroy(
     Params(number): Params<i64>,
     Valid(seen): Valid<Seen>,
 ) -> laravel::Result<Response> {
-    let request = ProcessRequest {
+    if seen.revision == 0 {
+        return Err(laravel::abort(422));
+    }
+    manage(Evidence::of(&person, &session), number, seen, Action::Process).await
+}
+
+async fn manage(evidence: Evidence, number: i64, seen: Seen, action: Action) -> laravel::Result<Response> {
+    let request = ManageRequest {
         number,
         person: seen.person,
         revision: seen.revision,
+        action,
     };
-    access::execute_on_note(Evidence::of(&person, &session), request).await?;
+    access::execute_on_note(evidence, request).await?;
     Ok(Response::new(StatusCode::NO_CONTENT))
 }

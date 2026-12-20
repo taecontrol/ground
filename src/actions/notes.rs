@@ -51,6 +51,7 @@ pub struct Row {
 
 #[derive(Serialize)]
 pub struct Shown {
+    pub inbox: Option<super::inbox::PersonalRequest>,
     pub states: Vec<crate::models::State>,
     pub assignees: Vec<cards::Assignee>,
     pub assignee_has_access: bool,
@@ -203,6 +204,11 @@ impl NoteOperation for ShowNote {
         let citations = citations::resolve(permit.readable_spaces(), &note.body).await?;
         let cited_by = citations::citers(permit.readable_spaces(), note.number).await?;
         let files = attachments::of(note).await?;
+        let inbox = if note.trashed_at.is_none() {
+            Some(super::inbox::PersonalRequest::for_note(note, permit.actor().member_id).await?)
+        } else {
+            None
+        };
         let note = permit.into_note();
         let members = members(
             [note.created_by, note.text_by]
@@ -220,6 +226,7 @@ impl NoteOperation for ShowNote {
         });
 
         Ok(Shown {
+            inbox,
             states,
             assignees,
             assignee_has_access,

@@ -21,6 +21,19 @@ pub struct Change {
 }
 
 impl Change {
+    pub(super) fn snooze(self, open: AttentionRevision, until: Date) -> Self {
+        Self {
+            action: "snoozed",
+            assigned: open.assigned,
+            explicit: open.explicit,
+            message: open.message,
+            conversation_url: open.conversation_url,
+            proposal: open.proposal,
+            snoozed_until: Some(until),
+            ..self
+        }
+    }
+
     pub async fn record(
         self,
         note: &Note,

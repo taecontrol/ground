@@ -48,7 +48,8 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, result: Value) -> lar
         .map(|s| (s.id, s))
         .collect::<BTreeMap<_, _>>();
     let day = today();
-    let mut items = current(permit.agent(), spaces.keys().copied().collect(), day)
+    let mut items = current(permit.agent(), spaces.keys().copied().collect())
+        .filter(col("ar.snoozed_until").is_null() | col("ar.snoozed_until").le(day))
         .get::<Item>()
         .await?;
     items.sort_by_cached_key(|item| {
@@ -76,11 +77,10 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, result: Value) -> lar
     Ok(result)
 }
 
-pub(super) fn current(recipient: i64, spaces: Vec<Uuid>, day: Date) -> db::Builder {
+pub(super) fn current(recipient: i64, spaces: Vec<Uuid>) -> db::Builder {
     AttentionRevision::current()
         .join("notes as n", col("n.id").eq(col("ar.note_id")))
         .filter(col("ar.recipient_id").eq(recipient) & col("ar.active").eq(true))
-        .filter(col("ar.snoozed_until").is_null() | col("ar.snoozed_until").le(day))
         .filter(col("n.trashed_at").is_null() & col("n.space_id").is_in(spaces))
         .select([
             "n.space_id as space",

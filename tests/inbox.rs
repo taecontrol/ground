@@ -181,3 +181,115 @@ async fn only_visible_requests_survive_ranking_selection_and_revocation(app: App
     assert_eq!(awake["rows"][0]["number"], soon.number);
     Ok(())
 }
+
+#[laravel::test]
+async fn saving_for_later_needs_write_access_and_the_last_revision_even_after_clearing(
+    app: Application,
+) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let note = assign(&app, &a.marta, &a.billing, a.li_id, None).await?;
+    let path = format!("/inbox/{}", note.number);
+    let save = async |revision: i32| {
+        app.post(&path)
+            .with_cookies_from(&a.li)
+            .json(json!({"person":a.li_id,"revision":revision}))
+            .await
+    };
+    save(1).await.assert_forbidden();
+    note_support::join(&app, &a.li, &a.billing).await;
+    save(1).await.assert_status(409);
+    app.delete(&path)
+        .with_cookies_from(&a.li)
+        .json(json!({"person":a.li_id,"revision":1}))
+        .await
+        .assert_no_content();
+    app.get(format!("/notes/{}", note.number))
+        .with_cookies_from(&a.li)
+        .await
+        .assert_inertia()
+        .equals("note.inbox.active", false)
+        .equals("note.inbox.revision", 2);
+    save(0).await.assert_status(409);
+    save(2).await.assert_no_content();
+    save(3).await.assert_status(409);
+    let saved = inbox(&app, &a.li, note.number).await;
+    assert_eq!(saved["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(saved["rows"][0]["sender"]["id"], a.li_id);
+    assert_eq!(saved["rows"][0]["revision"], 3);
+    assert_eq!(saved["note"]["card"]["value"]["assignee"]["id"], a.li_id);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_reader_can_reschedule_only_their_own_open_request_and_keep_the_question(
+    app: Application,
+) -> laravel::Result<()> {
+    app.travel_to("2027-01-03T12:00:00Z".parse::<laravel::time::Timestamp>().unwrap());
+    let a = acme(&app).await?;
+    let note = assign(&app, &a.marta, &a.billing, a.li_id, Some("2027-01-02")).await?;
+    let path = format!("/inbox/{}", note.number);
+    let snooze = async |revision: i32, until: &str| {
+        app.put(&path)
+            .with_cookies_from(&a.li)
+            .json(json!({"person":a.li_id,"revision":revision,"until":until}))
+            .await
+    };
+    app.put(&path)
+        .with_cookies_from(&a.marta)
+        .json(json!({"person":a.li_id,"revision":1,"until":"2027-01-05"}))
+        .await
+        .assert_not_found();
+    snooze(1, "2027-01-02").await.assert_unprocessable();
+    snooze(1, "2027-02-29").await.assert_unprocessable();
+    Change {
+        recipient_id: a.li_id,
+        previous: 1,
+        action: "requested",
+        assigned: true,
+        explicit: true,
+        message: Some("Ready?".into()),
+        proposal: Some("Print".into()),
+        conversation_url: Some("https://example.org/chat".into()),
+        ..Change::default()
+    }
+    .record(&note, (note.created_by, "web", None, laravel::now().timestamp()))
+    .await?;
+    snooze(1, "2027-01-05").await.assert_status(409);
+    snooze(2, "2027-01-05").await.assert_no_content();
+    let later = inbox(&app, &a.li, note.number).await;
+    assert_eq!(later["rows"], json!([]));
+    assert_eq!(later["note"], Value::Null);
+    assert_eq!(later["snoozed"][0]["until"], "2027-01-05");
+    assert_eq!(later["snoozed"][0]["due"], "2027-01-02");
+    app.get(format!("/notes/{}", note.number))
+        .with_cookies_from(&a.li)
+        .await
+        .assert_inertia()
+        .equals("note.inbox.until", "2027-01-05")
+        .equals("note.inbox.person", a.li_id)
+        .equals("note.can_write", false);
+    snooze(3, "2027-01-08").await.assert_no_content();
+    let expanded = app
+        .get(format!("/inbox?later=true&number={}", note.number))
+        .with_cookies_from(&a.li)
+        .await
+        .json();
+    assert_eq!(expanded["note"]["body"], "For 500 copies");
+    assert_eq!(expanded["snoozed"][0]["until"], "2027-01-08");
+    snooze(4, "2027-01-03").await.assert_no_content();
+    let current = inbox(&app, &a.li, note.number).await;
+    let row = &current["rows"][0];
+    assert_eq!(row["until"], Value::Null);
+    assert_eq!(row["sender"]["name"], "Marta Ruiz");
+    assert_eq!(row["assigned"], true);
+    assert_eq!(row["message"], "Ready?");
+    assert_eq!(row["proposal"], "Print");
+    assert_eq!(row["conversation_url"], "https://example.org/chat");
+    app.delete(&path)
+        .with_cookies_from(&a.li)
+        .json(json!({"person":a.li_id,"revision":5}))
+        .await
+        .assert_no_content();
+    snooze(6, "2027-01-08").await.assert_status(409);
+    Ok(())
+}

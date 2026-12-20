@@ -337,19 +337,7 @@ impl Plan {
                     ..base
                 }
             }
-            Plan::Snooze(until) => {
-                let open = open.ok_or(closed("number"))?;
-                Change {
-                    action: "snoozed",
-                    assigned: open.assigned,
-                    explicit: open.explicit,
-                    message: open.message,
-                    conversation_url: open.conversation_url,
-                    proposal: open.proposal,
-                    snoozed_until: Some(until),
-                    ..base
-                }
-            }
+            Plan::Snooze(until) => base.snooze(open.ok_or(closed("number"))?, until),
             Plan::Reply {
                 reply,
                 proposal,
