@@ -18,7 +18,7 @@ pub(super) fn change_schema() -> Value {
             "id":{"type":"integer"},"name":{"type":"string"},"kind":{"enum":["person","agent"]},"client":{"type":"string"}}},
         "recipient":{"type":"integer"},"revision":{"type":"integer"},"active":{"type":"boolean"},
         "action":{"enum":["requested","updated","saved","snoozed","processed","withdrawn","replied","assigned","unassigned","completed"]},
-        "reply_to_revision":{"type":"integer","description":"Catch up across readable Spaces. Start with since (inclusive RFC 3339 time). Then send only cursor from next_cursor until caught_up is true. Save the final next_cursor for the next check. On stale_cursor restart from the original time. Combine Spaces across pages. Moves show the first and last columns, count and last mover and time per card per UTC day in the interval. Web edits show the last save per session. Replies stay separate. Before acting on a reply, use read_note to verify the author, recipient, proposal at reply_to_revision and current note."},
+        "reply_to_revision":{"type":"integer","description":"The request revision this recipient saw on this note."},
         "reply":{"type":"string"},
         "at":{"type":"string","format":"date-time"},"text_version":{"type":"integer"},"card_version":{"type":"integer"},
         "file":{"type":"string","format":"uuid"},"from":{"type":"integer"},"to":{"type":"integer"},"moves":{"type":"integer"}
@@ -28,7 +28,7 @@ pub(super) fn change_schema() -> Value {
 pub(super) fn tool() -> Value {
     json!({
         "title":"List changes",
-        "description":"Check changes in readable Spaces. Start with since (inclusive RFC 3339 time). Pass next_cursor as cursor until caught_up, then save it for the next check. On stale_cursor restart from the original time. Combine spaces across pages. Moves show the first and last columns and count per card per UTC day in this interval, with the last mover and time. Web edits show the last save per session. Replies stay separate. Verify the author and the proposal identified by number, recipient and reply_to_revision before acting. Use read_note for current content.",
+        "description":"Catch up across readable Spaces. Start with since (inclusive RFC 3339 time). Then send only cursor from next_cursor until caught_up is true. Save the final next_cursor for the next check. On stale_cursor restart from the original time. Combine Spaces across pages. Moves show the first and last columns, count and last mover and time per card per UTC day in the interval. Web edits show the last save per session. Replies stay separate. Before acting on a reply, use read_note to verify the author, recipient, proposal at reply_to_revision and current note.",
         "outputSchema":{"type":"object","properties":{
             "spaces":{"type":"array","items":{"type":"object","required":["id","name"],
                 "properties":{"id":{"type":"string","format":"uuid"},"name":{"type":"string"}}}},
