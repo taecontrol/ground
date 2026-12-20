@@ -1,5 +1,6 @@
 use crate::access::webhooks::{eligible, has_connection};
 use crate::access::{Operation, Permit, Refusal, Rule, Stamp};
+use crate::jobs::DeliverWebhook;
 use crate::models::{SpaceEvent, SpaceEventKind};
 use crate::services::webhooks::{Destination, address};
 use crate::support::secrets;
@@ -7,7 +8,9 @@ use laravel::prelude::*;
 use laravel::{
     crypt,
     db::{self, col},
+    queue,
     str::Uuid,
+    task,
 };
 use serde::Serialize;
 use std::collections::HashMap;
@@ -166,17 +169,20 @@ async fn capture(space: Uuid, kind: &str, number: Option<i64>, skip: Option<i64>
     let members = hooks.iter().map(|(_, member)| *member).collect::<Vec<_>>();
     let readers = eligible(space, &members).await?;
     let now = laravel::now().timestamp();
+    let mut jobs = Vec::new();
     let mut cancel = Vec::new();
     for (id, member) in hooks {
         if !readers.contains(&member) {
             cancel.push(id);
         } else if skip != Some(member) {
+            let delivery = Uuid::new_v4();
             db::table("webhook_deliveries")
                 .insert(db::values! {
-                    delivery:Uuid::new_v4(),webhook_id:id,space_id:space,kind:kind,number:number,
+                    delivery:delivery,webhook_id:id,space_id:space,kind:kind,number:number,
                     due_at:now,expires_at:now+24.hours()
                 })
                 .await?;
+            jobs.push(DeliverWebhook { delivery });
         }
     }
     if !cancel.is_empty() {
@@ -184,6 +190,15 @@ async fn capture(space: Uuid, kind: &str, number: Option<i64>, skip: Option<i64>
             .filter(col("space_id").eq(space) & col("webhook_id").is_in(cancel))
             .delete()
             .await?;
+    }
+    if !jobs.is_empty() {
+        db::after_commit(async move || {
+            if !matches!(task::timeout(2.seconds(), queue::bulk(jobs)).await, Ok(Ok(_))) {
+                tracing::warn!("Webhook dispatch incomplete, pending deliveries will be recovered");
+            }
+            Ok(())
+        })
+        .await?;
     }
     Ok(())
 }
