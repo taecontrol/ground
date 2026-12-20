@@ -39,6 +39,7 @@ async function read(person: number, number?: number, signal?: AbortSignal) {
         window.location.reload();
         return null;
     }
+    if (reply.status === 0 || reply.status >= 500) return undefined;
     return reply.ok ? reply.body : null;
 }
 
@@ -52,7 +53,8 @@ export function useInbox(person: number) {
         data?.rows.find((row) => row.number === data.note?.number) ??
         data?.rows[0];
 
-    const receive = useEffectEvent((fresh: Inbox | null) => {
+    const receive = useEffectEvent((fresh: Inbox | null | undefined) => {
+        if (fresh === undefined && data && data.note?.number === selected?.number) return;
         const current = new Set(fresh?.rows.map((row) => row.number));
         if (fresh && data?.rows.some((old) => !current.has(old.number))) {
             void refresh(['spaces']);
@@ -62,7 +64,7 @@ export function useInbox(person: number) {
             report({ number: updated.number, message: 'requestChanged' });
         }
         if (fresh && !data) report(undefined);
-        setData(fresh);
+        setData(fresh ?? null);
     });
 
     useEffect(() => {
@@ -75,8 +77,8 @@ export function useInbox(person: number) {
             const fresh = await read(person, number, AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]));
             if (controller.signal.aborted) return;
             receive(fresh);
-            number = fresh?.note?.number;
-            if (fresh) timer = window.setTimeout(load, 5000);
+            if (fresh) number = fresh.note?.number;
+            if (fresh !== null) timer = window.setTimeout(load, 5000);
         }
         if (query.fetched) timer = window.setTimeout(load, 5000);
         else void load();
@@ -98,7 +100,7 @@ export function useInbox(person: number) {
         report(undefined);
         const result = await send('delete', '/inbox/' + number, { person, revision }, {}, AbortSignal.timeout(15000));
         const fresh = await read(person, result.ok ? next?.number : number, AbortSignal.timeout(15000));
-        setData(fresh);
+        setData(fresh ?? null);
         const remaining = fresh?.rows.find((row) => row.number === number);
         if (!fresh) {
             report({ number, message: 'unconfirmed' });
