@@ -13,6 +13,7 @@ pub trait NoteOperation: Sized + Send {
     type Output: Send;
 
     const RULE: SpaceRule;
+    const LOCK_FOR_UPDATE: bool = !matches!(Self::RULE, SpaceRule::Read);
     const REACHES_TRASH: bool = false;
     const CHANGES_SPACE: bool = false;
 
@@ -70,7 +71,7 @@ pub async fn execute_on_note<O: NoteOperation>(evidence: Evidence, operation: O)
 
         let reached = note_space(number, O::CHANGES_SPACE, None).await?;
         admits(SpaceRule::Read, &actor, &reached)?;
-        let note = locked_note(number, reached.space.id, O::RULE)
+        let note = locked_note(number, reached.space.id, O::LOCK_FOR_UPDATE)
             .await?
             .ok_or(Refusal::NotFound)?;
         let reaches = O::REACHES_TRASH && admits(SpaceRule::Write, &actor, &reached).is_ok();
@@ -103,12 +104,12 @@ async fn note_space(number: i64, changes_space: bool, readable: Option<db::Build
     lock_space(space, changes_space).await
 }
 
-async fn locked_note(number: i64, space: Uuid, rule: SpaceRule) -> laravel::Result<Option<Note>> {
+async fn locked_note(number: i64, space: Uuid, for_update: bool) -> laravel::Result<Option<Note>> {
     let note = Note::query().filter(Note::number.eq(number) & Note::space_id.eq(space));
-    if rule == SpaceRule::Read {
-        note.shared_lock().first().await
-    } else {
+    if for_update {
         note.lock_for_update().first().await
+    } else {
+        note.shared_lock().first().await
     }
 }
 
@@ -156,7 +157,7 @@ impl AgentPermit {
     pub(crate) async fn for_edit(&self, number: i64) -> laravel::Result<(Note, super::NoteAccess)> {
         let reached = note_space(number, false, Some(self.readable_spaces())).await?;
         let access = self.for_notes_in(reached).await?;
-        let note = locked_note(number, access.reached().space.id, SpaceRule::Write)
+        let note = locked_note(number, access.reached().space.id, true)
             .await?
             .filter(|note| note.trashed_at.is_none())
             .ok_or(Refusal::NotFound)?;
@@ -172,7 +173,7 @@ impl AgentPermit {
         if !self.list_spaces().filter(col("s.id").eq(space.id)).exists().await? {
             return Ok(None);
         }
-        Ok(locked_note(number, space.id, SpaceRule::Read)
+        Ok(locked_note(number, space.id, false)
             .await?
             .filter(|note| note.trashed_at.is_none())
             .map(|note| (space, note)))

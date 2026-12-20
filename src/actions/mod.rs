@@ -12,6 +12,7 @@ pub mod consent;
 mod create_note;
 mod delete_note;
 mod edit_note;
+pub mod inbox;
 pub mod invites;
 mod list_changes;
 mod list_inbox;

@@ -48,11 +48,40 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, result: Value) -> lar
         .map(|s| (s.id, s))
         .collect::<BTreeMap<_, _>>();
     let day = today();
-    let mut items = AttentionRevision::current()
+    let mut items = current(permit.agent(), spaces.keys().copied().collect(), day)
+        .get::<Item>()
+        .await?;
+    items.sort_by_cached_key(|item| {
+        let unfinished = spaces[&item.space]
+            .states
+            .0
+            .iter()
+            .any(|s| Some(s.id) == item.state && !s.finished);
+        priority(day, item.due, unfinished, item.since, item.number)
+    });
+    let scope = spaces
+        .values()
+        .map(|s| json!({"id":s.id,"name":s.name}))
+        .collect::<Vec<_>>();
+    let snapshot = serde_json::to_string(&("list_inbox", permit.agent(), &scope, &items))?;
+    let revision = URL_SAFE_NO_PAD.encode(secrets::digest(&snapshot));
+    let scope = scope.into_iter().map(|space| ("spaces", space, None));
+    let entries = items.iter().map(|item| {
+        let space = json!({"id":item.space,"name":spaces[&item.space].name});
+        ("items", json!(item), Some(space))
+    });
+    let mut page = Vec::new();
+    let mut result = paginate(args, result, &revision, 0, scope.chain(entries), |_, v| page.push(v));
+    result["items"] = Value::Array(page);
+    Ok(result)
+}
+
+pub(super) fn current(recipient: i64, spaces: Vec<Uuid>, day: Date) -> db::Builder {
+    AttentionRevision::current()
         .join("notes as n", col("n.id").eq(col("ar.note_id")))
-        .filter(col("ar.recipient_id").eq(permit.agent()) & col("ar.active").eq(true))
+        .filter(col("ar.recipient_id").eq(recipient) & col("ar.active").eq(true))
         .filter(col("ar.snoozed_until").is_null() | col("ar.snoozed_until").le(day))
-        .filter(col("n.trashed_at").is_null() & col("n.space_id").is_in(spaces.keys().copied().collect::<Vec<_>>()))
+        .filter(col("n.trashed_at").is_null() & col("n.space_id").is_in(spaces))
         .select([
             "n.space_id as space",
             "n.number",
@@ -71,33 +100,16 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, result: Value) -> lar
             where closed.note_id = ar.note_id and closed.recipient_id = ar.recipient_id and not closed.active), 0))"
         )
         .alias("since")])
-        .get::<Item>()
-        .await?;
+}
+
+pub(super) fn priority(
+    day: Date,
+    due: Option<Date>,
+    unfinished: bool,
+    since: Timestamp,
+    number: i64,
+) -> (bool, Option<Date>, Timestamp, i64) {
     let soon = day.saturating_add(laravel::time::Span::new().days(7));
-    items.sort_by_cached_key(|item| {
-        let near = item.due.filter(|due| {
-            *due <= soon
-                && spaces[&item.space]
-                    .states
-                    .0
-                    .iter()
-                    .any(|s| Some(s.id) == item.state && !s.finished)
-        });
-        (near.is_none(), near, item.since, item.number)
-    });
-    let scope = spaces
-        .values()
-        .map(|s| json!({"id":s.id,"name":s.name}))
-        .collect::<Vec<_>>();
-    let snapshot = serde_json::to_string(&("list_inbox", permit.agent(), &scope, &items))?;
-    let revision = URL_SAFE_NO_PAD.encode(secrets::digest(&snapshot));
-    let scope = scope.into_iter().map(|space| ("spaces", space, None));
-    let entries = items.iter().map(|item| {
-        let space = json!({"id":item.space,"name":spaces[&item.space].name});
-        ("items", json!(item), Some(space))
-    });
-    let mut page = Vec::new();
-    let mut result = paginate(args, result, &revision, 0, scope.chain(entries), |_, v| page.push(v));
-    result["items"] = Value::Array(page);
-    Ok(result)
+    let near = due.filter(|date| unfinished && *date <= soon);
+    (near.is_none(), near, since, number)
 }
