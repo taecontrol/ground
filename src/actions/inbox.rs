@@ -17,6 +17,7 @@ use crate::models::{AttentionRevision, Note, Space, State};
 
 pub struct OpenInbox {
     pub number: Option<i64>,
+    pub later: bool,
 }
 
 #[derive(Serialize)]
@@ -24,6 +25,7 @@ pub struct Inbox {
     person: i64,
     today: Date,
     rows: Vec<Request>,
+    snoozed: Vec<Request>,
     note: Option<Reading>,
 }
 
@@ -34,6 +36,7 @@ struct Pending {
     title: String,
     state: Option<i32>,
     due: Option<Date>,
+    until: Option<Date>,
     since: Timestamp,
     revision: i32,
     assigned: bool,
@@ -50,6 +53,7 @@ struct Request {
     space: String,
     title: String,
     due: Option<Date>,
+    until: Option<Date>,
     revision: i32,
     assigned: bool,
     explicit: bool,
@@ -85,9 +89,14 @@ impl Operation for OpenInbox {
             .into_iter()
             .map(|s| (s.id, s))
             .collect::<BTreeMap<_, _>>();
-        let mut pending = list_inbox::current(person, spaces.keys().copied().collect(), day)
+        let mut pending = list_inbox::current(person, spaces.keys().copied().collect())
             .filter(col("n.space_id").is_in(permit.readable_spaces()))
-            .add_select(["ar.message", "ar.proposal", "ar.conversation_url"])
+            .add_select([
+                "ar.snoozed_until as until",
+                "ar.message",
+                "ar.proposal",
+                "ar.conversation_url",
+            ])
             .add_select([db::raw!(
                 "(select source.author_id from attention_revisions as source
                 where source.note_id = ar.note_id and source.recipient_id = ar.recipient_id
@@ -102,31 +111,39 @@ impl Operation for OpenInbox {
             .alias("sender")])
             .get::<Pending>()
             .await?;
+        for row in &mut pending {
+            row.until = row.until.filter(|date| *date > day);
+        }
         let state = |row: &Pending| spaces[&row.space].states.0.iter().find(|s| Some(s.id) == row.state);
         pending.sort_by_cached_key(|row| {
-            list_inbox::priority(
-                day,
-                row.due,
-                state(row).is_some_and(|s| !s.finished),
-                row.since,
-                row.number,
+            (
+                row.until,
+                list_inbox::priority(
+                    day,
+                    row.due,
+                    state(row).is_some_and(|s| !s.finished),
+                    row.since,
+                    row.number,
+                ),
             )
         });
-        let selected = pending
-            .iter()
+        let mut visible = pending.iter().filter(|r| self.later || r.until.is_none());
+        let selected = visible
+            .clone()
             .find(|row| Some(row.number) == self.number)
-            .or_else(|| pending.first());
+            .or_else(|| visible.next());
         let note = match selected {
             Some(row) => reading(&permit, row, &spaces[&row.space]).await?,
             None => None,
         };
         let senders = notes::members(pending.iter().map(|r| r.sender)).await?;
-        let rows = pending
+        let (rows, snoozed) = pending
             .into_iter()
             .map(|row| Request {
                 number: row.number,
                 space: spaces[&row.space].name.clone(),
                 due: row.due.filter(|_| state(&row).is_some_and(|s| !s.finished)),
+                until: row.until,
                 title: row.title,
                 revision: row.revision,
                 assigned: row.assigned,
@@ -136,11 +153,12 @@ impl Operation for OpenInbox {
                 proposal: row.proposal,
                 conversation_url: row.conversation_url,
             })
-            .collect();
+            .partition(|r| r.until.is_none());
         Ok(Inbox {
             person,
             today: day,
             rows,
+            snoozed,
             note,
         })
     }
@@ -165,13 +183,43 @@ async fn reading(permit: &Permit<OpenInbox>, row: &Pending, space: &Space) -> la
     }))
 }
 
-pub struct ProcessRequest {
+#[derive(Serialize)]
+pub struct PersonalRequest {
+    person: i64,
+    today: Date,
+    revision: i32,
+    active: bool,
+    until: Option<Date>,
+}
+
+impl PersonalRequest {
+    pub(super) async fn for_note(note: &Note, person: i64) -> laravel::Result<Self> {
+        let latest = AttentionRevision::latest(note.id, person).await?;
+        let day = today();
+        Ok(Self {
+            person,
+            today: day,
+            revision: latest.as_ref().map_or(0, |r| r.revision),
+            active: latest.as_ref().is_some_and(|r| r.active),
+            until: latest.and_then(|r| r.snoozed_until).filter(|date| *date > day),
+        })
+    }
+}
+
+pub enum Action {
+    Save,
+    Snooze(Date),
+    Process,
+}
+
+pub struct ManageRequest {
     pub number: i64,
     pub person: i64,
     pub revision: i32,
+    pub action: Action,
 }
 
-impl NoteOperation for ProcessRequest {
+impl NoteOperation for ManageRequest {
     type Output = ();
     const RULE: SpaceRule = SpaceRule::Read;
     const LOCK_FOR_UPDATE: bool = true;
@@ -185,20 +233,39 @@ impl NoteOperation for ProcessRequest {
         if self.person != stamp.author() {
             return Err(Refusal::NotFound.into());
         }
+        if matches!(self.action, Action::Save) && !permit.may(SpaceRule::Write) {
+            return Err(Refusal::NotOnList.into());
+        }
         let note = permit.note();
-        let current = AttentionRevision::latest(note.id, stamp.author()).await?;
-        if !current.is_some_and(|r| r.active && r.revision == self.revision) {
+        let latest = AttentionRevision::latest(note.id, stamp.author()).await?;
+        if latest.as_ref().map_or(0, |r| r.revision) != self.revision {
             return Err(laravel::abort(409));
         }
-        let client = String::from(stamp.client());
-        Change {
+        let base = Change {
             recipient_id: stamp.author(),
             previous: self.revision,
-            action: "processed",
             ..Change::default()
-        }
-        .record(note, (stamp.author(), &client, None, stamp.at()))
-        .await?;
+        };
+        let change = match (self.action, latest.filter(|r| r.active)) {
+            (Action::Save, None) => Change {
+                action: "saved",
+                explicit: true,
+                ..base
+            },
+            (Action::Process, Some(_)) => Change {
+                action: "processed",
+                ..base
+            },
+            (Action::Snooze(until), Some(open)) => {
+                if until < today() {
+                    return Err(laravel::abort(422));
+                }
+                base.snooze(open, until)
+            }
+            _ => return Err(laravel::abort(409)),
+        };
+        let client = String::from(stamp.client());
+        change.record(note, (stamp.author(), &client, None, stamp.at())).await?;
         Ok(())
     }
 }

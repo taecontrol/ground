@@ -3,12 +3,14 @@ import { AgentBadge, Byline } from '@/components/notes/Attribution';
 import { CardAssignee } from '@/components/notes/CardAssignee';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
 import { MemberAvatar } from '@/components/ui/Avatar';
-import { Button, pressable } from '@/components/ui/Button';
+import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import { dueDate } from '@/lib/dates';
+import { RequestActions } from './RequestActions';
+import { dateLabel, type Action } from './requests';
 import { useInbox, type InboxRow, type Reading } from './useInbox';
 
 const NoteBody = lazy(() => import('@/components/search/NoteBody'));
@@ -156,40 +158,42 @@ function Note({ row, note, today }: { row: InboxRow; note: Reading | null; today
 }
 
 export function Inbox({ person, children }: { person: number; children: ReactNode }) {
-    const { copy } = useLocale();
-    const { data, selected, select, clear, busy, problem, retry } = useInbox(person);
+    const { copy, locale } = useLocale();
+    const { data, selected, open, select, act, busy, problem, retry, dismiss } = useInbox(person);
+    const [detail, setDetail] = useState<number>();
+    const [status, announce] = useState('');
     const split = useSyncExternalStore(
         subscribe,
         () => window.matchMedia(wide).matches,
         () => false,
     );
-    const [detail, setDetail] = useState<number>();
-    const activeRow = useRef<HTMLButtonElement>(null);
+    const reading = !split && selected !== undefined && detail === selected.number;
+    const list = useRef<HTMLDivElement>(null);
+    const active = useRef<HTMLButtonElement>(null);
+    const toggle = useRef<HTMLButtonElement>(null);
     const backButton = useRef<HTMLButtonElement>(null);
-    const heading = useRef<HTMLHeadingElement>(null);
-    const reading = !split && detail !== undefined && selected?.number === detail;
-    const previous = useRef<number>(undefined);
+    const previous = useRef<{ id?: number; reading: boolean; until?: string | null }>({ reading: false });
     const id = selected?.number;
-    const error = problem?.number === id ? problem?.message : undefined;
-
+    const returnDay = selected?.until;
+    const error = problem?.number === id ? problem : undefined;
     useLayoutEffect(() => {
-        if (reading) backButton.current?.focus();
-        else if (previous.current !== undefined && previous.current !== id) {
+        if (busy) return;
+        const last = previous.current;
+        if (reading) {
+            if (!last.reading && !error?.date) backButton.current?.focus();
+        } else if (last.reading || (last.id !== undefined && (last.id !== id || last.until !== returnDay))) {
             setDetail(undefined);
-            (activeRow.current ?? heading.current)?.focus();
+            const target = active.current ?? toggle.current;
+            target?.focus({ preventScroll: true });
+            target?.closest('li')?.scrollIntoView({ block: 'nearest' });
         }
-        previous.current = id;
-    }, [id, reading]);
+        previous.current = { id, reading, until: returnDay };
+    }, [id, reading, busy, error?.date, returnDay]);
     useLayoutEffect(() => {
-        if (split) activeRow.current?.closest('li')?.scrollIntoView({ block: 'nearest' });
-    }, [split, id, error]);
-
-    const title = (
-        <h1 ref={heading} tabIndex={-1} className="text-[24px] outline-none">
-            {copy.inbox}
-        </h1>
-    );
-    if (!data || !selected)
+        if (split) active.current?.closest('li')?.scrollIntoView({ block: 'nearest' });
+    }, [split, id, error, selected?.until]);
+    const title = <h1 className="text-[24px]">{copy.inbox}</h1>;
+    if (!data)
         return (
             <>
                 <header className="px-6 py-5">{title}</header>
@@ -202,8 +206,6 @@ export function Inbox({ person, children }: { person: number; children: ReactNod
                             {copy.retryCard}
                         </Button>
                     </div>
-                ) : data ? (
-                    children
                 ) : (
                     <span role="status" className="sr-only">
                         {copy.loadingInbox}
@@ -211,49 +213,111 @@ export function Inbox({ person, children }: { person: number; children: ReactNod
                 )}
             </>
         );
+    const { rows: current, snoozed: later, today } = data;
+    const day = (date: string, full = false) => dateLabel(date, today, locale, full);
     function back() {
         setDetail(undefined);
-        requestAnimationFrame(() => activeRow.current?.focus());
     }
-    const { rows, note, today } = data;
-    const url = selected.conversation_url;
-    const actions = (
-        <div className={cn('mt-4', split && 'motion-safe:animate-[open_150ms_ease-out_both]')}>
-            <div className="flex flex-wrap items-center gap-2">
-                <Button key={selected.revision} variant="primary" aria-disabled={busy} aria-busy={busy} onClick={clear}>
-                    {copy.clearInbox}
-                </Button>
-                {url && /^https?:\/\//i.test(url) && (
-                    <a
-                        href={url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className={cn(
-                            pressable,
-                            'min-h-[34px] gap-[5px] rounded-small px-[9px] text-[14px] font-medium hover:bg-hover max-md:min-h-11',
-                        )}
-                    >
-                        {copy.openConversation}
-                        <Icon name="open" className="size-4" />
-                    </a>
-                )}
-            </div>
-            {error && (
-                <Message problem className="mt-2 text-[14px]">
-                    {copy[error]}
-                </Message>
-            )}
-        </div>
+    async function submit(action: Action) {
+        if (!selected) return;
+        const until = await act(action);
+        if (until === undefined) return;
+        const done = until
+            ? fill(copy.returnsOn, { date: day(until, true) })
+            : action === 'return'
+              ? copy.backInInbox
+              : copy.removedFromInbox;
+        announce(selected.title + '. ' + done);
+        back();
+    }
+    const actions = selected && (
+        <RequestActions
+            key={selected.number}
+            until={selected.until}
+            today={today}
+            due={selected.due}
+            url={selected.conversation_url}
+            busy={busy}
+            problem={error}
+            dismiss={dismiss}
+            act={submit}
+        />
     );
-    const reader = <Note key={selected.number} row={selected} note={note} today={today} />;
+    const note = selected && <Note key={selected.number} row={selected} note={data.note} today={today} />;
+    const snoozed = copy.snoozed;
+    function renderRows(group: InboxRow[]) {
+        return (
+            <ol className="p-2.5 max-md:p-2">
+                {group.map((row, i) => {
+                    const chosen = split && selected === row;
+                    const header = row.until && group[i - 1]?.until !== row.until;
+                    const multiple = group[i + 1]?.until === row.until;
+                    return (
+                        <li key={row.number}>
+                            {header && (
+                                <h3 className="px-3.5 pt-2 pb-1 text-[14px] font-medium text-blue max-md:px-3">
+                                    <time dateTime={row.until!}>
+                                        {fill(multiple ? copy.returnOn : copy.returnsOn, {
+                                            date: day(row.until!, true),
+                                        })}
+                                    </time>
+                                </h3>
+                            )}
+                            <div
+                                data-expanded={chosen ? '' : undefined}
+                                className={cn(
+                                    'group relative rounded-field',
+                                    chosen
+                                        ? 'bg-sky pb-4'
+                                        : group[i + 1] &&
+                                              group[i + 1].until === row.until &&
+                                              (!split || group[i + 1] !== selected) &&
+                                              'after:absolute after:inset-x-3 after:bottom-0 after:border-b after:border-rule/75',
+                                )}
+                            >
+                                <Button
+                                    variant="plain"
+                                    aria-disabled={busy}
+                                    ref={selected === row ? active : undefined}
+                                    aria-current={chosen || undefined}
+                                    className={cn(
+                                        'w-full bg-transparent px-3.5 pt-5 pb-0 text-left font-normal focus-visible:-outline-offset-3 max-md:px-3',
+                                        chosen ? 'cursor-default hover:bg-transparent' : 'pb-5 hover:bg-tint',
+                                    )}
+                                    onClick={() => {
+                                        if (busy) return;
+                                        select(row.number);
+                                        setDetail(split ? undefined : row.number);
+                                    }}
+                                >
+                                    {row.until && <span className="sr-only">{day(row.until, true)}</span>}
+                                    <RequestText row={row} person={person} today={today} />
+                                </Button>
+                                {chosen && <div className="pr-3.5 pl-16">{actions}</div>}
+                            </div>
+                        </li>
+                    );
+                })}
+            </ol>
+        );
+    }
     return (
         <div
             className="flex min-h-0 flex-1 max-[1090px]:flex-col"
             onKeyDown={(event) => {
-                if (reading && event.key === 'Escape') back();
+                if (event.key === 'Escape' && reading && !busy) back();
             }}
         >
-            <section className="flex min-h-0 min-w-0 flex-1 flex-col min-[1090px]:w-[clamp(420px,42%,510px)] min-[1090px]:flex-none min-[1090px]:border-r min-[1090px]:border-rule">
+            <span role="status" className="sr-only">
+                {status}
+            </span>
+            <section
+                className={cn(
+                    'flex min-h-0 min-w-0 flex-1 flex-col',
+                    selected &&
+                        'min-[1090px]:w-[clamp(420px,42%,510px)] min-[1090px]:flex-none min-[1090px]:border-r min-[1090px]:border-rule',
+                )}
+            >
                 <header className="flex min-h-16 items-center border-b border-rule px-6 max-md:min-h-14 max-md:px-5">
                     {reading ? (
                         <Button
@@ -263,61 +327,76 @@ export function Inbox({ person, children }: { person: number; children: ReactNod
                             onClick={back}
                         >
                             <Icon name="back" />
-                            {copy.inbox}
+                            {selected.until ? snoozed : copy.inbox}
                         </Button>
                     ) : (
                         title
                     )}
                 </header>
-                <ol className={cn('min-h-0 flex-1 overflow-y-auto p-2.5 max-md:p-2', reading && 'hidden')}>
-                    {rows.map((row, i) => {
-                        const active = split && selected === row;
-                        return (
-                            <li
-                                key={row.number}
-                                data-expanded={active ? '' : undefined}
-                                className={cn(
-                                    'group relative rounded-field',
-                                    active && 'bg-sky pb-4',
-                                    !active &&
-                                        (!split || rows[i + 1] !== selected) &&
-                                        i < rows.length - 1 &&
-                                        'after:absolute after:inset-x-3 after:bottom-0 after:border-b after:border-rule/75',
+                <div className={cn('flex min-h-0 flex-1 flex-col', reading && 'hidden')}>
+                    <h2 className="border-b border-rule">
+                        <Button
+                            variant="plain"
+                            ref={toggle}
+                            aria-disabled={busy}
+                            aria-expanded={open}
+                            aria-controls="later-list"
+                            className="min-h-12 w-full gap-2 rounded-none bg-tint px-6 text-[16px] text-deep hover:bg-hover focus-visible:-outline-offset-3 max-md:px-5"
+                            onClick={() => {
+                                if (busy) return;
+                                select(open ? current[0]?.number : later[0]?.number, !open);
+                                list.current?.scrollTo(0, 0);
+                            }}
+                        >
+                            <Icon name="clock" />
+                            {snoozed}
+                            <span className="ml-auto text-[14px] font-normal text-sub">
+                                {!open && later[0]?.until && fill(copy.nextReturn, { date: day(later[0].until) })}
+                            </span>
+                            <Icon
+                                name="expand"
+                                className={cn('motion-safe:transition-transform', open && 'rotate-180')}
+                            />
+                        </Button>
+                    </h2>
+                    <div ref={list} className="flex min-h-0 flex-1 flex-col overflow-y-auto [&>ol]:shrink-0">
+                        <div id="later-list" hidden={!open} className="shrink-0 border-b border-rule">
+                            {later.length ? (
+                                renderRows(later)
+                            ) : (
+                                <p className="px-6 py-5 text-[15px] text-sub">{copy.emptySnoozed}</p>
+                            )}
+                        </div>
+                        {current.length ? (
+                            <>
+                                {open && (
+                                    <h2 className="px-6 pt-4 text-[16px] font-semibold max-md:px-5">{copy.inboxNow}</h2>
                                 )}
-                            >
-                                <Button
-                                    variant="plain"
-                                    ref={selected === row ? activeRow : undefined}
-                                    className={cn(
-                                        'w-full bg-transparent px-3.5 pt-5 pb-0 text-left font-normal focus-visible:-outline-offset-3 max-md:px-3',
-                                        active ? 'cursor-default' : 'pb-5 hover:bg-tint',
-                                    )}
-                                    aria-current={active || undefined}
-                                    aria-disabled={busy}
-                                    onClick={() => {
-                                        if (busy) return;
-                                        select(row.number);
-                                        setDetail(split ? undefined : row.number);
-                                    }}
-                                >
-                                    <RequestText row={row} person={person} today={today} />
-                                </Button>
-                                {active && <div className="pr-3.5 pl-16">{actions}</div>}
-                            </li>
-                        );
-                    })}
-                </ol>
+                                {renderRows(current)}
+                            </>
+                        ) : selected ? (
+                            <p className="px-6 py-5 text-[15px] text-sub">{copy.noneNow}</p>
+                        ) : (
+                            children
+                        )}
+                    </div>
+                </div>
                 {reading && (
                     <div className="min-h-0 flex-1 overflow-y-auto motion-safe:animate-[dock_180ms_ease-out_both]">
                         <div data-expanded="" className="group border-b border-rule bg-sky px-5 py-5">
+                            {selected.until && (
+                                <p className="mb-3 text-[15px] font-medium text-deep">
+                                    {fill(copy.returnsOn, { date: day(selected.until, true) })}
+                                </p>
+                            )}
                             <RequestText row={selected} detail person={person} today={today} />
                             {actions}
                         </div>
-                        {reader}
+                        {note}
                     </div>
                 )}
             </section>
-            {split && reader}
+            {split && note}
         </div>
     );
 }

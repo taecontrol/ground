@@ -9,6 +9,7 @@ import {
     type DragEvent,
     type ReactNode,
 } from 'react';
+import { NoteInbox } from '@/components/inbox/NoteInbox';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuAction, MenuDivider } from '@/components/ui/Menu';
@@ -207,6 +208,7 @@ export function NoteReader({
                 ...props,
                 note: {
                     number: last.number,
+                    inbox: null,
                     card: { version: 0, value: null },
                     assignees: [],
                     states: [],
@@ -468,6 +470,14 @@ export function NoteReader({
                                 <EditLine by={basis.by} at={basis.at} edited={basis.text_version > 1} fresh={fresh} />
                                 <FilesMention count={files.length} target={filesId} />
                             </div>
+                        )}
+                        {note?.inbox && (note.can_write || note.inbox.active) && (
+                            <NoteInbox
+                                key={note.inbox.person}
+                                number={note.number}
+                                request={note.inbox}
+                                due={note.card.value?.due ?? null}
+                            />
                         )}
                         <Tags
                             tags={tags}

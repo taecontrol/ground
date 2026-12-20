@@ -17,6 +17,8 @@ pub fn routes(route: &mut Router) {
     route.middleware(Authenticate).group(|route| {
         route.get("/", home::show);
         route.get("/inbox", inbox::index);
+        route.post("/inbox/{number}", inbox::store);
+        route.put("/inbox/{number}", inbox::update);
         route.delete("/inbox/{number}", inbox::destroy);
         route
             .get("/oauth/authorize", oauth::authorize)

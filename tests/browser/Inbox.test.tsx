@@ -1,3 +1,5 @@
+import { page } from 'vite-plus/test/browser';
+import { Inbox } from '@/components/inbox/Inbox';
 import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { useInbox } from '@/components/inbox/useInbox';
 import { send } from '@/lib/api';
@@ -15,11 +17,16 @@ test('a failed background read keeps the open note until the next refresh checks
     onTestFinished(() => {
         vi.useRealTimers();
     });
-    const reading = { person: 1, rows: [{ number: 42, revision: 1 }], note: { number: 42, body: 'Print quote' } };
+    const reading = {
+        person: 1,
+        snoozed: [],
+        rows: [{ number: 42, revision: 1 }],
+        note: { number: 42, body: 'Print quote' },
+    };
     vi.mocked(send)
         .mockResolvedValueOnce({ ok: true, status: 200, body: reading })
         .mockResolvedValueOnce({ ok: false, status: 503, body: null })
-        .mockResolvedValueOnce({ ok: true, status: 200, body: { person: 1, rows: [], note: null } });
+        .mockResolvedValueOnce({ ok: true, status: 200, body: { person: 1, snoozed: [], rows: [], note: null } });
     const { container } = render(<Reader />);
     await vi.waitFor(() => expect(container.textContent).toBe('Print quote'));
     await vi.advanceTimersByTimeAsync(5000);
@@ -27,4 +34,89 @@ test('a failed background read keeps the open note until the next refresh checks
     expect(container.textContent).toBe('Print quote');
     await vi.advanceTimersByTimeAsync(5000);
     await vi.waitFor(() => expect(container.textContent).toBe(''));
+});
+
+function Schedule() {
+    const { data, selected, act, busy, problem } = useInbox(1);
+    return (
+        <>
+            <button type="button" onClick={() => void act({ until: '2027-01-02' })}>
+                Tomorrow
+            </button>
+            {!busy && (
+                <output>{problem?.date ?? (selected?.number === data?.note?.number ? data?.note?.body : '')}</output>
+            )}
+        </>
+    );
+}
+
+test('a lost snooze response still opens the next current note without waiting for a poll', async () => {
+    const first = { number: 42, revision: 1, until: null };
+    const next = { number: 43, revision: 1, until: null };
+    const today = '2027-01-01';
+    const initial = { person: 1, today, rows: [first, next], snoozed: [], note: { number: 42, body: 'Quote' } };
+    vi.mocked(send)
+        .mockResolvedValueOnce({ ok: true, status: 200, body: initial })
+        .mockResolvedValueOnce({ ok: false, status: 0, body: null })
+        .mockImplementationOnce(async (_, path) => {
+            const expanded = new URL(path, location.href).searchParams.get('later') === 'true';
+            return {
+                ok: true,
+                status: 200,
+                body: {
+                    ...initial,
+                    rows: [next],
+                    snoozed: [{ ...first, until: '2027-01-02', revision: 2 }],
+                    note: expanded ? initial.note : { number: 43, body: 'Review cover' },
+                },
+            };
+        });
+    const { container } = render(<Schedule />);
+    await vi.waitFor(() => expect(container.querySelector('output')?.textContent).toBe('Quote'));
+    container.querySelector('button')!.click();
+    await vi.waitFor(() => expect(container.querySelector('output')?.textContent).toBe('Review cover'));
+});
+
+test('returning a snoozed request on a phone focuses its row when the list reappears', async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    await page.viewport(390, 844);
+    const row = {
+        number: 42,
+        revision: 1,
+        until: '2027-01-02',
+        sender: { id: 1, name: 'Ana', kind: 'person' },
+        title: 'Quote',
+        space: 'Printing',
+    };
+    const inbox = { person: 1, today: '2027-01-01', note: null };
+    const later = { ...inbox, rows: [], snoozed: [row] };
+    const current = { ...inbox, rows: [{ ...row, revision: 2, until: null }], snoozed: [] };
+    let returned = false;
+    vi.mocked(send).mockImplementation(async (method) => {
+        if (method === 'put') returned = true;
+        return { ok: true, status: 200, body: returned ? current : later };
+    });
+    const { container } = render(<Inbox person={1}>{null}</Inbox>);
+    const button = async (label: string) => {
+        const find = () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent.includes(label));
+        await vi.waitFor(() => expect(find()).toBeDefined());
+        return find()!;
+    };
+    (await button('Snoozed')).click();
+    (await button('Quote')).click();
+    const restore = await button('Return to inbox');
+    const focusWhenVisible = new Promise<Element | null>((resolve) => {
+        const observer = new MutationObserver(() => {
+            if (!container.querySelector('header h1')) return;
+            observer.disconnect();
+            resolve(document.activeElement);
+        });
+        observer.observe(container, { subtree: true, childList: true });
+    });
+    restore.focus();
+    restore.click();
+    const focus = await focusWhenVisible;
+    expect(focus?.tagName).toBe('BUTTON');
+    expect(focus).toBe(container.querySelector('li button'));
 });
