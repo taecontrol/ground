@@ -125,11 +125,11 @@ impl<O> Permit<O> {
         readable_by(self.actor().member_id)
     }
 
-    pub async fn belongs_to(&self, space: Uuid) -> laravel::Result<bool> {
-        active_entries()
-            .filter(col("entry.space_id").eq(space) & col("entry.member_id").eq(self.actor().member_id))
-            .exists()
-            .await
+    pub async fn writable_space(&self, space: &Space) -> laravel::Result<Option<Reached>> {
+        let reached = with_members(space.clone()).await?;
+        Ok(admits(SpaceRule::Write, self.actor(), &reached)
+            .is_ok()
+            .then_some(reached))
     }
 
     pub async fn joined_spaces(&self) -> laravel::Result<Vec<Space>> {
@@ -192,8 +192,12 @@ pub(super) async fn lock_space(id: Uuid, changes_space: bool) -> laravel::Result
         space.shared_lock()
     };
     let space = space.first().await?.ok_or(Refusal::NotFound)?;
+    with_members(space).await
+}
+
+async fn with_members(space: Space) -> laravel::Result<Reached> {
     let people = active_entries()
-        .filter(col("entry.space_id").eq(id))
+        .filter(col("entry.space_id").eq(space.id))
         .pluck("entry.member_id")
         .await?;
 

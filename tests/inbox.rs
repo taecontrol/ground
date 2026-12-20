@@ -36,6 +36,31 @@ async fn inbox(app: &Application, viewer: &TestResponse, number: i64) -> Value {
 }
 
 #[laravel::test]
+async fn inbox_card_choices_follow_current_space_membership(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let note = assign(&app, &a.marta, &a.billing, a.li_id, None).await?;
+    note_support::join(&app, &a.li, &a.billing).await;
+    let selected = inbox(&app, &a.li, note.number).await;
+    let editing = &selected["note"];
+    assert_eq!(editing["space"], a.billing);
+    assert_eq!(editing["can_write"], true);
+    assert_eq!(editing["states"][0]["id"], 1);
+    let choices = editing["assignees"].as_array().unwrap();
+    assert!(choices.iter().any(|member| member["id"] == a.li_id));
+    assert!(choices.iter().any(|member| member["name"] == "Marta Ruiz"));
+
+    app.delete(format!("/spaces/{}/membership", a.billing))
+        .with_cookies_from(&a.li)
+        .await
+        .assert_successful();
+    let reading = inbox(&app, &a.li, note.number).await;
+    assert_eq!(reading["note"]["can_write"], false);
+    assert_eq!(reading["note"]["assignees"], json!([]));
+    assert_eq!(reading["note"]["body"], "For 500 copies");
+    Ok(())
+}
+
+#[laravel::test]
 async fn clearing_the_request_i_read_leaves_the_card_and_other_recipients_alone(
     app: Application,
 ) -> laravel::Result<()> {
