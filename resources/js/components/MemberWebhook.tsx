@@ -236,7 +236,7 @@ function SigningKey({
                 </p>
             )}
             <DialogActions className="mt-5 grid grid-cols-[3fr_2fr] gap-3">
-                <Button variant="primary" size="lg" aria-live="polite" onClick={copyKey}>
+                <Button variant="primary" aria-live="polite" onClick={copyKey}>
                     <Icon name={result === 'copied' ? 'check' : 'copy'} />
                     {result === 'copied' ? copy.copied : copy.copyKey}
                 </Button>

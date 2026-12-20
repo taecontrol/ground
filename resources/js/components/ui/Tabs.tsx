@@ -1,6 +1,6 @@
 import type { KeyboardEvent } from 'react';
 import { cn } from '@/lib/cn';
-import { pressable } from './Button';
+import { pressable, segmentSize } from './Button';
 import { Icon, type IconName } from './Icon';
 
 interface Props<Id extends string> {
@@ -36,7 +36,7 @@ export function Tabs<Id extends string>({ label, tabs, selected, controls, onSel
         <div
             className={
                 segmented
-                    ? 'flex gap-1 rounded-button bg-tint p-0.5 max-md:gap-0'
+                    ? 'flex gap-1 rounded-button bg-tint p-0.5 max-md:gap-0 @max-[30rem]:gap-0 touch-target:my-[5px]'
                     : 'flex gap-[30px] border-b border-rule max-md:justify-between max-md:gap-0'
             }
             role="tablist"
@@ -54,7 +54,10 @@ export function Tabs<Id extends string>({ label, tabs, selected, controls, onSel
                     className={cn(
                         pressable,
                         segmented
-                            ? 'h-[30px] gap-[5px] rounded-small px-2.5 text-[14px] font-medium text-sub hover:text-blue aria-selected:bg-white aria-selected:font-semibold aria-selected:text-blue aria-selected:shadow-sm max-md:h-10 max-md:px-[9px] max-[365px]:px-2'
+                            ? [
+                                  segmentSize,
+                                  'gap-[5px] rounded-small px-2.5 text-[14px] font-medium text-sub hover:text-blue aria-selected:bg-white aria-selected:font-semibold aria-selected:text-blue aria-selected:shadow-sm max-md:px-[9px] @max-[30rem]:px-[8px]',
+                              ]
                             : [
                                   'relative h-[46px] rounded-none text-[15px] font-medium text-sub hover:text-blue',
                                   'max-md:text-[14px] max-[375px]:text-[13px]',
@@ -66,7 +69,7 @@ export function Tabs<Id extends string>({ label, tabs, selected, controls, onSel
                     onClick={() => choose(tab.id)}
                     onKeyDown={(event) => move(event, index)}
                 >
-                    {tab.icon && <Icon name={tab.icon} className="size-4 max-md:hidden" />}
+                    {tab.icon && <Icon name={tab.icon} className="size-4 max-md:hidden @max-[30rem]:hidden" />}
                     {tab.label}
                 </button>
             ))}

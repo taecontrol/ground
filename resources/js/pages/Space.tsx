@@ -20,6 +20,7 @@ import { NoteList } from '@/components/notes/NoteList';
 import { MovedNotice, PurgeDialog, TrashList, type Purging } from '@/components/notes/Trash';
 import { saved, saveNow, uuid } from '@/components/notes/saving';
 import { HistoryList } from '@/components/spaces/HistoryList';
+import { AddMembers } from '@/components/spaces/AddMembers';
 import { PeoplePanel } from '@/components/spaces/PeoplePanel';
 import { SettingsDialog, type Review } from '@/components/spaces/SettingsDialog';
 import { SpaceHeader } from '@/components/spaces/SpaceHeader';
@@ -152,9 +153,11 @@ export default function Space() {
     const last = alone && !open;
     const leaving = panel === 'leaving' && space.on_list && !open && !last;
     const docked =
-        panel === 'people' || panel === 'adding' || panel === 'history' || (panel === 'trash' && space.trash)
-            ? panel
-            : null;
+        panel === 'adding' && !space.on_list
+            ? 'people'
+            : panel === 'people' || panel === 'adding' || panel === 'history' || (panel === 'trash' && space.trash)
+              ? panel
+              : null;
     const settings =
         (panel === 'settings' || panel === 'opening' || panel === 'closing' || panel === 'deleting') &&
         (space.on_list || space.can_keep);
@@ -310,14 +313,8 @@ export default function Space() {
         });
     }
 
-    const newNoteButton = (size: 'sm' | 'md') => (
-        <Button
-            variant={size === 'sm' ? 'link' : 'primary'}
-            size={size}
-            data-new=""
-            className="shrink-0"
-            onClick={newNote}
-        >
+    const newNoteButton = (variant: 'link' | 'primary') => (
+        <Button variant={variant} data-new="" className="shrink-0" onClick={newNote}>
             <Icon name="add" />
             {copy.newNote}
         </Button>
@@ -328,9 +325,9 @@ export default function Space() {
     );
 
     const action = member ? (
-        newNoteButton('sm')
+        newNoteButton('link')
     ) : (
-        <Button variant="primary" size="sm" data-empty-action="" className="shrink-0" onClick={join}>
+        <Button variant="primary" data-empty-action="" className="shrink-0" onClick={join}>
             <Icon name="add" />
             {copy.joinSpace}
         </Button>
@@ -339,6 +336,7 @@ export default function Space() {
     const adds = (person: SpacePerson) => act('post', `${base}/people`, { person: person.id });
     const removes = (person: SpacePerson) => act('delete', `${base}/people/${person.id}`);
     const close = () => closePanels(base);
+    const revoke = (id: number) => act('delete', `${base}/agents/${id}`);
     const show = (next: SpacePanel) => showSpace(base, next);
 
     if (reader && note && history && 'cards' in history && history.number === note.number) {
@@ -368,7 +366,7 @@ export default function Space() {
             </div>
             {rejected && (
                 <Message problem className="mx-7 mt-4 flex-none max-md:mx-4">
-                    <Button variant="link" size="sm" onClick={() => openNote(rejected.number)}>
+                    <Button variant="link" onClick={() => openNote(rejected.number)}>
                         {fill(copy.noteNumber, { n: String(rejected.number) })}
                     </Button>
                     {failures[rejected.number].error}
@@ -476,11 +474,11 @@ export default function Space() {
                                 )}
                                 {member && (
                                     <div className="mt-5 flex flex-wrap justify-center gap-2.5">
-                                        {newNoteButton('md')}
+                                        {newNoteButton('primary')}
                                         {alone && (
                                             <Button data-opens="adding" onClick={() => show('adding')}>
                                                 <Icon name="addPerson" />
-                                                {copy.addPeople}
+                                                {copy.addMembers}
                                             </Button>
                                         )}
                                     </div>
@@ -514,7 +512,7 @@ export default function Space() {
                             joinPrompt: !member && (
                                 <div className="mb-4 flex items-center justify-between gap-2 min-[1090px]:hidden">
                                     <p className="text-[15px]">{copy.joinToEdit}</p>
-                                    <Button variant="primary" size="sm" className="shrink-0" onClick={join}>
+                                    <Button variant="primary" className="shrink-0" onClick={join}>
                                         {copy.joinSpace}
                                     </Button>
                                 </div>
@@ -531,29 +529,39 @@ export default function Space() {
                                 : docked === 'history'
                                   ? copy.spaceHistory
                                   : docked === 'adding'
-                                    ? copy.addPeople
+                                    ? copy.addMembers
                                     : copy.spacePeople
                         }
                         context={space.name}
                         onBack={docked === 'adding' ? () => stepBack(`${base}/people`) : undefined}
                         onClose={close}
                     >
-                        {!purging && alert}
+                        {!purging && alert && <div ref={alertBox}>{alert}</div>}
                         {docked === 'trash' ? (
                             <TrashList entries={space.trash ?? []} onRestore={restore} onPurge={setPurging} />
                         ) : docked === 'history' ? (
                             <HistoryList states={space.states} lines={space.history ?? []} community={name} />
+                        ) : docked === 'adding' ? (
+                            <AddMembers
+                                key={space.id}
+                                space={space}
+                                onChange={(candidate, access) => {
+                                    if (candidate.kind === 'person')
+                                        return access ? adds(candidate) : removes(candidate);
+                                    return access
+                                        ? act('put', `${base}/agents/${candidate.id}`, { access })
+                                        : revoke(candidate.id);
+                                }}
+                            />
                         ) : (
                             <PeoplePanel
-                                key={docked}
+                                key={space.id}
                                 space={space}
-                                adding={docked === 'adding'}
                                 last={last}
-                                community={name}
                                 onAdding={() => show('adding')}
                                 onAdd={adds}
                                 onRemove={removes}
-                                onRevoke={(id) => act('delete', base + '/agents/' + id)}
+                                onRevoke={revoke}
                                 onJoin={join}
                                 onLeave={leave}
                             />

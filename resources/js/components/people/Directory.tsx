@@ -153,7 +153,6 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                         </h1>
                         <Button
                             variant="primary"
-                            size="sm"
                             className="whitespace-nowrap"
                             disabled={busy}
                             onClick={() => {
@@ -168,7 +167,6 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                             <>
                                 <Button
                                     variant="link"
-                                    size="sm"
                                     className="whitespace-nowrap"
                                     onClick={() => open({ kind: 'invite' })}
                                 >

@@ -239,7 +239,6 @@ export function NoteHistory({ note, onClose, cards }: Props) {
                 {history && history.cards.length > 0 && (
                     <Button
                         variant="link"
-                        size="sm"
                         className="ml-auto"
                         disabled={busy}
                         onClick={() => {

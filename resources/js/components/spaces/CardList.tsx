@@ -55,7 +55,6 @@ export function CardFilters({ cards, states, filters, setFilters }: Omit<Props, 
             {(filters.assignee || filters.state || filters.tag) && (
                 <Button
                     variant="link"
-                    size="sm"
                     onClick={() => {
                         setFilters({});
                         document.getElementById('list')?.focus();

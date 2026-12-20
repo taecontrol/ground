@@ -136,7 +136,6 @@ export function RequestHistory({
         <>
             <Button
                 variant="link"
-                size="sm"
                 onClick={() => {
                     setLog(undefined);
                     setOpen(true);

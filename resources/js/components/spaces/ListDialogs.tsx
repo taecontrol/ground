@@ -75,7 +75,6 @@ export function TrashDialog({ trash, purging }: { trash: TrashedSpace[]; purging
                             <div className="mt-3 flex flex-wrap gap-1">
                                 <Button
                                     variant="secondary"
-                                    size="sm"
                                     aria-label={`${copy.restore} ${space.name}`}
                                     pendingAnnouncement={copy.restore}
                                     onClick={() => restore(space)}
@@ -85,7 +84,6 @@ export function TrashDialog({ trash, purging }: { trash: TrashedSpace[]; purging
                                 </Button>
                                 <Button
                                     variant="ghost"
-                                    size="sm"
                                     className="text-red hover:bg-blush"
                                     aria-label={`${copy.deleteForever} ${space.name}`}
                                     onClick={() => openOver(`${DELETED}/${space.id}`)}
@@ -128,7 +126,6 @@ export function UnattendedDialog({ unclaimed }: { unclaimed: Unclaimed }) {
                                 )}
                             </RowText>
                             <Button
-                                size="sm"
                                 variant="secondary"
                                 className="flex-none text-blue"
                                 aria-label={fill(copy.claimNamed, { name: space.name })}

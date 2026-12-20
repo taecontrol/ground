@@ -237,8 +237,8 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
                                 id={`name-${passkey.id}`}
                                 variant="link"
                                 className={cn(
-                                    'min-h-9 flex-none gap-[7px] rounded-small px-[11px]',
-                                    'max-md:min-h-11 max-md:gap-1 max-md:px-1 max-md:text-[14px]',
+                                    'flex-none gap-[7px] px-[11px]',
+                                    'max-md:gap-1 max-md:px-1',
                                     hiddenWhileRenaming,
                                 )}
                                 aria-label={fill(copy.nameKeyOf, { date: day(passkey.created_at, locale) })}
@@ -288,7 +288,7 @@ export function Passkeys({ passkeys, link, reload }: Keyring & { reload: string[
                             </time>
                             {problem?.target === 'pending' && message}
                         </div>
-                        <Button variant="link" size="sm" pendingAnnouncement={copy.cancelLink} onClick={cancelLink}>
+                        <Button variant="link" pendingAnnouncement={copy.cancelLink} onClick={cancelLink}>
                             {copy.cancelLink}
                         </Button>
                     </li>

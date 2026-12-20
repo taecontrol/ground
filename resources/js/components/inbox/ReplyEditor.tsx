@@ -60,7 +60,7 @@ export function Trigger({ p }: { p: Props }) {
     const { draft, composing, row } = p;
     return (
         <Button
-            variant="outline"
+            variant="field"
             data-reply=""
             aria-expanded={composing}
             className={cn(

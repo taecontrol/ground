@@ -147,10 +147,10 @@ export function NewCard({ label, draft, people, change, cancel, submit }: Props)
                 </Message>
             )}
             <div className="mt-[7px] flex flex-wrap gap-1 max-md:mt-0">
-                <Button type="submit" variant="soft" size="sm">
+                <Button type="submit" variant="soft">
                     {retry ? copy.retryCard : copy.createCard}
                 </Button>
-                <Button type="button" variant="ghost" size="sm" onClick={cancel}>
+                <Button type="button" variant="ghost" onClick={cancel}>
                     {copy.cancel}
                 </Button>
             </div>

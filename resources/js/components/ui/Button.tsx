@@ -12,7 +12,8 @@ const variants = {
     primary: 'bg-blue text-white hover:bg-field',
     secondary: 'bg-transparent text-ink hover:bg-hover',
     soft: 'bg-sky font-semibold text-deep hover:bg-selected',
-    outline: 'border-rule bg-white text-ink hover:bg-tint',
+    field: 'border-rule bg-white text-ink hover:bg-tint',
+    outline: 'bg-white text-ink inset-ring-1 inset-ring-rule hover:bg-tint',
     danger: 'bg-red text-white hover:bg-red hover:brightness-90',
     ghost: 'bg-transparent text-sub hover:bg-tint',
     plain: 'justify-start border-0 bg-white text-ink hover:bg-[color-mix(in_srgb,var(--color-ink)_5%,white)]',
@@ -21,35 +22,28 @@ const variants = {
     link: 'text-blue hover:bg-hover',
 };
 
-const sizes = {
-    sm: 'min-h-[30px]',
-    md: 'min-h-[34px]',
-};
+const touchTarget =
+    'touch-target:relative touch-target:min-w-[44px] touch-target:after:absolute touch-target:after:inset-x-0 touch-target:after:top-1/2 touch-target:after:h-[44px] touch-target:after:-translate-y-1/2';
+
+export const actionSize = cn(touchTarget, 'min-h-[34px] touch-target:my-[5px]');
+export const segmentSize = cn(touchTarget, 'min-h-[30px]');
 
 interface Props extends Omit<ButtonProps, 'className' | 'children' | 'render'> {
     variant?: keyof typeof variants;
-    size?: keyof typeof sizes | 'lg';
     href?: string;
     over?: boolean;
     className?: string;
     children: ReactNode;
 }
 
-export function Button({ variant = 'secondary', size = 'md', href, over, className, children, ...props }: Props) {
-    const compact =
-        variant !== 'outside' && variant !== 'outsideOutline' && variant !== 'outline' && variant !== 'plain';
+export function Button({ variant = 'secondary', href, over, className, children, ...props }: Props) {
+    const compact = variant !== 'outside' && variant !== 'outsideOutline' && variant !== 'field' && variant !== 'plain';
     const classes = cn(
         pressable,
         'aria-busy:opacity-75',
-        size === 'lg'
-            ? 'min-h-11 gap-2 px-[9px] text-[15px] [&>svg]:size-4'
-            : compact
-              ? [
-                    sizes[size],
-                    'gap-[5px] rounded-small px-[9px] text-[14px] leading-[1.3] font-medium [&>svg]:size-4',
-                    'max-md:relative max-md:my-[5px] max-md:min-h-[34px] max-md:after:absolute max-md:after:inset-x-0 max-md:after:-inset-y-[5px]',
-                ]
-              : 'min-h-11 border px-[17px] py-2.5 text-[15px]',
+        compact
+            ? [actionSize, 'gap-[5px] rounded-small px-[9px] text-[14px] leading-[1.3] font-medium [&>svg]:size-4']
+            : 'min-h-11 border px-[17px] py-2.5 text-[15px]',
         variants[variant],
         className,
     );
