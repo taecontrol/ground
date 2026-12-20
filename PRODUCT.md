@@ -242,7 +242,7 @@ Every screen meets WCAG AA contrast on its real background, works with the keybo
 
 ## Evidence on hand
 
-Ground has no users yet. There are no testimonials, customer names, usage figures, or benchmarks to show. Examples, fixtures, and tests use made-up names such as `Acme`.
+There are no testimonials, customer names, usage figures, or benchmarks to show. Examples, fixtures, and tests use made-up names such as `Acme`.
 
 ## License
 
