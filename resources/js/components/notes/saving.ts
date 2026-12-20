@@ -44,6 +44,7 @@ const RETRY_MS = 2500;
 const sessions = new Map<string, Session>();
 const latest = new Map<number, Basis>();
 const timers = new Map<string, number>();
+const pendingBodies = new Map<string, () => string>();
 const listeners = new Set<() => void>();
 let failing: number[] = [];
 
@@ -79,9 +80,33 @@ const blank = (text: Text) => !text.title.trim() && !text.body.trim();
 const waiting = (session: Session) =>
     !same(session.draft, session.acked) && !(session.number === null && blank(session.draft));
 
-const unsaved = (session: Session) => session.sending !== null || waiting(session);
+const unsaved = (session: Session) =>
+    session.sending !== null || pendingBodies.has(session.opening) || waiting(session);
 
 const troubled = (session: Session) => session.saving !== 'idle' && session.saving !== 'pending';
+
+function materialize(opening: string): Session | undefined {
+    const session = sessions.get(opening);
+    const read = pendingBodies.get(opening);
+    if (!session || !read) {
+        return session;
+    }
+    pendingBodies.delete(opening);
+    const body = read().replaceAll('\0', '');
+    if (body === session.draft.body) {
+        return session;
+    }
+    const next = { ...session, draft: { ...session.draft, body } };
+    sessions.set(opening, next);
+    return next;
+}
+
+export function flushBody(opening: string) {
+    if (pendingBodies.has(opening)) {
+        materialize(opening);
+        notify();
+    }
+}
 
 function notify() {
     const now = [...sessions.values()]
@@ -103,6 +128,7 @@ function patch(opening: string, change: Partial<Session>) {
     const next = { ...session, ...change };
     if (next.released && !unsaved(next)) {
         sessions.delete(opening);
+        pendingBodies.delete(opening);
     } else {
         sessions.set(opening, next);
     }
@@ -110,6 +136,9 @@ function patch(opening: string, change: Partial<Session>) {
 }
 
 function warnBeforeUnload(event: BeforeUnloadEvent) {
+    for (const opening of pendingBodies.keys()) {
+        materialize(opening);
+    }
     if ([...sessions.values()].some(unsaved)) {
         event.preventDefault();
     }
@@ -122,7 +151,8 @@ export function resume(note: NoteText | null): Start {
         return { opening: uuid(), text: { title: '', body: '', tags: [] }, seen: 0, basis: null, from: null };
     }
     const basis = newest(note);
-    const live = [...sessions.values()].find((session) => session.number === note.number);
+    const found = [...sessions.values()].find((session) => session.number === note.number);
+    const live = found ? materialize(found.opening) : undefined;
     if (live) {
         return { opening: uuid(), text: live.draft, seen: live.seen, basis: live.last ?? basis, from: live.opening };
     }
@@ -143,10 +173,11 @@ export function begin(start: Start, space: string, number: number | null) {
         patch(opening, { released: false });
         return;
     }
-    const earlier = start.from === null ? undefined : sessions.get(start.from);
+    const earlier = start.from === null ? undefined : materialize(start.from);
     if (earlier) {
         window.clearTimeout(timers.get(earlier.opening));
         sessions.delete(earlier.opening);
+        pendingBodies.delete(earlier.opening);
     }
     const draft = start.text;
     sessions.set(opening, {
@@ -175,6 +206,9 @@ export function edit(opening: string, change: Partial<Text>) {
     if (!session) {
         return;
     }
+    if (change.body !== undefined) {
+        pendingBodies.delete(opening);
+    }
     const typed = { ...session.draft, ...change };
     const draft = { ...typed, body: typed.body.replaceAll('\0', '') };
     if (session.sending) {
@@ -183,8 +217,9 @@ export function edit(opening: string, change: Partial<Text>) {
     }
     window.clearTimeout(timers.get(opening));
     const next = { ...session, draft };
-    patch(opening, { draft, saving: waiting(next) ? 'pending' : 'idle' });
-    if (waiting(next)) {
+    const dirty = pendingBodies.has(opening) || waiting(next);
+    patch(opening, { draft, saving: dirty ? 'pending' : 'idle' });
+    if (dirty) {
         timers.set(
             opening,
             window.setTimeout(() => push(opening), IDLE_MS),
@@ -192,9 +227,28 @@ export function edit(opening: string, change: Partial<Text>) {
     }
 }
 
+export function touchBody(opening: string, read: () => string) {
+    const session = sessions.get(opening);
+    if (!session) {
+        return;
+    }
+    pendingBodies.set(opening, read);
+    if (session.sending) {
+        return;
+    }
+    window.clearTimeout(timers.get(opening));
+    timers.set(
+        opening,
+        window.setTimeout(() => push(opening), IDLE_MS),
+    );
+    if (session.saving !== 'pending') {
+        patch(opening, { saving: 'pending' });
+    }
+}
+
 function push(opening: string) {
     window.clearTimeout(timers.get(opening));
-    const session = sessions.get(opening);
+    const session = materialize(opening);
     if (!session || session.sending) {
         return;
     }
@@ -224,7 +278,7 @@ async function deliver(opening: string, sending: { request: string; text: Text }
     if (reply.ok && reply.body) {
         newest(reply.body);
     }
-    const now = sessions.get(opening);
+    const now = materialize(opening);
     if (!now) {
         return;
     }
@@ -276,7 +330,7 @@ export function retrySave(opening: string) {
 
 export function numbered(opening: string): Promise<number | null> {
     return new Promise((resolve) => {
-        const starting = sessions.get(opening);
+        const starting = materialize(opening);
         if (starting && starting.number === null && !starting.sending) {
             window.clearTimeout(timers.get(opening));
             void deliver(opening, { request: uuid(), text: starting.draft });
@@ -331,7 +385,7 @@ export function restore(opening: string, note: ShownNote, current: Basis, target
 }
 
 export function release(opening: string) {
-    const session = sessions.get(opening);
+    const session = materialize(opening);
     if (!session) {
         return;
     }
@@ -353,6 +407,11 @@ export function saved(number: number): boolean {
 }
 
 export function saveNow(space: string, number?: number, before?: 'history' | 'card'): Promise<void> {
+    for (const session of sessions.values()) {
+        if (session.space === space && (number === undefined || session.number === number)) {
+            materialize(session.opening);
+        }
+    }
     const pending = (session: Session) =>
         session.space === space &&
         (number === undefined || session.number === number) &&

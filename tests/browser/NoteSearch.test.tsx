@@ -99,3 +99,31 @@ test('quick navigation waits for the current query and returns to the selected r
     expect(window.getSelection()?.anchorNode).toBe(draft.firstChild);
     expect(window.getSelection()?.anchorOffset).toBe(3);
 });
+
+test('rapid typing debounces search requests and preserves the prefetch cache', async () => {
+    vi.mocked(send).mockReset();
+    vi.mocked(send).mockResolvedValue({
+        ok: true,
+        status: 200,
+        body: { hits: [], spaces: {}, tags: [], assignees: {} },
+    });
+    const { container } = render(<NoteSearch />);
+    flushSync(() => {
+        container.querySelector<HTMLButtonElement>('button')!.click();
+    });
+    const input = container.querySelector<HTMLInputElement>('[role=combobox]')!;
+    await vi.waitFor(() => expect(vi.mocked(send)).toHaveBeenCalledTimes(1));
+    vi.mocked(send).mockClear();
+
+    enter(input, 'b');
+    enter(input, 'bi');
+    enter(input, 'bil');
+    enter(input, 'billing');
+
+    await vi.waitFor(() => expect(vi.mocked(send)).toHaveBeenCalledTimes(1));
+    const call = vi.mocked(send).mock.calls[0];
+    expect(call[0]).toBe('post');
+    expect(call[1]).toBe('/note-search');
+    expect(call[2]).toMatchObject({ q: 'billing' });
+    expect(call[6]).toBe(false);
+});

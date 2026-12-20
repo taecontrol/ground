@@ -1,3 +1,4 @@
+import { useEditorState } from '@tiptap/react';
 import { BubbleMenu, FloatingMenu } from '@tiptap/react/menus';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
@@ -165,7 +166,11 @@ export function FormatButton({ editor }: { editor: Editor }) {
     const phone = usePhoneWidth();
     const inset = useKeyboardInset();
     const bar = useRef<HTMLDivElement>(null);
-    const shown = phone && editor.isEditable && editor.isFocused && !editor.isActive('table');
+    const active = useEditorState({
+        editor,
+        selector: ({ editor }) => editor.isEditable && editor.isFocused && !editor.isActive('table'),
+    });
+    const shown = phone && active;
     useLayoutEffect(() => {
         if (bar.current) {
             bar.current.style.bottom = `${inset}px`;

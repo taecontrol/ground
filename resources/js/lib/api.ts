@@ -15,6 +15,7 @@ export async function send<T>(
     headers: Record<string, string> = {},
     signal?: AbortSignal,
     onUploadProgress?: (event: { progress?: number }) => void,
+    flush = method !== 'get',
 ): Promise<Reply<T>> {
     try {
         const response = await http.getClient().request({
@@ -33,7 +34,7 @@ export async function send<T>(
         const response = (error as { response?: { status: number; data: string } }).response;
         return { ok: false, status: response?.status ?? 0, body: response ? parse<T>(response.data) : null };
     } finally {
-        if (method !== 'get') {
+        if (flush) {
             router.flushAll();
         }
     }

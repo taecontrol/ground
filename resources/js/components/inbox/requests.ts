@@ -14,14 +14,26 @@ export function returnDate(choice: string, today: string) {
     return new Date(Date.parse(today) + days * 86400000).toISOString().slice(0, 10);
 }
 
+const utcDateFormats = new Map<string, Intl.DateTimeFormat>();
+
+function utcDateFormat(locale: Locale, full: boolean, sameYear: boolean): Intl.DateTimeFormat {
+    const key = `${locale}:${Number(full)}:${Number(sameYear)}`;
+    let format = utcDateFormats.get(key);
+    if (!format) {
+        format = new Intl.DateTimeFormat(locale === 'es' ? 'es' : 'en-GB', {
+            timeZone: 'UTC',
+            day: 'numeric',
+            month: full ? 'long' : 'short',
+            year: sameYear ? undefined : 'numeric',
+            weekday: full ? 'long' : undefined,
+        });
+        utcDateFormats.set(key, format);
+    }
+    return format;
+}
+
 export function dateLabel(date: string, today: string, locale: Locale, full = false) {
-    return new Date(date + 'T00:00:00Z').toLocaleDateString(locale === 'es' ? 'es' : 'en-GB', {
-        timeZone: 'UTC',
-        day: 'numeric',
-        month: full ? 'long' : 'short',
-        year: date.slice(0, 4) === today.slice(0, 4) ? undefined : 'numeric',
-        weekday: full ? 'long' : undefined,
-    });
+    return utcDateFormat(locale, full, date.slice(0, 4) === today.slice(0, 4)).format(new Date(date + 'T00:00:00Z'));
 }
 
 export async function writeRequest(

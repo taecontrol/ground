@@ -10,18 +10,28 @@ export const clientName = (writer: NoteWriter, copy: Copy) =>
 
 export const fullTime = (at: string, locale: Locale) => `${day(at, locale)} · ${clock(at)}`;
 
+const shortSameYear: Record<Locale, Intl.DateTimeFormat> = {
+    en: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' }),
+    es: new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short' }),
+};
+
+const shortWithYear: Record<Locale, Intl.DateTimeFormat> = {
+    en: new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+    es: new Intl.DateTimeFormat('es', { day: 'numeric', month: 'short', year: 'numeric' }),
+};
+
 export function shortTime(at: string, locale: Locale): string {
     const date = new Date(at);
     const now = new Date();
-    if (date.toDateString() === now.toDateString()) {
+    if (
+        date.getFullYear() === now.getFullYear() &&
+        date.getMonth() === now.getMonth() &&
+        date.getDate() === now.getDate()
+    ) {
         return clock(at);
     }
 
-    return date.toLocaleDateString(locale === 'es' ? 'es' : 'en-GB', {
-        day: 'numeric',
-        month: 'short',
-        year: date.getFullYear() === now.getFullYear() ? undefined : 'numeric',
-    });
+    return (date.getFullYear() === now.getFullYear() ? shortSameYear : shortWithYear)[locale].format(date);
 }
 
 export function AgentBadge({ writer }: { writer: Pick<NoteWriter, 'kind'> }) {
