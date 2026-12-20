@@ -1,10 +1,32 @@
+import '../../resources/css/app.css';
 import { flushSync } from 'react-dom';
-import { expect, test, vi } from 'vite-plus/test';
+import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { AddMembers } from '@/components/spaces/AddMembers';
 import { render } from './render';
 
+const agent = { id: 2, name: 'Faro', kind: 'agent', paused: false, blocked: false } as const;
+
+test('choosing Write in a narrow panel at double font size cannot grant access', () => {
+    const root = document.documentElement;
+    const previous = root.style.fontSize;
+    root.style.fontSize = '32px';
+    onTestFinished(() => {
+        root.style.fontSize = previous;
+    });
+    const change = vi.fn(async () => true);
+    const { container } = render(
+        <AddMembers space={{ people: [], agents: [], candidates: [agent] }} onChange={change} />,
+    );
+    container.style.width = '244px';
+    const write = container.querySelector<HTMLInputElement>('input[value=write]')!;
+    const { x, y, width, height } = write.labels![0].getBoundingClientRect();
+    const target = document.elementFromPoint(x + width / 2, y + height / 2) as HTMLElement;
+    flushSync(() => target.click());
+    expect(change).not.toHaveBeenCalled();
+    expect(write.checked).toBe(true);
+});
+
 test('a lost reply keeps Undo when the refreshed Space confirms the grant', async () => {
-    const agent = { id: 2, name: 'Faro', kind: 'agent', paused: false, blocked: false } as const;
     const reply = Promise.withResolvers<boolean>();
     const change = vi.fn(() => reply.promise);
     const { container, show } = render(

@@ -23,7 +23,7 @@ const variants = {
 };
 
 const touchTarget =
-    'touch-target:relative touch-target:min-w-11 touch-target:after:absolute touch-target:after:inset-x-0 touch-target:after:top-1/2 touch-target:after:h-11 touch-target:after:-translate-y-1/2';
+    'touch-target:relative touch-target:min-w-[44px] touch-target:after:absolute touch-target:after:inset-x-0 touch-target:after:top-1/2 touch-target:after:h-[44px] touch-target:after:-translate-y-1/2';
 
 export const actionSize = cn(touchTarget, 'min-h-[34px] touch-target:my-[5px]');
 export const segmentSize = cn(touchTarget, 'min-h-[30px]');

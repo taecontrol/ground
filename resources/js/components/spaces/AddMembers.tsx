@@ -68,11 +68,11 @@ function Candidate({
         agent && [member.paused && copy.pausedAgent, member.blocked && copy.blockedAgent].filter(Boolean).join(' · ');
 
     return (
-        <li className="grid min-h-[70px] grid-cols-[38px_minmax(0,1fr)_auto] items-center gap-x-2.5 py-3">
-            <div className={cn('col-start-1 row-start-1', choosing && 'row-span-2 self-start @max-[230px]:row-span-1')}>
+        <li className="grid min-h-[70px] grid-cols-[38px_minmax(0,1fr)_auto] items-center gap-x-2.5 py-3 @max-[15rem]:grid-cols-[38px_minmax(0,1fr)]">
+            <div className={cn('col-start-1 row-start-1', choosing && 'self-start @min-[15rem]:row-span-2')}>
                 <MemberAvatar member={{ ...member, agent }} />
             </div>
-            <div className={cn('col-start-2 row-start-1 min-w-0', choosing && '@max-[230px]:col-span-2')}>
+            <div className="col-start-2 row-start-1 min-w-0">
                 <div className="text-[15px] leading-snug wrap-anywhere">
                     <strong className="font-semibold">{member.name}</strong>
                     {agent && (
@@ -92,31 +92,33 @@ function Candidate({
                     )}
                 </div>
             </div>
-            {choosing && (
-                <div className="col-start-2 row-start-2 mt-1.5 min-w-0 @max-[230px]:col-span-2 @max-[230px]:col-start-1">
-                    <SegmentedChoice
-                        label={fill(copy.accessForMember, { name: member.name })}
-                        options={levels}
-                        value={access}
-                        disabled={pending === member.id}
-                        onChange={setAccess}
-                    />
-                </div>
-            )}
-            <Button
-                variant={member.access ? 'link' : 'outline'}
-                className={cn(
-                    'col-start-3 row-start-1 justify-self-end px-2.5',
-                    choosing && 'row-span-2 @max-[230px]:row-span-1 @max-[230px]:row-start-2 @max-[230px]:mt-1.5',
+            <div className="contents @max-[15rem]:col-span-full @max-[15rem]:mt-2 @max-[15rem]:flex @max-[15rem]:flex-wrap @max-[15rem]:items-center @max-[15rem]:gap-2">
+                {choosing && (
+                    <div className="col-start-2 row-start-2 @min-[15rem]:mt-1.5">
+                        <SegmentedChoice
+                            label={fill(copy.accessForMember, { name: member.name })}
+                            options={levels}
+                            value={access}
+                            disabled={pending === member.id}
+                            onChange={setAccess}
+                        />
+                    </div>
                 )}
-                aria-label={`${action} ${member.name}`}
-                disabled={pending !== null}
-                focusableWhenDisabled
-                pendingAnnouncement={action}
-                onClick={() => change(member, member.access ? null : agent ? access : 'write')}
-            >
-                {action}
-            </Button>
+                <Button
+                    variant={member.access ? 'link' : 'outline'}
+                    className={cn(
+                        'col-start-3 row-start-1 justify-self-end px-2.5 @max-[15rem]:ml-auto',
+                        choosing && 'row-span-2',
+                    )}
+                    aria-label={`${action} ${member.name}`}
+                    disabled={pending !== null}
+                    focusableWhenDisabled
+                    pendingAnnouncement={action}
+                    onClick={() => change(member, member.access ? null : agent ? access : 'write')}
+                >
+                    {action}
+                </Button>
+            </div>
         </li>
     );
 }

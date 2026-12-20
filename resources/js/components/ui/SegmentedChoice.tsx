@@ -16,7 +16,7 @@ export function SegmentedChoice<T extends string>({ label, options, value, disab
         <fieldset disabled={disabled} className="inline-flex rounded-button bg-tint p-0.5">
             <legend className="sr-only">{label}</legend>
             {(Object.keys(options) as T[]).map((level) => (
-                <label key={level} className={cn(segmentSize, 'relative grid cursor-pointer')}>
+                <label key={level} className="relative cursor-pointer">
                     <input
                         type="radio"
                         name={name}
@@ -25,7 +25,12 @@ export function SegmentedChoice<T extends string>({ label, options, value, disab
                         onChange={() => onChange(level)}
                         className="peer sr-only min-h-0 min-w-0"
                     />
-                    <span className="grid min-w-[48px] place-items-center rounded-small px-2 text-[14px] font-medium whitespace-nowrap text-sub peer-checked:bg-white peer-checked:font-semibold peer-checked:text-deep peer-checked:inset-ring-1 peer-checked:inset-ring-blue peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-focus hover:text-blue forced-colors:peer-checked:underline">
+                    <span
+                        className={cn(
+                            segmentSize,
+                            'grid min-w-[48px] place-items-center rounded-small px-2 text-[14px] font-medium whitespace-nowrap text-sub peer-checked:bg-white peer-checked:font-semibold peer-checked:text-deep peer-checked:inset-ring-1 peer-checked:inset-ring-blue peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 peer-focus-visible:outline-focus hover:text-blue forced-colors:peer-checked:underline',
+                        )}
+                    >
                         {options[level]}
                     </span>
                 </label>
