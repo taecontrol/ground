@@ -1166,3 +1166,43 @@ async fn a_rejected_board_create_spends_no_number_and_leaves_no_note(app: Applic
     app.assert_database_count("notes", 0).await;
     Ok(())
 }
+
+#[laravel::test]
+async fn reordering_and_renaming_keep_an_explicit_column_category(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let space: Uuid = a.billing.parse().unwrap();
+    let base = format!("/spaces/{space}");
+    let request = Uuid::new_v4();
+    let review =
+        json!({"id":4,"en":"Review","es":"Revisión","finished":false,"category":"in_progress","request":request});
+    let states = json!([{"id":1,"en":"Next","es":"Siguiente","finished":false},review]);
+    db::table("spaces")
+        .filter(col("id").eq(space))
+        .update(db::values! {states:db::Json(states)})
+        .await?;
+    app.put(format!("{base}/columns"))
+        .with_cookies_from(&a.marta)
+        .json(json!({"seen":[1,4],"order":[4,1]}))
+        .await
+        .assert_no_content();
+    app.get(&base)
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_inertia()
+        .equals("space.states.0.category", "in_progress");
+    let edit = |seen: serde_json::Value, finished| {
+        app.put(format!("{base}/states"))
+            .with_cookies_from(&a.marta)
+            .json(json!({"change":{"kind":"edit","seen":seen,"name":"Review copy","finished":finished}}))
+    };
+    let renamed = edit(review, false).await;
+    renamed.assert_ok();
+    let saved = renamed.json()["states"][0].clone();
+    assert_eq!(saved["category"], "in_progress");
+    assert_eq!(saved["request"], request.to_string());
+    let closed = edit(saved, true).await;
+    closed.assert_ok();
+    assert_eq!(closed.json()["states"][0]["finished"], true);
+    assert_ne!(closed.json()["states"][0]["category"], "in_progress");
+    Ok(())
+}

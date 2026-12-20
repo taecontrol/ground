@@ -44,9 +44,11 @@ Ground should make a person want to use it. Every screen aims at that: the perso
 - Code carries no comments. Put a decision in an ADR and every other reason in a name, a type, or a test.
 - Besides this file and the framework's skills in `.agents/skills/`, the only documentation is the architecture decision records (ADRs) in `docs/adr/`, the glossary in `docs/glossary.md`, the product shape in `PRODUCT.md`, the risk levels in `RISK.md`, and a short README that says what Ground is and how to install it. Update the glossary when you name a domain concept. When the project owner accepts a decision that is hard to change later, record it as an ADR and make the shape point to it. Leave everything the code already says to the code. Temporary material such as design briefs and plans goes in the ignored `.work/` folder, never in `docs/`.
 
-## Development phase
+## Production data
 
-Ground has no users yet. Write no backward compatibility, rollback paths, or migrations that preserve old data. OS and Nook stay in use until Ground is ready; then a one-time import brings the OS notes, the open or cited OS tasks, and the Nook memories, as `PRODUCT.md` describes.
+Treat Ground as a production system. Preserve existing data and history across deployments. Test migrations against the previous format before merging.
+
+OS and Nook stay in use until Ground is ready; then a one-time import brings the OS notes, the open or cited OS tasks, and the Nook memories, as `PRODUCT.md` describes.
 
 Work in small pull requests that merge fast. Issues live in this repository's GitHub tracker.
 

@@ -13,6 +13,14 @@ pub enum Visibility {
     MembersOnly,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ColumnCategory {
+    Pending,
+    InProgress,
+    Finished,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct State {
     pub id: i32,
@@ -20,14 +28,16 @@ pub struct State {
     pub es: String,
     pub finished: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub category: Option<ColumnCategory>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub request: Option<Uuid>,
 }
 
 impl State {
     pub fn category(&self) -> &'static str {
-        match (self.finished, self.id) {
-            (true, _) => "finished",
-            (false, 2) => "in_progress",
+        match (self.finished, self.category, self.id) {
+            (true, _, _) => "finished",
+            (false, Some(ColumnCategory::InProgress), _) | (false, None, 2) => "in_progress",
             _ => "pending",
         }
     }

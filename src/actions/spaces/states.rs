@@ -72,6 +72,7 @@ impl SpaceOperation for SaveState {
                     en: name.clone(),
                     es: name,
                     finished,
+                    category: None,
                     request: Some(request),
                 };
                 states.push(state.clone());
@@ -87,7 +88,10 @@ impl SpaceOperation for SaveState {
                     next.en = label(name)?;
                     next.es.clone_from(&next.en);
                 }
-                next.finished = finished;
+                if next.finished != finished {
+                    next.finished = finished;
+                    next.category = None;
+                }
                 if *state == next {
                     return Ok(SavedState { id: next.id, states });
                 }
