@@ -1,5 +1,7 @@
 use super::*;
+use app::jobs::DeliverWebhook;
 use laravel::db::{self, col};
+use laravel::queue;
 use laravel::str::Uuid;
 
 async fn register_hook(app: &Application, owner: &TestResponse, member: i64) -> Value {
@@ -81,6 +83,7 @@ async fn pending(hook: &Value) -> laravel::Result<Vec<(String, Option<i64>)>> {
 
 #[laravel::test]
 async fn one_destination_follows_read_access_and_forgets_gaps(app: Application) -> laravel::Result<()> {
+    let queue = queue::fake().only::<DeliverWebhook>();
     let owner = support::sign_in(&app, &support::community().await?).await;
     let viewer = support::person("Leo Cruz", "leo@example.org", false).await?;
     let leo = support::sign_in(&app, &viewer).await;
@@ -95,6 +98,12 @@ async fn one_destination_follows_read_access_and_forgets_gaps(app: Application) 
     connect(&app, &owner, &client, agent).await;
     let number = create(&app, &owner, &open, "Terms", "Private terms").await;
     create(&app, &owner, &private, "Terms", "Private terms").await;
+    let delivery: Uuid = db::table("webhook_deliveries")
+        .filter(col("webhook_id").eq(Uuid::parse_str(hook["id"].as_str().unwrap()).unwrap()))
+        .value("delivery")
+        .await?
+        .unwrap();
+    queue.assert_pushed_where::<DeliverWebhook>(|job| job.delivery == delivery);
     assert_eq!(pending(&hook).await?, vec![("created".into(), Some(number))]);
     assert_eq!(
         pending(&personal).await?,
@@ -105,6 +114,7 @@ async fn one_destination_follows_read_access_and_forgets_gaps(app: Application) 
         .with_cookies_from(&owner)
         .await
         .assert_no_content();
+    app.job(DeliverWebhook { delivery }).await.assert_succeeded();
     assert_eq!(pending(&hook).await?, vec![("space_agent_access".into(), None)]);
     app.put(format!("/agents/{agent}/pause"))
         .with_cookies_from(&owner)
@@ -120,6 +130,7 @@ async fn one_destination_follows_read_access_and_forgets_gaps(app: Application) 
 
 #[laravel::test]
 async fn the_last_connection_ends_retries_even_when_expiry_goes_unobserved(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake().only::<DeliverWebhook>();
     let owner = support::sign_in(&app, &support::community().await?).await;
     let agent = create_agent(&app, &owner).await;
     let billing = space(&app, &owner, "members_only").await;
@@ -160,6 +171,7 @@ async fn the_last_connection_ends_retries_even_when_expiry_goes_unobserved(app: 
 
 #[laravel::test]
 async fn saves_stay_separate_and_purging_erases_pending_history(app: Application) -> laravel::Result<()> {
+    let queue = queue::fake().only::<DeliverWebhook>();
     let ana = support::community().await?;
     let owner = support::sign_in(&app, &ana).await;
     let billing = space(&app, &owner, "members_only").await;
@@ -185,19 +197,24 @@ async fn saves_stay_separate_and_purging_erases_pending_history(app: Application
         .map(|(kind, _)| kind)
         .collect::<Vec<_>>();
     assert_eq!(kinds, ["created", "edited", "edited", "note_trashed"]);
+    queue.assert_pushed_times::<DeliverWebhook>(4);
+    for delivery in db::table("webhook_deliveries").pluck::<Uuid>("delivery").await? {
+        queue.assert_pushed_where::<DeliverWebhook>(|job| job.delivery == delivery);
+    }
     app.delete(format!("/spaces/{billing}/trash/{number}"))
         .with_cookies_from(&owner)
         .await
         .assert_no_content();
     assert_eq!(pending(&hook).await?, vec![("note_purged".into(), Some(number))]);
     app.travel(24.hours());
-    app::actions::deliver_webhooks::deliver().await?;
+    app::actions::deliver_webhooks::recover().await?;
     assert!(pending(&hook).await?.is_empty());
     Ok(())
 }
 
 #[laravel::test]
 async fn closing_an_open_space_forgets_the_unjoined_readers_even_if_reopened(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake().only::<DeliverWebhook>();
     let owner = support::sign_in(&app, &support::community().await?).await;
     let viewer = support::person("Leo Cruz", "leo@example.org", false).await?;
     let leo = support::sign_in(&app, &viewer).await;
@@ -244,6 +261,7 @@ async fn closing_an_open_space_forgets_the_unjoined_readers_even_if_reopened(app
 async fn each_saved_permission_change_reaches_other_readers_even_while_suspended(
     app: Application,
 ) -> laravel::Result<()> {
+    let _queue = queue::fake().only::<DeliverWebhook>();
     let ana = support::community().await?;
     let owner = support::sign_in(&app, &ana).await;
     let agent = create_agent(&app, &owner).await;
@@ -266,5 +284,44 @@ async fn each_saved_permission_change_reaches_other_readers_even_while_suspended
     }
     assert_eq!(pending(&personal).await?, vec![("space_agent_access".into(), None); 4]);
     assert!(pending(&hook).await?.is_empty());
+    Ok(())
+}
+
+#[laravel::test]
+async fn recovery_requeues_only_due_deliveries_and_duplicates_respect_the_retry_delay(
+    app: Application,
+) -> laravel::Result<()> {
+    let first = queue::fake();
+    let ana = support::community().await?;
+    let owner = support::sign_in(&app, &ana).await;
+    let billing = space(&app, &owner, "members_only").await;
+    app.post(format!("/members/{}/webhook", ana.member_id))
+        .with_cookies_from(&owner)
+        .json(json!({"url":"https://receiver.invalid/events"}))
+        .await
+        .assert_ok();
+    create(&app, &owner, &billing, "Terms", "Monthly").await;
+    first.assert_pushed_times::<DeliverWebhook>(1);
+    let delivery = first.pushed::<DeliverWebhook>()[0].delivery;
+    drop(first);
+
+    let recovered = queue::fake();
+    app::actions::deliver_webhooks::recover().await?;
+    recovered.assert_pushed_where::<DeliverWebhook>(|job| job.delivery == delivery);
+    app.job(DeliverWebhook { delivery })
+        .await
+        .assert_released_after(15.seconds());
+    app.job(DeliverWebhook { delivery }).await.assert_succeeded();
+    app::actions::deliver_webhooks::recover().await?;
+    recovered.assert_pushed_times::<DeliverWebhook>(1);
+    app.travel(16.seconds());
+    app.job(DeliverWebhook { delivery })
+        .await
+        .assert_released_after(1.minutes());
+    app.travel(24.hours());
+    app.job(DeliverWebhook { delivery }).await.assert_succeeded();
+    app::actions::deliver_webhooks::recover().await?;
+    recovered.assert_pushed_times::<DeliverWebhook>(1);
+    app.assert_database_count("webhook_deliveries", 0).await;
     Ok(())
 }
