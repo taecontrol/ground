@@ -24,7 +24,7 @@ const INLINE_BYTES: usize = 256 * 1024;
 const INLINE_ENCODED_LIMIT: usize = INLINE_BYTES.div_ceil(3) * 4;
 const SNIFFED: usize = 8192;
 
-const DESCRIPTION: &str = "Attach a file to a note in a writable Space. Pass content (base64, up to 256 KiB decoded) to attach directly, or sha256 (64-character hex SHA-256 digest) to receive a temporary upload_url valid for up to fifteen minutes. Send up to 25 MiB to upload_url with PUT, in the multipart/form-data field 'file'. Omit credentials. Ground returns 413 for requests over 26 MiB and 422 for files over 25 MiB within that request limit. Keep upload_url private. Generate a fresh retry_key UUID per attachment and reuse it with the same input if a reply is lost, even across connections of this agent. On upload_expired call attach_file again. Text and card versions stay unchanged.";
+const DESCRIPTION: &str = "Add a file to a writable note without changing text or card versions. Pass number, name and one of content or sha256. For up to 256 KiB, send base64 content. Otherwise send the hex SHA-256 digest and PUT up to 25 MiB to the returned upload_url using multipart/form-data field 'file', without credentials. Keep the URL private. It lasts up to 15 minutes. On upload_expired call attach_file again. A request over 26 MiB returns 413. A file over 25 MiB within that limit returns 422. Use a fresh retry_key UUID per attachment. If a reply is lost, repeat the same input with that key, even across this agent's connections. A returned file.id confirms the attachment.";
 
 pub(super) fn input() -> Value {
     json!({

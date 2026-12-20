@@ -22,7 +22,7 @@ pub(super) fn input() -> Value {
 pub(super) fn tool() -> Value {
     json!({
         "title":"Create note",
-        "description":"Create a Markdown note in a writable Space. To create a card, include card with a state from list_spaces and an assignee from list_assignees. Generate a fresh retry_key UUID per note and reuse it with the same input if the reply is lost, even across connections of this agent. Without a key, resending can create duplicates. Use read_note with the returned number for current contents.",
+        "description":"Create a note with space (ID from list_spaces), title and Markdown body. Requires write access. For a new card include card with a state ID from that Space's columns and an assignee ID from list_assignees. To turn an existing note into a card use update_card. Generate a fresh retry_key UUID per creation. If the reply is lost, repeat the exact input with that key, even on another connection of this agent. Without it a retry can duplicate the note. Read the returned note.number with read_note for current contents.",
         "outputSchema":{"type":"object","properties":{
             "spaces":space_ids_schema(),
             "note":{"type":["object","null"],"required":["number"],"properties":{"number":{"type":"integer"}}}

@@ -16,7 +16,7 @@ pub(in crate::actions) fn list_input() -> Value {
 pub(in crate::actions) fn list_tool() -> Value {
     json!({
         "title":"List assignees",
-        "description":"List active people and agents eligible for assignment in a Space where you can write. Use a Space ID from list_spaces. Pass next_cursor as cursor with the same Space until null. Restart on stale_cursor.",
+        "description":"Find eligible assignee IDs before creating or reassigning a card. Pass space from list_spaces. Requires write access. Results include active people and agents who can read the Space. Use assignees[].id for assignee. Pass next_cursor as cursor with the same space until null. Restart on stale_cursor.",
         "outputSchema":{"type":"object","properties":{"spaces":spaces_schema(),
             "assignees":{"type":"array","items":{"type":"object","required":["id","name","kind"],"properties":{
                 "id":{"type":"integer"},"name":{"type":"string"},"kind":{"enum":["person","agent"]}
@@ -79,7 +79,7 @@ pub(in crate::actions) fn update_input() -> Value {
 pub(in crate::actions) fn update_tool() -> Value {
     json!({
         "title":"Update card",
-        "description":"Use card_version from read_note, including on a plain note. Set change.kind to create, state, assignee, date, clear_date, reference or remove. Use state IDs from list_spaces and member IDs from list_assignees. Set external_reference to null to clear it. Removing a card keeps its note. On stale_version, read again.",
+        "description":"Change one card property or convert a note. Pass number and card_version from read_note, even for plain notes. For a move, use change like {\"kind\":\"state\",\"state\":2} with a column ID from list_spaces. Use kind create with state and assignee to turn a note into a card. To reassign, use kind assignee and set assignee to an ID from list_assignees. Use date with due (YYYY-MM-DD), clear_date, or reference with external_reference (null to clear). Use remove to keep the note without a card. Moving unfinished work to Finished clears open requests. On stale_version, reread before retrying.",
         "outputSchema":{"type":"object","properties":{"spaces":space_ids_schema(),
             "note":{"type":["object","null"],"required":["number","card_version"],"properties":{"number":{"type":"integer"},"card_version":{"type":"integer"}}}
         }}

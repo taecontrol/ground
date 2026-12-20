@@ -149,27 +149,27 @@ impl Act {
         let (title, description) = match self {
             Self::Request => (
                 "Request attention",
-                "Ask one member who can read the note for attention, or pass your own member ID to save the note to your Inbox. Requires write access. Use this operation to add a question to an assignment. If the current request is active and explicit, use update_attention to include your question. Pass revision as the latest one you read for this note and recipient. On stale_revision, read again.",
+                "Ask one reader for input or save a note to your Inbox using your own member ID. Requires write access. Pass number, recipient (member ID) and the latest revision from read_note, even for a closed request. Omit revision only if none exists. You can add a question to an assignment. On already_requested or stale_revision, reread. Use update_attention for an existing explicit request and preserve unanswered questions.",
             ),
             Self::Update => (
                 "Update attention",
-                "Revise the open request to one recipient, using the revision you read. Requires write access. Write a message that keeps every question still open, including other members' questions. Ground never merges messages. Omit fields to keep them or send null to clear them. The recipient's snooze date and assignment stay. On stale_revision, read again.",
+                "Revise an open explicit request with write access. Pass number, recipient and current revision from read_note plus at least one of message, conversation_url or proposal. Omit fields to keep them or send null to clear them. Preserve everyone's unanswered questions in the new message. Ground never merges messages. Snooze and assignment stay unchanged. On stale_revision, reread and reconcile.",
             ),
             Self::Withdraw => (
                 "Withdraw attention",
-                "Withdraw the open question to one recipient, using the revision you read. Requires write access. An assignment keeps the request open. The request stays in the note's history.",
+                "Retract an open explicit request for one recipient with write access. Pass number, recipient and current revision from read_note. The request stays in history. An assignment can keep the note in the recipient's Inbox. On stale_revision, reread before withdrawing.",
             ),
             Self::Process => (
                 "Process attention",
-                "Clear your own open request on this note without replying, using the revision you read. Read access is enough. The card's assignee does not change.",
+                "Clear a request from your own Inbox without replying or changing the assignee. Read access is enough. Pass number and your current revision from read_note. On stale_revision, reread before clearing. Processing does not signal consent.",
             ),
             Self::Snooze => (
                 "Snooze attention",
-                "Hide your own open request until a UTC date, using the revision you read. Read access is enough. Updates to the request keep the date. Other recipients are unaffected.",
+                "Hide your own open request until a date without affecting other recipients or the card's due date. Read access is enough. Pass number, your current revision from read_note and until (YYYY-MM-DD, today or later in UTC). Updates keep that date. On stale_revision, reread before snoozing.",
             ),
             Self::Reply => (
                 "Reply to attention",
-                "Answer your own open request and clear it. Requires write access. Pass the revision and proposal exactly as you read them, with the note's text_version and card_version. If any changed, Ground rejects the reply. Read again and confirm.",
+                "Answer your own open request and clear it with write access. Pass number, reply and your current revision from read_note. Include the exact proposal if present and both text_version and card_version from the current note. On stale_revision or stale_version, read again and confirm the reply still applies to that proposal.",
             ),
         };
         json!({

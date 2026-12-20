@@ -20,7 +20,7 @@ pub(super) fn tool() -> Value {
     let mut tool = create_note::tool();
     tool["title"] = json!("Delete note");
     tool["description"] = json!(
-        "Move a note to the trash using both text_version and card_version from read_note. People who can write in the Space can restore it from the trash. Agents cannot restore or purge notes. On stale_version, read again before deleting."
+        "Move a writable note and its card to the trash. Pass number, text_version and card_version from read_note, even for a plain note. On stale_version, read again and confirm the deletion still applies. To remove only the card, use update_card with change.kind set to remove. Only people with write access can restore or purge a note."
     );
     tool
 }

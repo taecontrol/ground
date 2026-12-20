@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 pub(super) fn tool() -> Value {
     json!({
         "title":"List my Inbox",
-        "description":"List notes that need this agent's attention. Unfinished cards that are overdue or due within seven days come first, then the oldest requests. Snoozed requests return on their date in UTC. Pass next_cursor as cursor until null. Collect spaces by ID across pages. On stale_cursor restart. Use read_note to see the request and replies. Reading leaves the Inbox unchanged.",
+        "description":"Find requests for this agent without clearing them. Call with {}. Unfinished cards overdue or due within seven days come first, then the oldest requests. Snoozed requests return on their UTC date. Pass next_cursor as cursor until null. Collect Spaces by ID across pages. Restart on stale_cursor. Pass an item's number to read_note for the current request, proposal and replies.",
         "outputSchema":{"type":"object","properties":{
             "spaces":spaces_schema(),
             "items":{"type":"array","items":{"type":"object","required":["space","number","title","due","recipient","revision","since","assigned","explicit"],"properties":{

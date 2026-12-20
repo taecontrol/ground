@@ -9,7 +9,7 @@ use laravel::str::Uuid;
 use laravel::time::civil::Date;
 use serde_json::{Value, json};
 
-const DESCRIPTION: &str = "Search readable notes by word prefixes in title, text and tags, ignoring case and accents. Use #number for a specific note. Supply a query or at least one filter. All filters must match. Newest text edits come first. Pass next_cursor as cursor with the same arguments until null. Collect spaces by ID across pages, including Spaces with no matches. On stale_cursor restart. Open a hit with read_note.";
+const DESCRIPTION: &str = "Find readable notes and cards by query or filters. Words match prefixes in titles, text and tags regardless of case or accents. Try {\"query\":\"billing\"} or {\"query\":\"#142\"}. Filters combine. Use space with a state ID, or category across Spaces. Newest text edits come first. Open a hit by number with read_note. Repeat the arguments with next_cursor as cursor until null. Collect Spaces by ID, including those with no matches. Restart on stale_cursor.";
 
 pub(in crate::actions) fn input(schema: &mut Value) {
     let fields = &mut schema["properties"];

@@ -8,7 +8,7 @@ use laravel::str::Uuid;
 use laravel::stream::TryStreamExt;
 use serde_json::{Value, json};
 
-const DESCRIPTION: &str = "List the Spaces this agent can read, with purpose, guide and board columns. Pass next_cursor as cursor until null. For repeated Space IDs, append guide body and columns in part order, starting at zero. On stale_cursor, restart without a cursor.";
+const DESCRIPTION: &str = "Start here to find accessible Spaces, their purposes, optional guides and board columns. Call with {}. Use Space and column IDs, since names can repeat. Pass next_cursor as cursor until null. For each Space ID, join guide.body and columns in part order from zero. On stale_cursor, discard the pages and restart.";
 
 pub fn tool() -> Value {
     let column = json!({
