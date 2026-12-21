@@ -190,3 +190,37 @@ async fn only_a_trusted_proxy_can_forward_https(app: Application) {
             .assert_redirect_contains(scheme);
     }
 }
+
+#[laravel::test]
+async fn community_name_is_a_once_prop_only_after_sign_in(app: Application) -> laravel::Result<()> {
+    let setup = app.get("/setup").await;
+    setup.assert_ok().assert_dont_see("\"onceProps\"");
+    setup.assert_inertia().equals("community", serde_json::Value::Null);
+
+    let person = support::community().await?;
+    let session = support::sign_in(&app, &person).await;
+
+    let home = app.get("/").with_cookies_from(&session).await;
+    home.assert_ok().assert_see("\"onceProps\":{\"community\"");
+    let body = home.text();
+    let version_start = body.find("\"version\":\"").expect("inertia version") + "\"version\":\"".len();
+    let version = body[version_start..]
+        .split('"')
+        .next()
+        .expect("inertia version value")
+        .to_owned();
+
+    let next = app
+        .get("/work")
+        .with_cookies_from(&session)
+        .header("x-inertia", "true")
+        .header("x-inertia-version", version)
+        .header("x-inertia-except-once-props", "community")
+        .await;
+    next.assert_ok();
+    let next_json = next.json();
+    assert!(next_json["props"].get("community").is_none());
+    assert!(next_json["onceProps"]["community"].is_object());
+
+    Ok(())
+}

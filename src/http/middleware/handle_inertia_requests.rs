@@ -19,6 +19,7 @@ struct SignedInPerson {
 impl inertia::Middleware for HandleInertiaRequests {
     async fn share(&self, request: &Request) -> laravel::Result<Props> {
         let viewer: Option<Person> = request.user().await?;
+        let signed_in = viewer.is_some();
         let person = viewer.as_ref().map(|person| SignedInPerson {
             id: person.member_id,
             name: person.name().to_owned(),
@@ -28,7 +29,15 @@ impl inertia::Middleware for HandleInertiaRequests {
 
         Ok(props! {
             locale => Locale::of(request),
-            community => inertia::lazy(async || -> laravel::Result<_> { Ok(Community::current().await?.map(|community| community.name)) }),
+            if signed_in {
+                community => inertia::once(async || -> laravel::Result<_> {
+                    Ok(Community::current().await?.map(|community| community.name))
+                }),
+            } else {
+                community => inertia::lazy(async || -> laravel::Result<_> {
+                    Ok(Community::current().await?.map(|community| community.name))
+                }),
+            }
             person => person,
             app_url => laravel::config().app.url.clone(),
             spaces => inertia::lazy(async move || match viewer {

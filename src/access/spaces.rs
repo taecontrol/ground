@@ -37,10 +37,20 @@ pub struct Reached {
 impl Reached {
     pub async fn readers(&self) -> laravel::Result<Vec<Member>> {
         let ids = super::agents::readers(self, None, false).await?;
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
         Member::query()
             .filter(Member::id.is_in(ids.into_iter().collect::<Vec<_>>()))
             .get()
             .await
+    }
+
+    pub async fn readers_among(&self, ids: Vec<i64>) -> laravel::Result<HashSet<i64>> {
+        if ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        super::agents::readers(self, Some(&ids), false).await
     }
 
     pub async fn can_read(&self, member: i64, lock: bool) -> laravel::Result<bool> {
@@ -83,10 +93,7 @@ impl<O> SpacePermit<O> {
     }
 
     pub async fn readers_among(&self, ids: Vec<i64>) -> laravel::Result<HashSet<i64>> {
-        if ids.is_empty() {
-            return Ok(HashSet::new());
-        }
-        super::agents::readers(&self.reached, Some(&ids), false).await
+        self.reached.readers_among(ids).await
     }
 
     pub fn into_space(self) -> Space {

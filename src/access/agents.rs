@@ -45,6 +45,10 @@ impl SpacePermit<SetGrant> {
 }
 
 pub(super) async fn readers(reached: &Reached, ids: Option<&[i64]>, lock: bool) -> laravel::Result<HashSet<i64>> {
+    if ids.is_some_and(|ids| ids.is_empty()) || (ids.is_none() && !reached.space.is_open() && reached.people.is_empty())
+    {
+        return Ok(HashSet::new());
+    }
     let grants = AgentGrant::query().filter(AgentGrant::space_id.eq(reached.space.id));
     let grants = match ids {
         Some(ids) => grants.filter(AgentGrant::agent_id.is_in(ids.to_vec())),
