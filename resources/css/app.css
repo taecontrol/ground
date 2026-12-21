@@ -98,6 +98,10 @@
         font: 16px/1.5 var(--font-sans);
     }
 
+    :root:has([data-scene]:not([data-leaving])) {
+        background: var(--color-ocean);
+    }
+
     :root[data-theme='light'] {
         color-scheme: light;
     }
@@ -251,6 +255,13 @@
     from {
         opacity: 0;
         translate: 0 -12px;
+    }
+}
+
+@keyframes land {
+    from {
+        opacity: 0;
+        translate: 0 -26px;
     }
 }
 

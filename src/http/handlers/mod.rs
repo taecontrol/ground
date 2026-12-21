@@ -1,6 +1,7 @@
 pub mod account;
 pub mod admins;
 pub mod agents;
+pub mod app_manifest;
 pub mod attachments;
 pub mod cards;
 pub mod citable_notes;
@@ -17,6 +18,7 @@ pub mod note_openings;
 pub mod note_search;
 pub mod note_versions;
 pub mod notes;
+pub mod offline;
 pub mod pairing_links;
 pub mod pairing_passkey_options;
 pub mod pairings;

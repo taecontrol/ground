@@ -15,6 +15,12 @@ interface LocaleContext {
 
 const Context = createContext<LocaleContext | null>(null);
 
+export function chosenLocale(): Locale | null {
+    const chosen = /(?:^|; )ground_locale=(en|es)(?:;|$)/.exec(document.cookie);
+
+    return chosen ? (chosen[1] as Locale) : null;
+}
+
 export function LocaleProvider({ initial, children }: { initial: Locale; children: ReactNode }) {
     const [locale, setLocale] = useState<Locale>(initial);
 

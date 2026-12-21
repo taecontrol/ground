@@ -11,6 +11,8 @@ import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import { useHistoryOf } from '@/lib/history';
 import { takeArrival } from '@/lib/motion';
+import { useOfflineScreen } from '@/lib/offline';
+import { useSystemBars } from '@/lib/systemBars';
 import type { SharedProps } from '@/types';
 
 interface Props {
@@ -27,6 +29,8 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
     const [arriving] = useState(takeArrival);
     const [browsing, setBrowsing] = useState(false);
     useHistoryOf(`${person?.id}:${admin ? 'admin' : 'person'}:${(spaces ?? []).map((space) => space.id).join()}`);
+    useSystemBars();
+    useOfflineScreen();
     const main = useRef<HTMLElement>(null);
 
     useEffect(() => {
@@ -46,8 +50,9 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
         <div
             data-arriving={arriving ? '' : undefined}
             className={cn(
-                'group/inside grid min-h-0 flex-1 grid-cols-[236px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)] py-2.5 pr-2.5',
-                'max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0',
+                'group/inside grid min-h-0 flex-1 grid-cols-[236px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]',
+                'pt-[max(10px,env(safe-area-inset-top))] pr-[max(10px,env(safe-area-inset-right))] pb-[max(10px,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)]',
+                'max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[auto_minmax(0,1fr)] max-md:pt-[env(safe-area-inset-top)] max-md:pr-[env(safe-area-inset-right)] max-md:pb-0',
             )}
         >
             <aside
@@ -134,14 +139,14 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                     'isolate rounded-pane border border-rule bg-surface shadow-[0_1px_3px_#182b4710] outline-none',
                     'max-md:rounded-b-none max-md:border-x-0 max-md:border-b-0',
                     fills
-                        ? 'flex min-h-0 flex-col overflow-hidden max-md:overflow-y-auto'
+                        ? 'flex min-h-0 flex-col overflow-hidden max-md:overflow-y-auto max-md:pb-[env(safe-area-inset-bottom)]'
                         : cn(
                               'flex flex-col items-center overflow-auto p-8',
                               "before:content-[''] after:flex-[1.4] after:content-['']",
                               startsAtTop
                                   ? 'before:h-[clamp(0px,calc(14vh-42px),104px)] before:flex-none max-md:before:h-2.5'
                                   : 'before:flex-1',
-                              'max-md:px-5 max-md:py-[22px] max-xs:px-4',
+                              'max-md:px-5 max-md:pt-[22px] max-md:pb-[calc(22px+env(safe-area-inset-bottom))] max-xs:px-4',
                           ),
                     arriving && 'motion-safe:animate-[unfold_540ms_cubic-bezier(0.22,0.8,0.22,1)_both]',
                 )}

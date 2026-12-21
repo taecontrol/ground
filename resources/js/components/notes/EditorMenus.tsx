@@ -183,7 +183,8 @@ export function FormatButton({ editor }: { editor: Editor }) {
     return createPortal(
         <div
             ref={bar}
-            className="fixed inset-x-0 bottom-0 z-40 flex justify-end border-t border-rule bg-raised px-3 py-1.5"
+            data-over-keyboard={inset > 0 ? '' : undefined}
+            className="fixed inset-x-0 bottom-0 z-40 flex justify-end border-t border-rule bg-raised pt-1.5 pr-[max(12px,env(safe-area-inset-right))] pb-[calc(6px+env(safe-area-inset-bottom))] pl-3 data-over-keyboard:pb-1.5"
         >
             <button
                 type="button"

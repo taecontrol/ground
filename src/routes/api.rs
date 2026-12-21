@@ -1,9 +1,10 @@
-use crate::http::handlers::{machines, oauth};
+use crate::http::handlers::{app_manifest, machines, oauth};
 use crate::http::middleware::require_upload_ticket;
 use laravel::http::middleware::{LimitUploads, Throttle, Timeout};
 use laravel::prelude::*;
 
 pub fn routes(route: &mut Router) {
+    route.get("/app.webmanifest", app_manifest::show);
     route.get("/.well-known/oauth-authorization-server", oauth::metadata);
     route.get("/.well-known/oauth-protected-resource/mcp", machines::mcp_metadata);
     route.get("/.well-known/oauth-protected-resource/api", machines::api_metadata);

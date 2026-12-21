@@ -7,12 +7,12 @@ import { IconButton } from './IconButton';
 import type { IconName } from './Icon';
 
 const widths = {
-    search: 'w-[690px] overflow-hidden open:flex open:flex-col md:mt-[clamp(14px,16dvh,200px)] md:max-h-[calc(84dvh-20px)] max-md:h-[calc(100dvh-14px)]',
+    search: 'w-[690px] overflow-hidden open:flex open:flex-col md:mt-[clamp(14px,16dvh,200px)] md:max-h-[calc(84dvh-20px)] max-md:h-[calc(100dvh-14px-env(safe-area-inset-top))]',
     text: 'w-[428px]',
     form: 'w-[476px]',
     list: cn(
         'w-[790px] overflow-hidden open:flex open:flex-col md:mt-[max(5dvh,calc(50dvh-410px))]',
-        'max-md:h-[calc(100dvh-14px)] md:max-h-[min(780px,calc(100dvh-10dvh))]',
+        'max-md:h-[calc(100dvh-14px-env(safe-area-inset-top))] md:max-h-[min(780px,calc(100dvh-10dvh))]',
     ),
 };
 
@@ -81,7 +81,7 @@ export function Dialog({
                 '[--color-focus:var(--color-ink)] [--inset:32px] backdrop:bg-scrim',
                 'motion-safe:open:animate-[open_150ms_ease-out_both]',
                 'motion-safe:open:backdrop:animate-[veil_150ms_ease-out_both]',
-                'max-md:mt-auto max-md:mb-0 max-md:max-h-[calc(100dvh-14px)] max-md:w-[min(100%,510px)] max-md:max-w-full',
+                'max-md:mt-auto max-md:mb-0 max-md:max-h-[calc(100dvh-14px-env(safe-area-inset-top))] max-md:w-[min(100%,510px)] max-md:max-w-full',
                 'max-md:rounded-b-none max-md:pb-[env(safe-area-inset-bottom)] max-md:[--inset:22px]',
                 start ? 'text-left' : 'text-center',
             )}
@@ -229,7 +229,7 @@ export function ScreenDialog({
             ref={dialog}
             aria-label={title}
             className={cn(
-                'm-auto hidden h-dvh max-h-none w-full max-w-none flex-col border-0 bg-surface p-0 pb-[env(safe-area-inset-bottom)] text-ink backdrop:bg-night/40 open:flex motion-safe:animate-[open_200ms_ease-out_both]',
+                'm-auto hidden h-dvh max-h-none w-full max-w-none flex-col border-0 bg-surface p-0 pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-ink backdrop:bg-night/40 open:flex motion-safe:animate-[open_200ms_ease-out_both]',
                 !full &&
                     'min-[998px]:h-[90dvh] min-[998px]:w-[90vw] min-[998px]:max-w-[1180px] min-[998px]:rounded-pane',
             )}
