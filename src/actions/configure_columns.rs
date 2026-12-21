@@ -144,7 +144,11 @@ impl Column {
         if value.as_object()?.values().any(Value::is_null) {
             return None;
         }
-        Self::deserialize(value).ok()
+        let mut column = value.clone();
+        if let Some(id) = column.get_mut("id") {
+            *id = json!(catalog::positive_integer(id)?);
+        }
+        serde_json::from_value(column).ok()
     }
 }
 

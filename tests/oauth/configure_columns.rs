@@ -35,6 +35,7 @@ async fn a_writer_can_set_up_a_board_and_retry_over_http_without_moving_cards(ap
     assert!(saved["error"].is_null(), "{saved}");
     assert_eq!(saved["column_ids"], json!([1, 4, 2, 5, 3]));
     let mut retry = input.clone();
+    retry["columns"][0]["id"] = json!(1.0);
     retry.sort_all_objects();
     let replay = app.post("/api/configure_columns").token(api).json(retry).await;
     replay.assert_ok();
@@ -112,6 +113,7 @@ async fn only_current_writers_can_change_the_exact_set_they_read(app: Applicatio
         json!([{"id":1,"name":"Change"},{"id":2}]),
         json!([{"id":1},{"id":2},{"id":2},{"id":3}]),
         json!([{"id":1},{"id":2},{"id":3},{"id":4}]),
+        json!([{"id":1.5},{"id":2},{"id":3}]),
         json!([{"id":1},{"id":2},{"id":3},{"name":" ","category":"pending"}]),
         json!([{"id":1},{"id":2},{"id":3,"category":"unknown"}]),
         json!([{"id":1},{"id":2},{"id":3,"delete":true}]),
