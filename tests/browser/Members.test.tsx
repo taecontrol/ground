@@ -93,7 +93,8 @@ test("an admin can open the agent from an owner found by email without seeing th
     await expect.poll(() => document.activeElement === profile).toBe(true);
     expect(profile?.textContent).toContain('Li Wei paused this agent.');
     expect(profile?.textContent).toContain('Unblock');
-    expect(profile?.querySelector('select')).toBeNull();
+    expect(profile?.textContent).not.toContain('Space access');
+    expect(profile?.querySelector('[role=toolbar]')).toBeNull();
     expect(profile?.textContent).not.toContain('Use Ground in new sessions');
 });
 
@@ -114,28 +115,74 @@ test('a rename appears immediately and a rejected change keeps the draft for ret
     expect(container.querySelector('section[aria-label="Atlas"]')).toBeTruthy();
 });
 
+function permission(container: HTMLElement, name: string) {
+    return container.querySelector<HTMLButtonElement>(`[role=toolbar] button[aria-label="${name}"]`)!;
+}
+
+test('moving focus does not change access and a rejected choice restores the confirmed grant', async () => {
+    const { container, click } = directory();
+    const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.change>>>();
+    const request = vi.mocked(api.change).mockReturnValueOnce(reply.promise);
+    onTestFinished(() => request.mockRestore());
+    click('Atlas');
+    await new Promise(requestAnimationFrame);
+    const none = permission(container, 'No access');
+    const write = permission(container, 'Write');
+    none.focus();
+    await userEvent.keyboard('{ArrowRight}{ArrowRight}');
+    expect(document.activeElement).toBe(write);
+    expect(none.getAttribute('aria-pressed')).toBe('true');
+    expect(request).not.toHaveBeenCalled();
+    await userEvent.keyboard('{Enter}');
+    expect(write.getAttribute('aria-pressed')).toBe('true');
+    expect(write.getAttribute('aria-busy')).toBe('true');
+    flushSync(() => permission(container, 'Read').click());
+    expect(request).toHaveBeenCalledExactlyOnceWith('put', '/spaces/s/agents/2', { access: 'write' });
+    reply.resolve({ ok: false, status: 403, body: null, problem: 'actionFailed' });
+    await expect.poll(() => none.getAttribute('aria-pressed')).toBe('true');
+    expect(container.querySelector('[role=alert]')).toBeTruthy();
+    expect(write.getAttribute('aria-busy')).toBe('false');
+});
+
+test('an owner outside an open Space can revoke retained read access without a write option', () => {
+    const { container, click } = directory({
+        ...listing,
+        spaces: [{ ...listing.spaces[0], on_list: false }],
+        agents: [{ ...listing.agents[0], grants: [{ space_id: 's', access: 'read' }] }],
+    });
+    const request = vi.mocked(api.change).mockResolvedValueOnce({ ok: true, status: 204, body: null, problem: null });
+    onTestFinished(() => request.mockRestore());
+    click('Atlas');
+    expect(permission(container, 'Read').getAttribute('aria-pressed')).toBe('true');
+    expect(permission(container, 'Write')).toBeNull();
+    const revoke = permission(container, 'No access');
+    flushSync(() => revoke.click());
+    expect(revoke.getAttribute('aria-pressed')).toBe('true');
+    expect(request).toHaveBeenCalledExactlyOnceWith('delete', '/spaces/s/agents/2', undefined);
+});
+
 test('agent actions keep focus on the control or return it to the list after deletion', async () => {
     const { container, show, button, click } = directory();
     const request = vi.mocked(api.change);
     onTestFinished(() => request.mockRestore());
     click('Atlas');
     await new Promise(requestAnimationFrame);
-    const select = container.querySelector('select')!;
-    for (const control of [select, button('Pause')]) {
+    const read = permission(container, 'Read');
+    for (const control of [read, button('Pause')]) {
         const reply = Promise.withResolvers<Awaited<ReturnType<typeof api.change>>>();
         request.mockReturnValueOnce(reply.promise);
         control.focus();
-        flushSync(() => {
-            if (control instanceof HTMLSelectElement) {
-                control.value = 'read';
-                control.dispatchEvent(new Event('change', { bubbles: true }));
-            } else control.click();
-        });
+        flushSync(() => control.click());
         expect(control.getAttribute('aria-busy')).toBe('true');
         expect.soft(document.activeElement).toBe(control);
+        if (control === read) {
+            const agents = [{ ...listing.agents[0], grants: [{ space_id: 's', access: 'read' as const }] }];
+            show(<Directory listing={{ ...listing, agents }} viewer={1} community="Acme" />);
+        }
         reply.resolve({ ok: true, status: 204, body: null, problem: null });
         await expect.poll(() => control.getAttribute('aria-busy')).not.toBe('true');
         expect.soft(document.activeElement).toBe(control);
+        expect(read.getAttribute('aria-pressed')).toBe('true');
     }
     const deletion = Promise.withResolvers<Awaited<ReturnType<typeof api.change>>>();
     request.mockReturnValueOnce(deletion.promise);
