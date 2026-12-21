@@ -6,7 +6,7 @@ use laravel::time::Timestamp;
 
 use laravel::db::{self, Json, col};
 
-use crate::actions::citations;
+use crate::actions::{citations, search};
 use crate::models::{
     Client, Community, Invite, Member, MemberKind, Note, NoteVersion, Person, Space, SpaceEvent, SpaceEventKind,
     SpaceMember, Visibility,
@@ -292,6 +292,7 @@ async fn note(
     })
     .await?;
     citations::record(&note).await?;
+    search::index(&note).await?;
     if let Some(earlier) = earlier {
         create!(NoteVersion {
             note_id: note.id,
