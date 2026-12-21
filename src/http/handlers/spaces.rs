@@ -111,20 +111,19 @@ pub async fn destroy(
 }
 
 pub async fn page(session: &Session, person: &Person, space: Uuid, panel: Option<Panel>) -> laravel::Result<Page> {
-    render(session, person, space, panel, None).await
-}
-
-pub async fn render(
-    session: &Session,
-    person: &Person,
-    space: Uuid,
-    panel: Option<Panel>,
-    note: Option<notes::Shown>,
-) -> laravel::Result<Page> {
     let (shown, listed) = access::execute_in(Evidence::of(person, session), ShowSpace { space, panel }).await?;
 
-    Ok(inertia::render(
+    Ok(page_for(shown, panel, listed, None))
+}
+
+pub fn page_for(
+    shown: crate::actions::spaces::Shown,
+    panel: Option<Panel>,
+    listed: Vec<notes::Row>,
+    note: Option<notes::Shown>,
+) -> Page {
+    inertia::render(
         "Space",
         props! { is_admin => shown.is_admin, space => shown, panel => panel, notes => listed, note => note },
-    ))
+    )
 }

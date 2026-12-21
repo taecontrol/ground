@@ -256,7 +256,12 @@ pub struct PersonalRequest {
 }
 
 impl PersonalRequest {
-    pub(super) async fn for_note(note: &Note, space: &Space, person: i64) -> laravel::Result<Self> {
+    pub(super) async fn for_note(
+        note: &Note,
+        space: &Space,
+        person: i64,
+        known: &mut std::collections::HashMap<i64, crate::models::Member>,
+    ) -> laravel::Result<Self> {
         let latest = AttentionRevision::latest(note.id, person).await?;
         let request = if latest.as_ref().is_some_and(|r| r.active) {
             let row = pending(person, vec![space.id])
@@ -264,8 +269,8 @@ impl PersonalRequest {
                 .first::<Pending>()
                 .await?
                 .ok_or(Refusal::NotFound)?;
-            let members = notes::members([row.sender]).await?;
-            let sender = Assignee::from(members[&row.sender].clone());
+            notes::fill_members(known, [row.sender]).await?;
+            let sender = Assignee::from(known[&row.sender].clone());
             Some(Request::new(row, space, sender))
         } else {
             None

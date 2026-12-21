@@ -69,9 +69,9 @@ pub async fn show(
     Authenticated(person): Authenticated<Person>,
     Params(number): Params<i64>,
 ) -> laravel::Result<Page> {
-    let note = access::execute_on_note(Evidence::of(&person, &session), ShowNote { number }).await?;
+    let (space, notes, note) = access::execute_on_note(Evidence::of(&person, &session), ShowNote { number }).await?;
 
-    spaces::render(&session, &person, note.space, None, Some(note)).await
+    Ok(spaces::page_for(space, None, notes, Some(note)))
 }
 
 pub async fn update(

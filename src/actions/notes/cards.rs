@@ -17,7 +17,7 @@ pub(in crate::actions) mod agent;
 #[status(422)]
 pub(in crate::actions) struct InvalidCard(pub(in crate::actions) &'static str);
 
-#[derive(Serialize)]
+#[derive(Clone, Serialize)]
 pub struct Assignee {
     pub id: i64,
     name: String,
@@ -34,15 +34,14 @@ impl From<Member> for Assignee {
     }
 }
 
-pub async fn assignees(permit: &Reached) -> laravel::Result<Vec<Assignee>> {
-    let mut people = permit
-        .readers()
-        .await?
-        .into_iter()
-        .map(Assignee::from)
-        .collect::<Vec<_>>();
+pub fn assignees_from(readers: &[Member]) -> Vec<Assignee> {
+    let mut people = readers.iter().cloned().map(Assignee::from).collect::<Vec<_>>();
     people.sort_by_key(|person| (person.name.to_lowercase(), person.id));
-    Ok(people)
+    people
+}
+
+pub async fn assignees(permit: &Reached) -> laravel::Result<Vec<Assignee>> {
+    Ok(assignees_from(&permit.readers().await?))
 }
 
 #[derive(Deserialize, Serialize)]
