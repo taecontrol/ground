@@ -201,7 +201,7 @@ async fn capture(space: Uuid, kind: &str, number: Option<i64>) -> laravel::Resul
             let dispatch = async {
                 let ready = if attention {
                     db::table("webhook_deliveries")
-                        .filter(col("delivery").is_in(deliveries))
+                        .filter(col("delivery").is_in(deliveries) & col("due_at").le(laravel::now().timestamp()))
                         .pluck::<Uuid>("delivery")
                         .await?
                 } else {

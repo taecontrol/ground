@@ -566,3 +566,99 @@ async fn withdrawing_a_question_does_not_repeat_an_already_delivered_assignment(
     assert!(pending(&hook).await?.is_empty());
     Ok(())
 }
+
+#[laravel::test]
+async fn snoozed_work_returns_once_on_its_latest_utc_date(app: Application) -> laravel::Result<()> {
+    app.travel_to("2027-01-03T12:00:00Z".parse::<laravel::time::Timestamp>().unwrap());
+    let initial = queue::fake().only::<DeliverWebhook>();
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let team = space(&app, &owner, "members_only").await;
+    let client = register(&app).await;
+    let agent = create_agent(&app, &owner).await;
+    create_note::allow(&app, &owner, &team, agent).await;
+    let token = connect(&app, &owner, &client, agent).await;
+    let hook = register_hook(&app, &owner, agent).await;
+    let sender = create_agent(&app, &owner).await;
+    create_note::allow(&app, &owner, &team, sender).await;
+    let other = connect(&app, &owner, &client, sender).await;
+    let number = create(&app, &owner, &team, "Terms", "Quarterly").await;
+    let change = async |author: &str, action: &str, mut args: Value| {
+        args["number"] = json!(number);
+        if action != "snooze_attention" {
+            args["recipient"] = json!(agent);
+        }
+        let result = invoke(&app, author, action, args).await;
+        assert!(result["attention"]["revision"].is_number(), "{result}");
+    };
+    change(&other, "request_attention", json!({"message":"Approve?"})).await;
+    let old = delivery(&hook).await?;
+    change(&token, "snooze_attention", json!({"revision":1,"until":"2027-01-04"})).await;
+    app.job(DeliverWebhook { delivery: old }).await.assert_succeeded();
+    change(
+        &other,
+        "update_attention",
+        json!({"revision":2,"message":"Approve the terms?"}),
+    )
+    .await;
+    change(&token, "snooze_attention", json!({"revision":3,"until":"2027-01-06"})).await;
+    change(
+        &other,
+        "update_attention",
+        json!({"revision":4,"proposal":"Send the quarterly offer"}),
+    )
+    .await;
+    initial.assert_pushed_times::<DeliverWebhook>(1);
+    drop(initial);
+    let due = queue::fake().only::<DeliverWebhook>();
+    app.travel_to("2027-01-05T23:59:59Z".parse::<laravel::time::Timestamp>().unwrap());
+    app::actions::deliver_webhooks::recover().await?;
+    due.assert_nothing_pushed();
+    app.travel(1.seconds());
+    app::actions::deliver_webhooks::recover().await?;
+    due.assert_pushed_times::<DeliverWebhook>(1);
+    assert_eq!(pending(&hook).await?, vec![("attention_changed".into(), Some(number))]);
+    let latest = delivery(&hook).await?;
+    assert_ne!(latest, old);
+    due.assert_pushed_where::<DeliverWebhook>(|job| job.delivery == latest);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_personal_save_or_a_closed_request_never_wakes_an_agent(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake().only::<DeliverWebhook>();
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let team = space(&app, &owner, "members_only").await;
+    let (agent, token, hook) = writer(&app, &owner, &team, &register(&app).await).await;
+    let snooze = async |number: i64, revision: i32, until: laravel::time::civil::Date| {
+        let result = invoke(
+            &app,
+            &token,
+            "snooze_attention",
+            json!({"number":number,"revision":revision,"until":until.to_string()}),
+        )
+        .await;
+        assert_eq!(result["attention"]["revision"], revision + 1);
+    };
+    let today = laravel::time::today();
+    let tomorrow = today.tomorrow().unwrap();
+    let mine = create(&app, &owner, &team, "Reminder", "Personal").await;
+    invoke(
+        &app,
+        &token,
+        "request_attention",
+        json!({"number":mine,"recipient":agent}),
+    )
+    .await;
+    snooze(mine, 1, tomorrow).await;
+    assert!(pending(&hook).await?.is_empty());
+    let number = assign(&app, &owner, &team, agent).await;
+    snooze(number, 1, tomorrow).await;
+    assert_eq!(pending(&hook).await?.len(), 1);
+    snooze(number, 2, today).await;
+    assert!(pending(&hook).await?.is_empty());
+    snooze(number, 3, tomorrow).await;
+    assert_eq!(pending(&hook).await?.len(), 1);
+    invoke(&app, &token, "process_attention", json!({"number":number,"revision":4})).await;
+    assert!(pending(&hook).await?.is_empty());
+    Ok(())
+}
