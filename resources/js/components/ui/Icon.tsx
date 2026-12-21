@@ -95,6 +95,12 @@ const paths = {
     community: (
         <path d="M3 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16m0-13h4a2 2 0 0 1 2 2v11M2 21h20M7 7h.5m3 0h.5m-4 4h.5m3 0h.5M8 21v-5h2v5" />
     ),
+    ban: (
+        <>
+            <circle cx="12" cy="12" r="9" />
+            <path d="m5.6 5.6 12.8 12.8" />
+        </>
+    ),
     eye: (
         <>
             <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7S2 12 2 12Z" />
