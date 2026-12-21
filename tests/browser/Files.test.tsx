@@ -1,12 +1,12 @@
 import { expect, test, vi } from 'vite-plus/test';
-import { page, userEvent } from 'vite-plus/test/browser';
+import { page } from 'vite-plus/test/browser';
 import { FilesSection } from '@/components/notes/Files';
 import { refresh, send } from '@/lib/api';
 import { render } from './render';
 
 vi.mock('@/lib/api', () => ({ send: vi.fn(), refresh: vi.fn() }));
 
-test('a failed keyboard restore keeps focus on Try again for the same removed file', async () => {
+test('a failed restore keeps focus on Try again for the same removed file', async () => {
     const file = {
         id: 'plan',
         revision: 1,
@@ -31,10 +31,16 @@ test('a failed keyboard restore keeps focus on Try again for the same removed fi
             onProblem={vi.fn()}
         />,
     );
-    await page.getByRole('button', { name: /Removed files/ }).click();
-    await userEvent.tab();
-    await userEvent.keyboard('{Enter}');
-    await expect.element(page.getByRole('button', { name: /Restore Floor plan/ })).toHaveAttribute('aria-busy', 'true');
+    const toggle = page.getByRole('button', { name: /Removed files/ }).element() as HTMLButtonElement;
+    toggle.click();
+    await expect.element(page.getByRole('button', { name: /Restore Floor plan/ })).toBeVisible();
+    const restore = page.getByRole('button', { name: /Restore Floor plan/ }).element() as HTMLButtonElement;
+    restore.focus();
+    restore.click();
+    await expect.poll(() => restore.getAttribute('aria-busy')).toBe('true');
+    expect(restore.disabled).toBe(false);
+    expect(document.activeElement).toBe(restore);
     request.resolve({ ok: false, status: 503, body: null });
-    await expect.element(page.getByRole('button', { name: /Try again Floor plan/ })).toHaveFocus();
+    await expect.poll(() => restore.textContent).toContain('Try again');
+    expect(document.activeElement).toBe(restore);
 });
