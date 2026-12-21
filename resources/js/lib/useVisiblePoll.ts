@@ -5,12 +5,14 @@ export function useVisiblePoll<T>(
     attempt: number,
     read: (signal: AbortSignal) => Promise<T>,
     receive: (value: T) => boolean,
+    defer = false,
 ) {
     const fetch = useEffectEvent(read);
     const apply = useEffectEvent(receive);
     useEffect(() => {
         let controller: AbortController;
         let timer: number;
+        let delayed = defer && !document.hidden;
         function stop() {
             controller?.abort();
             window.clearTimeout(timer);
@@ -24,7 +26,12 @@ export function useVisiblePoll<T>(
                 const reply = await fetch(AbortSignal.any([signal, AbortSignal.timeout(15000)]));
                 if (!signal.aborted && apply(reply)) timer = window.setTimeout(load, 5000);
             }
-            void load();
+            if (delayed) {
+                delayed = false;
+                timer = window.setTimeout(load, 5000);
+            } else {
+                void load();
+            }
         }
         start();
         document.addEventListener('visibilitychange', start);
@@ -32,5 +39,5 @@ export function useVisiblePoll<T>(
             document.removeEventListener('visibilitychange', start);
             stop();
         };
-    }, [request, attempt]);
+    }, [request, attempt, defer]);
 }

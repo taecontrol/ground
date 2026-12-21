@@ -472,5 +472,32 @@ async fn withdrawing_a_question_ends_its_draft_even_when_the_assignment_stays(ap
     assert_ne!(first["start_revision"], assignment["start_revision"]);
     revise("requested", 4).await?;
     assert_ne!(first["start_revision"], row().await["start_revision"]);
+    let expected = inbox(&app, &a.li, note.number).await;
+    let home = app.get("/").with_cookies_from(&a.li).await;
+    home.assert_header("cache-control", "private, no-store");
+    let version = home.assert_inertia().component("Home").page().version.clone();
+    home.assert_inertia()
+        .component("Home")
+        .missing("inbox")
+        .flash("inbox", expected);
+    app.get("/")
+        .with_cookies_from(&a.li)
+        .header("x-inertia", "true")
+        .header("x-inertia-version", &version)
+        .header("x-inertia-partial-component", "Home")
+        .header("x-inertia-partial-data", "spaces")
+        .await
+        .assert_inertia()
+        .component("Home")
+        .missing_flash("inbox");
+    app.get("/")
+        .with_cookies_from(&a.li)
+        .header("x-inertia", "true")
+        .header("x-inertia-version", &version)
+        .header("purpose", "prefetch")
+        .await
+        .assert_inertia()
+        .component("Home")
+        .missing_flash("inbox");
     Ok(())
 }

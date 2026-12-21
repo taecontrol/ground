@@ -1,5 +1,6 @@
 import { page, userEvent } from 'vite-plus/test/browser';
 import { Inbox } from '@/components/inbox/Inbox';
+import type { Inbox as InboxData } from '@/components/inbox/useInbox';
 import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { useInbox } from '@/components/inbox/useInbox';
 import { send } from '@/lib/api';
@@ -390,4 +391,56 @@ test('losing write access leaves a copy of the local draft beside the readable n
     await vi.waitFor(() => expect(container.querySelector('article h2')?.textContent).toBe('Quote'));
     expect(container.querySelector('article textarea')).toBeNull();
     expect(container.querySelector('article')?.textContent).toContain('My unsaved quote');
+});
+
+test('Inbox renders initial page data without an immediate fetch and refreshes on visibility change', async () => {
+    vi.mocked(send).mockClear();
+    const { row, note } = printing(304);
+    const initial: InboxData = {
+        person: 1,
+        today: '2027-01-01',
+        rows: [
+            {
+                ...row,
+                due: null,
+                start_revision: 1,
+                assigned: false,
+                explicit: true,
+                message: null,
+                proposal: null,
+                conversation_url: null,
+                sender: { id: row.sender.id, name: row.sender.name, kind: 'person' },
+            },
+        ],
+        snoozed: [],
+        note: {
+            ...note,
+            origin: { ...note.origin, kind: 'person' },
+            by: { ...note.by, kind: 'person' },
+            card: {
+                version: 1,
+                value: {
+                    state: 1,
+                    assignee: { id: note.origin.id, name: note.origin.name, kind: 'person' },
+                    due: null,
+                    external_reference: null,
+                },
+            },
+            state: note.states[0],
+        },
+    };
+    const { container } = render(
+        <Inbox person={1} initial={initial}>
+            {null}
+        </Inbox>,
+    );
+    expect(container.textContent).toContain('Quote');
+    expect(send).not.toHaveBeenCalled();
+    vi.mocked(send).mockResolvedValue({
+        ok: true,
+        status: 200,
+        body: { person: 1, today: '2027-01-01', rows: [], snoozed: [], note: null },
+    });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
 });

@@ -23,7 +23,7 @@ export type Reading = Pick<
     | 'states'
 > & { state: CardState | null };
 
-interface Inbox {
+export interface Inbox {
     person: number;
     today: string;
     rows: InboxRow[];
@@ -51,10 +51,19 @@ async function read(person: number, { number, later }: Selection, signal: AbortS
     return reply.ok ? reply.body : null;
 }
 
-export function useInbox(person: number) {
-    const [data, setData] = useState<Inbox | null>();
-    const [query, setQuery] = useState<Selection>({});
+export function useInbox(person: number, initial?: Inbox) {
+    const seeded = initial && initial.person === person ? initial : undefined;
+    const [data, setData] = useState<Inbox | null | undefined>(seeded);
+    const [query, setQuery] = useState<Selection>(() => (seeded ? { number: seeded.note?.number, fetched: true } : {}));
     const [busy, setBusy] = useState(false);
+    const [prev, setPrev] = useState(seeded);
+    if (prev !== seeded) {
+        setPrev(seeded);
+        if (seeded && !busy) {
+            setData(seeded);
+            setQuery({ number: seeded.note?.number, fetched: true });
+        }
+    }
     const [problem, report] = useState<Failure & { number: number }>();
     const visible = data && (query.later ? [...data.snoozed, ...data.rows] : data.rows);
     const selected =

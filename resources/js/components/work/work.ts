@@ -17,14 +17,21 @@ export interface WorkRow {
     changed: string;
 }
 
-interface Work {
+export interface Work {
     person: number;
     spaces: ListedSpace[];
     rows: WorkRow[];
 }
 
-export function useWork(person: number) {
-    const [data, setData] = useState<Work | null>();
+export function useWork(person: number, initial?: Work) {
+    const seeded = initial && initial.person === person ? initial : undefined;
+    const [data, setData] = useState<Work | null | undefined>(seeded);
+    const [prev, setPrev] = useState(seeded);
+    if (prev !== seeded) {
+        setPrev(seeded);
+        if (seeded) setData(seeded);
+    }
+    const [deferred] = useState(() => seeded !== undefined);
     const [attempt, setAttempt] = useState(0);
     useVisiblePoll(
         person,
@@ -43,6 +50,7 @@ export function useWork(person: number) {
             setData(fresh);
             return !!fresh;
         },
+        deferred && attempt === 0,
     );
     return {
         data,
