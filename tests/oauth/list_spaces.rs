@@ -63,10 +63,11 @@ async fn one_read_only_operation_returns_the_same_data_and_errors_on_both_transp
     let number = guide(&app, &owner, &private, body).await;
     grant(&app, &owner, &private, agent).await;
     let expected = list(&app, &mcp, json!({})).await;
+    let version = expected["spaces"][0]["columns_version"].as_str().unwrap();
     assert_eq!(
         expected["spaces"],
         json!([{
-            "id":private,"name":"Billing","purpose":"Rates","part":0,
+            "id":private,"name":"Billing","purpose":"Rates","part":0,"columns_version":version,
             "guide":{"number":number,"title":"Guide","body":body},
             "columns":[{"id":1,"name":"To do","category":"pending"},{"id":2,"name":"Doing","category":"in_progress"},{"id":3,"name":"Done","category":"finished"}]
         }])

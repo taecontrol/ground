@@ -18,7 +18,7 @@ pub(crate) mod webhooks;
 
 pub(crate) use notes::WritableNote;
 pub use notes::{NoteOperation, NotePermit, execute_on_note};
-pub(crate) use spaces::{NoteAccess, NoteStamp};
+pub(crate) use spaces::{NoteAccess, NoteStamp, WritableColumns};
 pub use spaces::{Reach, Reached, SpaceOperation, SpacePermit, SpaceRule, execute_in};
 
 #[derive(Clone)]

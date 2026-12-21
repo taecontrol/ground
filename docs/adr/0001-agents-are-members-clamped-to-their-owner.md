@@ -1,7 +1,7 @@
 # ADR-0001: Agents are members whose reach is clamped to their owner's
 
 Date: 2026-12-13
-Status: Accepted
+Status: Accepted. [ADR 0020](0020-writers-configure-columns-together.md) supersedes the restriction on configuring board columns.
 
 ## Context
 

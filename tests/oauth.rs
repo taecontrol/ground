@@ -399,6 +399,8 @@ async fn callbacks_proof_and_destination_are_not_interchangeable(app: Applicatio
     Ok(())
 }
 
+#[path = "oauth/configure_columns.rs"]
+mod configure_columns;
 #[path = "oauth/list_spaces.rs"]
 mod list_spaces;
 

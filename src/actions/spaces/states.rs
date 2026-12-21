@@ -100,12 +100,40 @@ pub struct SavedState {
     states: Vec<State>,
 }
 
-fn label(name: String) -> laravel::Result<String> {
+pub(in crate::actions) fn label(name: String) -> laravel::Result<String> {
     let name = name.trim();
     if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
         return Err(laravel::abort(422));
     }
     Ok(name.to_owned())
+}
+
+pub(in crate::actions) fn last_id(states: &[State], retired: &[State]) -> i32 {
+    states.iter().chain(retired).map(|s| s.id).max().unwrap_or_default()
+}
+
+pub(in crate::actions) fn new_column(id: i32, request: Uuid, name: String, category: ColumnCategory) -> State {
+    State {
+        id,
+        en: name.clone(),
+        es: name,
+        category,
+        request: Some(request),
+    }
+}
+
+pub(in crate::actions) fn edited(
+    seen: &State,
+    name: Option<String>,
+    category: ColumnCategory,
+) -> laravel::Result<State> {
+    let mut next = seen.clone();
+    if let Some(name) = name {
+        next.en = label(name)?;
+        next.es.clone_from(&next.en);
+    }
+    next.category = category;
+    Ok(next)
 }
 
 impl SpaceOperation for SaveState {
@@ -133,21 +161,10 @@ impl SpaceOperation for SaveState {
                 if retired.iter().any(|s| s.request == Some(request)) {
                     return Err(laravel::abort(409));
                 }
-                let id = states
-                    .iter()
-                    .chain(&retired)
-                    .map(|s| s.id)
-                    .max()
-                    .unwrap_or_default()
+                let id = last_id(&states, &retired)
                     .checked_add(1)
                     .ok_or_else(|| laravel::abort(422))?;
-                let state = State {
-                    id,
-                    en: name.clone(),
-                    es: name,
-                    category,
-                    request: Some(request),
-                };
+                let state = new_column(id, request, name, category);
                 states.push(state.clone());
                 (None, state)
             }
@@ -189,12 +206,7 @@ impl SpaceOperation for SaveState {
                     .iter_mut()
                     .find(|s| s.id == seen.id)
                     .ok_or_else(|| laravel::abort(422))?;
-                let mut next = seen.clone();
-                if let Some(name) = name {
-                    next.en = label(name)?;
-                    next.es.clone_from(&next.en);
-                }
-                next.category = category;
+                let next = edited(&seen, name, category)?;
                 if *state == next {
                     return Ok(SavedState { id: next.id, states });
                 }

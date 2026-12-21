@@ -1,4 +1,5 @@
 use super::catalog::{PAGE_BYTES, continuation, failure, invalid};
+use super::configure_columns;
 use crate::access::credentials::AgentPermit;
 use crate::models::State;
 use crate::support::secrets;
@@ -20,10 +21,10 @@ pub fn tool() -> Value {
         "properties":{"number":{"type":"integer"},"title":{"type":"string"},"body":{"type":"string"}}
     });
     let space = json!({
-        "type":"object","required":["id","name","purpose","guide","columns","part"],
+        "type":"object","required":["id","name","purpose","guide","columns","columns_version","part"],
         "properties":{
             "id":{"type":"string","format":"uuid"},"name":{"type":"string"},"purpose":{"type":["string","null"]},
-            "guide":guide,"columns":{"type":"array","items":column},"part":{"type":"integer","minimum":0}
+            "columns_version":{"type":"string"},"guide":guide,"columns":{"type":"array","items":column},"part":{"type":"integer","minimum":0}
         }
     });
     json!({
@@ -38,6 +39,7 @@ struct Row {
     name: String,
     purpose: Option<String>,
     states: db::Json<Vec<State>>,
+    column_event: Option<i64>,
     number: Option<i64>,
     title: Option<String>,
     body: Option<String>,
@@ -49,7 +51,14 @@ const COLUMNS: usize = 8;
 
 impl Row {
     fn revision(&self) -> String {
-        let version = json!([self.name, self.purpose, self.states.0, self.number, self.text_version]);
+        let version = json!([
+            self.name,
+            self.purpose,
+            self.states.0,
+            self.column_event,
+            self.number,
+            self.text_version
+        ]);
         URL_SAFE_NO_PAD.encode(secrets::digest(&version.to_string()))
     }
 
@@ -68,7 +77,7 @@ impl Row {
             json!({"number":number,"title":self.title,"body":body})
         });
         (
-            json!({"id":self.id,"name":self.name,"purpose":self.purpose,"columns":items,"guide":guide,"part":part}),
+            json!({"id":self.id,"name":self.name,"purpose":self.purpose,"columns":items,"columns_version":configure_columns::version(self.id,self.column_event),"guide":guide,"part":part}),
             more,
         )
     }
@@ -126,6 +135,10 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
             "n.body",
             "n.text_version",
         ])
+        .add_select([configure_columns::latest()
+            .filter(col("space_id").eq(col("s.id")))
+            .select(["id"])
+            .alias("column_event")])
         .cursor::<Row>();
     let mut next = rows.try_next().await?;
     let mut part = 0;
