@@ -1,3 +1,4 @@
+pub mod embeddings;
 mod passkeys;
 
 pub use passkeys::{

@@ -5,6 +5,11 @@ services:
             APP_KEY: ${APP_KEY:?Set APP_KEY as the README explains}
             APP_URL: ${APP_URL:-http://localhost:8000}
             TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
+            SEMANTIC_SEARCH_ENABLED: ${SEMANTIC_SEARCH_ENABLED:-false}
+            AI_EMBEDDINGS_PROVIDER: ${AI_EMBEDDINGS_PROVIDER:-openrouter}
+            OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
+            LOCAL_EMBEDDINGS_URL: ${LOCAL_EMBEDDINGS_URL:-}
+            LOCAL_EMBEDDINGS_MODEL: ${LOCAL_EMBEDDINGS_MODEL:-}
             DATABASE_URL: postgres://ground:ground@postgres/ground
         ports:
             - 127.0.0.1:8000:8000
