@@ -147,28 +147,34 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
         } else if (!column && reply.ok && result?.current && !result.conflict && !result.superseded) {
             const current = result.current;
             const nextStates = result.states;
-            fresh = await replaceSpaceProps((props) => {
-                const currentSpace = props.space as ShownSpace;
-                const currentNotes = props.notes as NoteRow[];
-                const nextAssignee = current.value?.assignee;
-                return {
-                    ...props,
-                    space: { ...currentSpace, states: nextStates },
-                    notes: currentNotes.map((row) =>
-                        row.number === item.number
-                            ? {
-                                  ...row,
-                                  card: current,
-                                  assignee_has_access:
-                                      nextAssignee && nextAssignee.id !== row.card.value?.assignee.id
-                                          ? currentSpace.assignees.some((a) => a.id === nextAssignee.id)
-                                          : row.assignee_has_access,
-                              }
-                            : row,
-                    ),
-                };
-            });
-            if (!fresh && root.current) fresh = await reread();
+            const nextIds = new Set(nextStates.map((s) => s.id));
+            if (states.some((s) => !nextIds.has(s.id))) {
+                fresh = await reread();
+            } else {
+                fresh = await replaceSpaceProps((props) => {
+                    const currentSpace = props.space as ShownSpace;
+                    const currentNotes = props.notes as NoteRow[];
+                    if (currentSpace.states.some((s) => !nextIds.has(s.id))) return null;
+                    const nextAssignee = current.value?.assignee;
+                    return {
+                        ...props,
+                        space: { ...currentSpace, states: nextStates },
+                        notes: currentNotes.map((row) =>
+                            row.number === item.number
+                                ? {
+                                      ...row,
+                                      card: current,
+                                      assignee_has_access:
+                                          nextAssignee && nextAssignee.id !== row.card.value?.assignee.id
+                                              ? currentSpace.assignees.some((a) => a.id === nextAssignee.id)
+                                              : row.assignee_has_access,
+                                  }
+                                : row,
+                        ),
+                    };
+                });
+                if (!fresh && root.current) fresh = await reread();
+            }
         } else {
             fresh = await reread();
         }

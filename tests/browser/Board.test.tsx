@@ -64,6 +64,9 @@ async function openSpace(tab: 'board' | 'list', notes: NoteRow[] = [note, plain]
     };
 
     const { container } = render(<App initialPage={page} initialComponent={Space} resolveComponent={() => Space} />);
+    await new Promise<void>((resolve) => {
+        router.replace({ url: page.url, preserveState: true, props: page.props, onFinish: () => resolve() });
+    });
     await expect.poll(() => container.querySelector('#' + tab)).toBeTruthy();
     flushSync(() => container.querySelector<HTMLButtonElement>('#' + tab)!.click());
     return container;
@@ -413,4 +416,38 @@ test('a superseded card move falls back to rereading the Space', async () => {
     click('article [data-move]');
     click('dialog button:not([aria-label])');
     await expect.poll(() => request.mock.calls.some(([config]) => config.method === 'get')).toBe(true);
+    await expect.poll(() => container.querySelector('[role=alert]')?.textContent).toBe(en.unconfirmed);
+});
+
+test('a card move rereads the Space when the server removed a column concurrently', async () => {
+    const columns: CardState[] = [...states, { id: 3, en: 'Review', es: 'Revisión', category: 'in_progress' }];
+    const other: NoteRow = {
+        ...note,
+        number: 14,
+        title: 'Audit',
+        card: { version: 1, value: { ...note.card.value, state: 3 } },
+    };
+    const container = await openSpace('board', [note, other], columns);
+    const click = (selector: string) => flushSync(() => container.querySelector<HTMLButtonElement>(selector)!.click());
+    const request = vi.spyOn(http.getClient(), 'request');
+    onTestFinished(() => request.mockRestore());
+
+    request
+        .mockResolvedValueOnce({
+            status: 200,
+            headers: { 'content-type': 'application/json' },
+            data: JSON.stringify({
+                states,
+                current: { version: 2, value: { ...note.card.value, state: 2 } },
+                superseded: false,
+                conflict: null,
+            }),
+        } as never)
+        .mockRejectedValueOnce(new Error('Reload requested'));
+
+    click('[data-card="12"] [data-move]');
+    click('dialog button:not([aria-label])');
+    await expect.poll(() => request.mock.calls.some(([config]) => config.method === 'get')).toBe(true);
+    expect(container.querySelector('[data-column="3"] [data-card="14"]')).toBeTruthy();
+    await expect.poll(() => container.querySelector('[role=alert]')?.textContent).toBe(en.unconfirmed);
 });
