@@ -389,6 +389,93 @@ async fn a_reader_processes_or_snoozes_only_its_own_request_and_cannot_reply(app
 }
 
 #[laravel::test]
+async fn syncing_an_imported_assignment_does_not_refill_a_cleared_inbox(app: Application) -> laravel::Result<()> {
+    let ana = support::community().await?;
+    let owner = support::sign_in(&app, &ana).await;
+    let space = space(&app, &owner, "members_only").await;
+    let faro = named_agent(&app, &owner, "Faro", &space, "write").await;
+    let mcp = connect(&app, &owner, &register(&app).await, faro).await;
+    let import = json!({
+        "space":space,"title":"Print quote","body":"Check the price for 500 copies.","retry_key":Uuid::new_v4(),
+        "card":{"state":1,"assignee":ana.member_id,"external_reference":"Q-12"}
+    });
+    let created = invoke(&app, &mcp, "create_note", import.clone()).await;
+    let number = created["note"]["number"].as_i64().unwrap();
+    let inbox = async || app.get("/inbox").with_cookies_from(&owner).await.json()["rows"].clone();
+    let rows = inbox().await;
+    assert_eq!(rows.as_array().unwrap().len(), 1);
+    assert_eq!(rows[0]["number"], number);
+    assert_eq!(rows[0]["assigned"], true);
+    app.delete(format!("/inbox/{number}"))
+        .with_cookies_from(&owner)
+        .json(json!({"person":ana.member_id,"revision":rows[0]["revision"]}))
+        .await
+        .assert_no_content();
+
+    assert_eq!(invoke(&app, &mcp, "create_note", import).await, created);
+    let assign = async |id| {
+        let args = json!({"number":number,"card_version":1,"change":{"kind":"assignee","assignee":id}});
+        invoke(&app, &mcp, "update_card", args).await
+    };
+    assert_eq!(assign(ana.member_id).await["note"]["card_version"], 1);
+    assert_eq!(inbox().await, json!([]));
+    assert_eq!(assign(faro).await["note"]["card_version"], 2);
+    assert_eq!(invoke(&app, &mcp, "list_inbox", json!({})).await["items"], json!([]));
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_agent_hands_off_the_card_but_leaves_the_question_until_completion(app: Application) -> laravel::Result<()> {
+    let ana = support::community().await?;
+    let owner = support::sign_in(&app, &ana).await;
+    let space = space(&app, &owner, "members_only").await;
+    let client = register(&app).await;
+    let faro = named_agent(&app, &owner, "Faro", &space, "write").await;
+    let luz = named_agent(&app, &owner, "Luz", &space, "read").await;
+    let mcp = connect(&app, &owner, &client, faro).await;
+    let api = api_token(&app, &owner, &client, luz).await;
+    let number = create(&app, &owner, &space, "Print quote", "Check the price for 500 copies.").await;
+    let update = async |version: i32, change: Value| {
+        let args = json!({"number":number,"card_version":version,"change":change});
+        let saved = invoke(&app, &mcp, "update_card", args).await;
+        assert_eq!(saved["note"]["card_version"], version + 1);
+    };
+    let inbox = async || app.get("/inbox").with_cookies_from(&owner).await.json();
+    let luz_inbox = async || http(&app, &api, "list_inbox", json!({}), 200).await["items"].clone();
+    update(0, json!({"kind":"create","state":1,"assignee":luz})).await;
+    assert_eq!(luz_inbox().await[0]["number"], number);
+    update(1, json!({"kind":"assignee","assignee":ana.member_id})).await;
+    assert_eq!(luz_inbox().await, json!([]));
+    let question = json!({"number":number,"recipient":ana.member_id,"revision":1,"message":"Approve the price?"});
+    invoke(&app, &mcp, "request_attention", question).await;
+    let both = inbox().await;
+    assert_eq!(both["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(both["rows"][0]["assigned"], true);
+    assert_eq!(both["rows"][0]["message"], "Approve the price?");
+
+    update(2, json!({"kind":"assignee","assignee":luz})).await;
+    let remaining = inbox().await;
+    assert_eq!(remaining["rows"][0]["assigned"], false);
+    assert_eq!(remaining["rows"][0]["message"], "Approve the price?");
+    let assigned = luz_inbox().await;
+    assert_eq!(assigned[0]["number"], number);
+    assert_eq!(assigned[0]["assigned"], true);
+    app.put(format!("/inbox/{number}"))
+        .with_cookies_from(&owner)
+        .json(json!({"person":ana.member_id,"revision":remaining["rows"][0]["revision"],"until":"tomorrow"}))
+        .await
+        .assert_no_content();
+    assert_eq!(inbox().await["snoozed"][0]["number"], number);
+
+    update(3, json!({"kind":"state","state":3})).await;
+    let finished = inbox().await;
+    assert_eq!(finished["rows"], json!([]));
+    assert_eq!(finished["snoozed"], json!([]));
+    assert_eq!(luz_inbox().await, json!([]));
+    Ok(())
+}
+
+#[laravel::test]
 async fn an_explicit_question_outlives_the_assignment_and_finishing_clears_it(app: Application) -> laravel::Result<()> {
     let ana = support::community().await?;
     let owner = support::sign_in(&app, &ana).await;
