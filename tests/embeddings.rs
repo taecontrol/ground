@@ -57,6 +57,7 @@ async fn openrouter_returns_one_vector_per_input_in_input_order(_app: Applicatio
             && request.data()["model"] == "openai/text-embedding-3-small"
             && request.data()["input"] == json!(["Billing", "Facturación"])
             && request.data()["encoding_format"] == "float"
+            && request.data()["provider"]["data_collection"] == "deny"
     });
 }
 
@@ -79,6 +80,7 @@ async fn local_requests_never_use_cloud_credentials_or_fall_back_to_the_cloud(_a
     http.assert_not_sent(|request| {
         request.url() != "http://127.0.0.1:11434/v1/embeddings"
             || request.header("authorization").is_some()
+            || request.data().get("provider").is_some()
             || request.data()["model"] != "local-model"
     });
 }
@@ -141,4 +143,12 @@ async fn invalid_input_never_reaches_openrouter(_app: Application) {
         );
     }
     http.assert_nothing_sent();
+}
+
+#[laravel::test(app = cloud)]
+async fn openrouter_cannot_retry_without_the_data_collection_restriction(_app: Application) {
+    let http = client::fake().with("*", 404);
+    assert_eq!(batch().generate().await.unwrap_err(), Error::Unavailable);
+    http.assert_sent_count(1);
+    http.assert_sent(|request| request.data()["provider"]["data_collection"] == "deny");
 }

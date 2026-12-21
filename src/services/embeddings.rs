@@ -78,9 +78,13 @@ impl Embeddings {
     }
 
     async fn request(self, settings: &EmbeddingSettings) -> Result<Response, Error> {
+        let count = self.texts.len();
+        let mut payload = json!({"encoding_format": "float"});
+        payload["input"] = self.texts.into();
         let (request, model, dimensions) = match settings.provider.as_str() {
             "openrouter" => {
                 let key = settings.openrouter_key.as_deref().ok_or(Error::Configuration)?;
+                payload["provider"] = json!({"data_collection": "deny"});
                 (HTTP.post(OPENROUTER_URL).token(key), OPENROUTER_MODEL, Some(1536))
             }
             "local" => {
@@ -90,12 +94,8 @@ impl Embeddings {
             }
             _ => return Err(Error::Configuration),
         };
-        let count = self.texts.len();
-        let response = request
-            .json(json!({"model": model, "input": self.texts, "encoding_format": "float"}))
-            .stream()
-            .await
-            .map_err(|_| Error::Unavailable)?;
+        payload["model"] = model.into();
+        let response = request.json(payload).stream().await.map_err(|_| Error::Unavailable)?;
         if !response.status().is_success() {
             return Err(Error::Unavailable);
         }
