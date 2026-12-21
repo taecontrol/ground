@@ -136,6 +136,10 @@
         outline-offset: 2px;
     }
 
+    h1[tabindex='-1']:focus-visible {
+        outline: none;
+    }
+
     code {
         font: var(--font-weight-medium) 0.94em/1.4 var(--font-mono);
     }
