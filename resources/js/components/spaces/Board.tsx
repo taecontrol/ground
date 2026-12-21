@@ -10,10 +10,10 @@ import { Dialog, DialogActions } from '@/components/ui/Dialog';
 import { IconButton } from '@/components/ui/IconButton';
 import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
-import { problemOf, reread, send } from '@/lib/api';
+import { problemOf, refresh, reread, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { dueDate } from '@/lib/dates';
-import type { Assignee, CardState, ShownSpace, SharedProps } from '@/types';
+import type { Assignee, CardState, NoteRow, ShownSpace, SharedProps } from '@/types';
 import { NewCard, type CardDraft } from './NewCard';
 import { useBoardDrag } from './useBoardDrag';
 
@@ -92,6 +92,26 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
         });
     }
 
+    function replaceSpaceProps(
+        update: (props: Record<string, unknown>) => Record<string, unknown> | null,
+    ): Promise<boolean> {
+        return new Promise((resolve) => {
+            let applied = false;
+            router.replace({
+                preserveState: true,
+                preserveScroll: true,
+                props: (props) => {
+                    if ((props.space as ShownSpace | undefined)?.id !== space.id) return props;
+                    const next = update(props);
+                    if (!next) return props;
+                    applied = true;
+                    return next;
+                },
+                onFinish: () => resolve(applied),
+            });
+        });
+    }
+
     async function move(item: Move, destination: number) {
         if (pending || !editable || item.state === destination || !ids.includes(destination)) return;
         const column = item.kind === 'column';
@@ -111,11 +131,50 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
             poll.start();
             return;
         }
-        const fresh = await reread();
+        const result = reply.body;
+        let fresh: boolean;
+        if (column && reply.ok) {
+            fresh = await replaceSpaceProps((props) => {
+                const currentSpace = props.space as ShownSpace;
+                const byId = new Map(currentSpace.states.map((s) => [s.id, s]));
+                const ordered = reordered(item.seen, item.state, destination)
+                    .map((id) => byId.get(id))
+                    .filter((s): s is CardState => s !== undefined);
+                if (ordered.length !== currentSpace.states.length) return null;
+                return { ...props, space: { ...currentSpace, states: ordered } };
+            });
+            if (!fresh && root.current) fresh = await reread();
+        } else if (!column && reply.ok && result?.current && !result.conflict && !result.superseded) {
+            const current = result.current;
+            const nextStates = result.states;
+            fresh = await replaceSpaceProps((props) => {
+                const currentSpace = props.space as ShownSpace;
+                const currentNotes = props.notes as NoteRow[];
+                const nextAssignee = current.value?.assignee;
+                return {
+                    ...props,
+                    space: { ...currentSpace, states: nextStates },
+                    notes: currentNotes.map((row) =>
+                        row.number === item.number
+                            ? {
+                                  ...row,
+                                  card: current,
+                                  assignee_has_access:
+                                      nextAssignee && nextAssignee.id !== row.card.value?.assignee.id
+                                          ? currentSpace.assignees.some((a) => a.id === nextAssignee.id)
+                                          : row.assignee_has_access,
+                              }
+                            : row,
+                    ),
+                };
+            });
+            if (!fresh && root.current) fresh = await reread();
+        } else {
+            fresh = await reread();
+        }
         poll.start();
         if (!root.current) return;
         setAction(null);
-        const result = reply.body;
         if (fresh && !column && result?.conflict) {
             const { value, version } = result.current;
             const latest = result.states.find((s) => s.id === value?.state);
@@ -139,7 +198,13 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                     ? fill(copy.boardReordered, {
                           order: reordered(item.seen, item.state, destination).map(name).join(' → '),
                       })
-                    : fill(copy.boardMoved, { title: item.title, state: stateName }),
+                    : fill(copy.boardMoved, {
+                          title: item.title,
+                          state:
+                              (result?.current
+                                  ? result.states.find((s) => s.id === destination)?.[locale]
+                                  : undefined) ?? stateName,
+                      }),
             );
         focus(column || problem ? item.state : destination, column ? undefined : item.number);
     }
@@ -183,7 +248,9 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
             AbortSignal.timeout(15000),
         );
         router.clearHistory();
-        const fresh = (root.current || window.location.pathname === `/spaces/${space.id}`) && (await reread());
+        const fresh =
+            (root.current || window.location.pathname === `/spaces/${space.id}`) &&
+            (reply.ok && reply.body?.number ? (await refresh(['space', 'notes'])) !== null : await reread());
         if (reply.ok && reply.body?.number) {
             closeDraft(state, true);
             if (fresh) announce(copy.cardCreated);
