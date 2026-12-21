@@ -33,13 +33,19 @@ export function InstallSteps({ on, onClose }: { on: 'phone' | 'mac'; onClose: ()
                   {
                       action: around(
                           copy.installPhoneShare,
-                          <span className="mx-1 inline-flex size-[30px] items-center justify-center rounded-full bg-tint align-middle inset-ring-1 inset-ring-edge">
+                          <span
+                              role="img"
+                              aria-label={copy.pageMenu}
+                              className="mx-1 inline-flex size-[30px] items-center justify-center rounded-full bg-tint align-middle inset-ring-1 inset-ring-edge"
+                          >
                               <Icon name="more" className="size-[19px]" />
                           </span>,
                       ),
                       help: around(
                           copy.installPhoneShareHelp,
-                          <Icon name="share" className="mx-0.5 inline size-[18px] align-[-3px]" />,
+                          <span role="img" aria-label={copy.share}>
+                              <Icon name="share" className="mx-0.5 inline size-[18px] align-[-3px]" />
+                          </span>,
                       ),
                   },
                   { action: copy.installPhoneChoose, help: copy.installPhoneWhere },

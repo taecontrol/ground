@@ -179,6 +179,8 @@ export const es: Copy = {
     installTitle: 'Instala Ground',
     installPhoneShare: 'Toca {icon} y luego Compartir',
     installPhoneShareHelp: 'Si no lo ves, toca {icon} en la barra.',
+    pageMenu: 'Menú de página',
+    share: 'Compartir',
     installPhoneChoose: 'Elige Agregar a Inicio',
     installPhoneWhere: 'Está más abajo en la lista.',
     installPhoneAdd: 'Toca Agregar',

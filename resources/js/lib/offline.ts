@@ -1,4 +1,4 @@
-import { usePage, type createInertiaApp } from '@inertiajs/react';
+import { router, usePage, type createInertiaApp } from '@inertiajs/react';
 import { useEffect } from 'react';
 import { chosenLocale } from '@/i18n/locale';
 import type { SharedProps } from '@/types';
@@ -7,12 +7,13 @@ type OpenedPage = NonNullable<NonNullable<Parameters<typeof createInertiaApp<Sha
 
 const SCREEN = '/offline';
 
-export function keptScreen(): OpenedPage | undefined {
+export function openKeptScreen(): OpenedPage | undefined {
     const embedded = document.querySelector('script[data-page]')?.textContent;
     const page = embedded ? (JSON.parse(embedded) as OpenedPage) : undefined;
     if (page?.component !== 'Offline') {
         return undefined;
     }
+    router.clearHistory();
     const { pathname, search } = window.location;
 
     return {

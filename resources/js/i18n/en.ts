@@ -178,6 +178,8 @@ export const en = {
     installTitle: 'Install Ground',
     installPhoneShare: 'Tap {icon} then Share',
     installPhoneShareHelp: 'If you don’t see it, tap {icon} in the bar.',
+    pageMenu: 'Page Menu',
+    share: 'Share',
     installPhoneChoose: 'Choose Add to Home Screen',
     installPhoneWhere: 'It is further down the list.',
     installPhoneAdd: 'Tap Add',

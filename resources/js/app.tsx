@@ -2,12 +2,12 @@ import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 import { LocaleProvider } from '@/i18n/locale';
 import { watchInstallPrompt } from '@/lib/install';
-import { keptScreen } from '@/lib/offline';
+import { openKeptScreen } from '@/lib/offline';
 import { discardSetupDraft } from '@/lib/setupDraft';
 import type { SharedProps } from '@/types';
 
 void createInertiaApp<SharedProps>({
-    page: typeof document === 'undefined' ? undefined : keptScreen(),
+    page: typeof document === 'undefined' ? undefined : openKeptScreen(),
     serverHead: true,
     progress: {
         color: 'var(--color-blue)',

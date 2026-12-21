@@ -10,6 +10,14 @@
                 if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
             } catch {}
         </script>
+        <script>
+            addEventListener('error', ({ target }) => {
+                if (!(target instanceof HTMLScriptElement)) return;
+                setTimeout(() => {
+                    if (!document.getElementById('app')?.hasChildNodes()) location.reload();
+                }, 1000);
+            }, true);
+        </script>
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
         <link rel="manifest" href="/app.webmanifest">
