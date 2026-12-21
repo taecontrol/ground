@@ -17,6 +17,23 @@ pub(super) const LONGEST_NAME: usize = 255;
 
 #[derive(Serialize)]
 pub struct File {
+    pub revision: i32,
+    #[serde(flatten)]
+    pub details: Details,
+}
+
+#[derive(Serialize)]
+pub struct RemovedFile {
+    pub id: Uuid,
+    pub revision: i32,
+    pub name: String,
+    pub size: i64,
+    pub by: Writer,
+    pub at: Timestamp,
+}
+
+#[derive(Serialize)]
+pub struct Details {
     pub id: Uuid,
     pub name: String,
     pub size: i64,
@@ -116,13 +133,19 @@ impl NoteOperation for AttachFile {
     }
 }
 
-pub struct RemoveFile {
+pub enum Change {
+    Remove,
+    Restore,
+}
+
+pub struct ChangeFile {
+    pub change: Change,
     pub revision: i32,
     pub number: i64,
     pub attachment: Uuid,
 }
 
-impl NoteOperation for RemoveFile {
+impl NoteOperation for ChangeFile {
     type Output = ();
 
     const RULE: SpaceRule = SpaceRule::Write;
@@ -139,21 +162,45 @@ impl NoteOperation for RemoveFile {
             .first()
             .await?
             .ok_or(Refusal::NotFound)?;
+        let removed = attachment.removed_at.is_some();
+        if matches!(self.change, Change::Restore)
+            && !removed
+            && self.revision.checked_add(1) == Some(attachment.restorations)
+        {
+            return Ok(());
+        }
         if attachment.restorations != self.revision {
             return Err(laravel::abort(409));
         }
-        if attachment.removed_at.is_some() {
-            return Ok(());
+
+        match self.change {
+            Change::Remove => {
+                if removed {
+                    return Ok(());
+                }
+                update!(attachment {
+                    removed_at: stamp.at(),
+                    removed_by: stamp.author(),
+                    removed_client: stamp.client(),
+                })
+                .await?;
+                super::changes::file(permit.note(), &attachment).await
+            }
+            Change::Restore => {
+                if !removed {
+                    return Err(laravel::abort(409));
+                }
+                let revision = self.revision.checked_add(1).ok_or_else(|| laravel::abort(409))?;
+                update!(attachment {
+                    restorations: revision,
+                    removed_at: None,
+                    removed_by: None,
+                    removed_client: None,
+                })
+                .await?;
+                super::changes::restored_file(permit.note(), &attachment, NoteStamp::web(stamp)).await
+            }
         }
-
-        update!(attachment {
-            removed_at: stamp.at(),
-            removed_by: stamp.author(),
-            removed_client: stamp.client(),
-        })
-        .await?;
-
-        super::changes::file(permit.note(), &attachment).await
     }
 }
 
@@ -199,6 +246,33 @@ pub async fn of(note: &Note) -> laravel::Result<Vec<File>> {
         .collect())
 }
 
+pub async fn removed(note: &Note) -> laravel::Result<Vec<RemovedFile>> {
+    let files = Attachment::query()
+        .filter(Attachment::note_id.eq(note.id) & Attachment::removed_at.is_not_null())
+        .order_by(Attachment::removed_at.desc())
+        .order_by(Attachment::id.desc())
+        .get()
+        .await?;
+    let members = members(files.iter().filter_map(|file| file.removed_by)).await?;
+    files
+        .into_iter()
+        .map(|file| {
+            Ok(RemovedFile {
+                id: file.id,
+                revision: file.restorations,
+                name: file.name,
+                size: file.size,
+                by: writer(
+                    &members,
+                    file.removed_by.ok_or_else(|| laravel::abort(500))?,
+                    file.removed_client.ok_or_else(|| laravel::abort(500))?,
+                ),
+                at: file.removed_at.ok_or_else(|| laravel::abort(500))?,
+            })
+        })
+        .collect()
+}
+
 pub async fn counts(space: Uuid) -> laravel::Result<HashMap<Uuid, i64>> {
     let notes = db::table("notes").select(["id"]).filter(col("space_id").eq(space));
 
@@ -226,13 +300,16 @@ pub async fn forget(notes: db::Builder) -> laravel::Result<()> {
 
 fn shown(attachment: Attachment, members: &HashMap<i64, crate::models::Member>) -> File {
     File {
-        opens: attachment.opens_in_the_browser(),
-        picture: attachment.is_a_picture(),
-        by: writer(members, attachment.added_by, attachment.added_client),
-        id: attachment.id,
-        name: attachment.name,
-        size: attachment.size,
-        at: attachment.created_at,
+        revision: attachment.restorations,
+        details: Details {
+            opens: attachment.opens_in_the_browser(),
+            picture: attachment.is_a_picture(),
+            by: writer(members, attachment.added_by, attachment.added_client),
+            id: attachment.id,
+            name: attachment.name,
+            size: attachment.size,
+            at: attachment.created_at,
+        },
     }
 }
 

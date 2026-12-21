@@ -6,7 +6,7 @@ use laravel::storage;
 use laravel::str::Uuid;
 
 use crate::access::{self, Evidence};
-use crate::actions::attachments::{self, File, OpenFile, RemoveFile};
+use crate::actions::attachments::{self, Change, ChangeFile, File, OpenFile};
 use crate::models::{Attachment, Person};
 
 #[laravel::input]
@@ -50,6 +50,30 @@ pub(super) fn serve(attachment: Attachment) -> laravel::Result<Response> {
         .with_header("cache-control", "private, no-store"))
 }
 
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Restoration {
+    #[validate(min_value(0))]
+    pub revision: i32,
+}
+
+pub async fn update(
+    session: Session,
+    Authenticated(person): Authenticated<Person>,
+    Params((number, attachment)): Params<(i64, Uuid)>,
+    Valid(input): Valid<Restoration>,
+) -> laravel::Result<Response> {
+    let restore = ChangeFile {
+        change: Change::Restore,
+        number,
+        attachment,
+        revision: input.revision,
+    };
+    access::execute_on_note(Evidence::of(&person, &session), restore).await?;
+
+    Ok(Response::new(StatusCode::NO_CONTENT))
+}
+
 #[laravel::query]
 pub struct Removal {
     #[default]
@@ -62,7 +86,8 @@ pub async fn destroy(
     Params((number, attachment)): Params<(i64, Uuid)>,
     Query(removal): Query<Removal>,
 ) -> laravel::Result<Response> {
-    let remove = RemoveFile {
+    let remove = ChangeFile {
+        change: Change::Remove,
         number,
         attachment,
         revision: removal.revision,

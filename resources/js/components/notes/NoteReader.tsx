@@ -142,6 +142,7 @@ export function NoteReader({
                     citations: last.citations,
                     cited_by: [],
                     files: [],
+                    removed_files: [],
                 } satisfies ShownNote,
             }),
             onSuccess: () => router.reload({ only: ['space', 'notes', 'note'], async: true }),
@@ -376,6 +377,7 @@ export function NoteReader({
                                 number={number}
                                 id={filesId}
                                 files={files}
+                                removed={note?.removed_files ?? []}
                                 uploads={uploads}
                                 writable={attachable}
                                 focus={focus}

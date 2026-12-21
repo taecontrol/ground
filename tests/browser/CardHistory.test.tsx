@@ -48,6 +48,7 @@ test('card history opens first and switching to versions compares the previous t
             assignee_has_access: true,
             trashed: null,
             files: [],
+            removed_files: [],
             cited_by: [],
         };
         flushSync(() =>

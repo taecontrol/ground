@@ -97,6 +97,7 @@ pub fn routes(route: &mut Router) {
             .middleware(LimitUploads::megabytes(26))
             .middleware(Timeout::after(10.minutes()));
         route.get("/notes/{number}/attachments/{attachment}", attachments::show);
+        route.put("/notes/{number}/attachments/{attachment}", attachments::update);
         route.delete("/notes/{number}/attachments/{attachment}", attachments::destroy);
 
         route.get("/account", account::show);

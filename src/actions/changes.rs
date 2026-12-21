@@ -98,6 +98,20 @@ pub(super) async fn file(note: &Note, file: &Attachment) -> laravel::Result<()> 
     .map(|_| ())
 }
 
+pub(super) async fn restored_file(note: &Note, file: &Attachment, stamp: NoteStamp) -> laravel::Result<()> {
+    Entry {
+        kind: "file_restored",
+        author: stamp.author,
+        client: &stamp.client,
+        at: stamp.at,
+        group: None,
+        detail: json!({"file":file.id}),
+    }
+    .record(note)
+    .await
+    .map(|_| ())
+}
+
 pub(super) async fn card(
     note: &Note,
     stamp: &NoteStamp,

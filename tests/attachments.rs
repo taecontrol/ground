@@ -382,3 +382,81 @@ async fn a_new_note_with_no_text_is_saved_so_a_file_can_be_attached_to_it(app: A
 
     Ok(())
 }
+
+async fn restore(app: &Application, session: &TestResponse, number: i64, file: &str, revision: i32) -> TestResponse {
+    app.put(format!("/notes/{number}/attachments/{file}"))
+        .with_cookies_from(session)
+        .json(json!({"revision":revision}))
+        .await
+}
+
+#[laravel::test]
+async fn readers_identify_removed_files_but_only_a_writer_can_restore_one(app: Application) -> laravel::Result<()> {
+    let (acme, terms, _disk) = with_note(&app).await?;
+    let file = attached(&app, &acme.marta, terms, pdf("contract.pdf")).await;
+    let path = format!("/notes/{terms}");
+    let before = page(&app, &acme.marta, &path).await;
+    remove(&app, &acme.marta, terms, &file).await.assert_no_content();
+    let shown = page(&app, &acme.li, &path).await;
+    let removed = &shown["note"]["removed_files"][0];
+    assert_eq!(removed["id"], file);
+    assert_eq!(removed["name"], "contract.pdf");
+    assert_eq!(removed["size"], 48);
+    assert_eq!(removed["by"]["name"], "Marta Ruiz");
+    assert!(removed["at"].is_string());
+    assert_eq!(shown["notes"][0]["files"], 0);
+    open(&app, &acme.li, terms, &file).await.assert_not_found();
+    restore(&app, &acme.li, terms, &file, 0).await.assert_forbidden();
+    let other = create(&app, &acme.marta, &acme.billing, "Quote", "New").await;
+    restore(&app, &acme.marta, other, &file, 0).await.assert_not_found();
+    join(&app, &acme.li, &acme.billing).await;
+    for _ in 0..2 {
+        restore(&app, &acme.li, terms, &file, 0).await.assert_no_content();
+    }
+    let after = page(&app, &acme.li, &path).await;
+    assert_eq!(names(&after), ["contract.pdf"]);
+    assert_eq!(after["note"]["removed_files"], json!([]));
+    for key in ["by", "at", "id", "name", "size"] {
+        assert_eq!(after["note"]["files"][0][key], before["note"]["files"][0][key]);
+    }
+    for key in ["text_version", "body", "card"] {
+        assert_eq!(after["note"][key], before["note"][key]);
+    }
+    open(&app, &acme.li, terms, &file).await.assert_ok();
+    let log: Vec<(i64, String)> = db::table("note_changes")
+        .filter(col("kind").eq("file_restored"))
+        .select(["author", "client"])
+        .get()
+        .await?;
+    assert_eq!(log, vec![(acme.li_id, "web".to_owned())]);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_stale_tab_cannot_reverse_a_later_file_change_or_restore_in_the_trash(
+    app: Application,
+) -> laravel::Result<()> {
+    let (acme, terms, _disk) = with_note(&app).await?;
+    let file = attached(&app, &acme.marta, terms, pdf("terms.pdf")).await;
+    remove(&app, &acme.marta, terms, &file).await.assert_no_content();
+    restore(&app, &acme.marta, terms, &file, 0).await.assert_no_content();
+    remove(&app, &acme.marta, terms, &file).await.assert_status(409);
+    remove(&app, &acme.marta, terms, &format!("{file}?revision=1"))
+        .await
+        .assert_no_content();
+    restore(&app, &acme.marta, terms, &file, 0).await.assert_status(409);
+    open(&app, &acme.marta, terms, &file).await.assert_not_found();
+    app.delete(format!("/notes/{terms}"))
+        .with_cookies_from(&acme.marta)
+        .await
+        .assert_no_content();
+    restore(&app, &acme.marta, terms, &file, 1).await.assert_not_found();
+    assert_eq!(
+        db::table("note_changes")
+            .filter(col("kind").eq("file_removed"))
+            .count()
+            .await?,
+        2
+    );
+    Ok(())
+}
