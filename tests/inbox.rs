@@ -472,5 +472,12 @@ async fn withdrawing_a_question_ends_its_draft_even_when_the_assignment_stays(ap
     assert_ne!(first["start_revision"], assignment["start_revision"]);
     revise("requested", 4).await?;
     assert_ne!(first["start_revision"], row().await["start_revision"]);
+    let expected = inbox(&app, &a.li, note.number).await;
+    app.get("/")
+        .with_cookies_from(&a.li)
+        .await
+        .assert_inertia()
+        .component("Home")
+        .equals("inbox", expected);
     Ok(())
 }

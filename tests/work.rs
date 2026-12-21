@@ -111,6 +111,12 @@ async fn work_includes_unjoined_open_spaces_and_forgets_revoked_spaces_and_trash
     let public = assign(&app, &a.marta, &a.billing, a.li_id).await;
     let before = work(&app, &a.li).await;
     assert_eq!(before["rows"][0]["number"], public);
+    app.get("/work")
+        .with_cookies_from(&a.li)
+        .await
+        .assert_inertia()
+        .component("Work")
+        .equals("work", before.clone());
     let private = space(&app, &a.marta, "Partners", "members_only").await;
     app.post(format!("/spaces/{private}/people"))
         .with_cookies_from(&a.marta)

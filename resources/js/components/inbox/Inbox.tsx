@@ -16,7 +16,7 @@ import { cn } from '@/lib/cn';
 import { dueDate } from '@/lib/dates';
 import { RequestActions } from './RequestActions';
 import { dateLabel, type Action } from './requests';
-import { useInbox, type InboxRow, type Reading } from './useInbox';
+import { useInbox, type Inbox as InboxData, type InboxRow, type Reading } from './useInbox';
 
 type EditorModule = typeof import('./InboxEditor');
 const NoteBody = lazy(() => import('@/components/search/NoteBody'));
@@ -170,7 +170,7 @@ export function Note({ row, note, today }: { row: InboxRow; note: Reading | null
     );
 }
 
-type Props = { person: number; children: ReactNode };
+type Props = { person: number; initial?: InboxData; children: ReactNode };
 
 export function Inbox(props: Props) {
     return (
@@ -180,9 +180,9 @@ export function Inbox(props: Props) {
     );
 }
 
-function Requests({ person, children }: Props) {
+function Requests({ person, initial, children }: Props) {
     const { copy, locale } = useLocale();
-    const { data, selected, open, select, act, busy, problem, retry, dismiss } = useInbox(person);
+    const { data, selected, open, select, act, busy, problem, retry, dismiss } = useInbox(person, initial);
     const [detail, setDetail] = useState<number>();
     const [status, announce] = useState('');
     const split = useWide();

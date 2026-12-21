@@ -12,7 +12,7 @@ import { GridRow } from '@/components/ui/Row';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import { WorkNote } from './WorkNote';
-import { useWork, type WorkRow } from './work';
+import { useWork, type Work, type WorkRow } from './work';
 
 function elapsed(at: string, format: Intl.RelativeTimeFormat, now: string) {
     const minutes = Math.floor((Date.now() - Date.parse(at)) / 60000);
@@ -79,10 +79,10 @@ function WorkItem({ row, open, format }: { row: WorkRow; open: () => void; forma
     );
 }
 
-export function WorkList({ person }: { person: number }) {
+export function WorkList({ person, initial }: { person: number; initial?: Work }) {
     const { copy, locale } = useLocale();
     const format = useMemo(() => new Intl.RelativeTimeFormat(locale, { style: 'narrow' }), [locale]);
-    const { data, retry } = useWork(person);
+    const { data, retry } = useWork(person, initial);
     const [space, setSpace] = useState('');
     const [{ assignee, source }, setFilter] = useState<{
         assignee: string;

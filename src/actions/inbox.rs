@@ -2,7 +2,7 @@ use laravel::db::{self, col};
 use laravel::str::Uuid;
 use laravel::time::{Timestamp, civil::Date, today};
 use serde::Serialize;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
 use crate::access::{NoteOperation, NotePermit, Operation, Permit, Refusal, Rule, SpaceRule};
 use crate::actions::{
@@ -13,11 +13,19 @@ use crate::actions::{
         cards::{self, Assignee, Card},
     },
 };
-use crate::models::{AttentionRevision, Note, Space, State};
+use crate::models::{AttentionRevision, Member, Note, Person, Space, State};
 
 pub struct OpenInbox {
     pub number: Option<i64>,
     pub later: bool,
+}
+
+pub struct OpenHome;
+
+pub struct Home {
+    pub is_admin: bool,
+    pub alone: bool,
+    pub inbox: Inbox,
 }
 
 #[derive(Serialize)]
@@ -147,66 +155,105 @@ impl Operation for OpenInbox {
     const RULE: Rule = Rule::Anyone;
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Inbox> {
-        let person = permit.actor().member_id;
-        let day = today();
-        let spaces = Space::query()
-            .filter(Space::id.is_in(permit.readable_spaces()))
-            .order_by(Space::id.asc())
-            .shared_lock()
-            .get()
-            .await?
-            .into_iter()
-            .map(|s| (s.id, s))
-            .collect::<BTreeMap<_, _>>();
-        let mut pending = pending(person, spaces.keys().copied().collect())
-            .filter(col("n.space_id").is_in(permit.readable_spaces()))
-            .get::<Pending>()
+        open_inbox(&permit, self.number, self.later).await
+    }
+}
+
+impl Operation for OpenHome {
+    type Output = Home;
+    const RULE: Rule = Rule::Anyone;
+
+    async fn perform(self, permit: Permit<Self>) -> laravel::Result<Home> {
+        let is_admin = permit.actor().is_admin;
+        let people: i64 = db::table("people")
+            .filter(Person::removed_at.is_null())
+            .select([col("*").count()])
+            .sole()
             .await?;
-        for row in &mut pending {
-            row.until = row.until.filter(|date| *date > day);
-        }
-        let state = |row: &Pending| spaces[&row.space].states.0.iter().find(|s| Some(s.id) == row.state);
-        pending.sort_by_cached_key(|row| {
-            (
-                row.until,
-                list_inbox::priority(
-                    day,
-                    row.due,
-                    state(row).is_some_and(|s| !s.is_finished()),
-                    row.since,
-                    row.number,
-                ),
-            )
-        });
-        let mut visible = pending.iter().filter(|r| self.later || r.until.is_none());
-        let selected = visible
-            .clone()
-            .find(|row| Some(row.number) == self.number)
-            .or_else(|| visible.next());
-        let note = match selected {
-            Some(row) => reading(&permit, row, &spaces[&row.space]).await?,
-            None => None,
-        };
-        let senders = notes::members(pending.iter().map(|r| r.sender)).await?;
-        let (rows, snoozed) = pending
-            .into_iter()
-            .map(|row| {
-                let sender = Assignee::from(senders[&row.sender].clone());
-                let space = &spaces[&row.space];
-                Request::new(row, space, sender)
-            })
-            .partition(|r| r.until.is_none());
-        Ok(Inbox {
-            person,
-            today: day,
-            rows,
-            snoozed,
-            note,
+        let inbox = open_inbox(&permit, None, false).await?;
+        Ok(Home {
+            is_admin,
+            alone: people == 1,
+            inbox,
         })
     }
 }
 
-async fn reading(permit: &Permit<OpenInbox>, row: &Pending, space: &Space) -> laravel::Result<Option<Reading>> {
+async fn open_inbox<O>(permit: &Permit<O>, number: Option<i64>, later: bool) -> laravel::Result<Inbox> {
+    let person = permit.actor().member_id;
+    let day = today();
+    let spaces = Space::query()
+        .filter(Space::id.is_in(permit.readable_spaces()))
+        .order_by(Space::id.asc())
+        .shared_lock()
+        .get()
+        .await?
+        .into_iter()
+        .map(|s| (s.id, s))
+        .collect::<BTreeMap<_, _>>();
+    if spaces.is_empty() {
+        return Ok(Inbox {
+            person,
+            today: day,
+            rows: Vec::new(),
+            snoozed: Vec::new(),
+            note: None,
+        });
+    }
+    let mut pending = pending(person, spaces.keys().copied().collect())
+        .filter(col("n.space_id").is_in(permit.readable_spaces()))
+        .get::<Pending>()
+        .await?;
+    for row in &mut pending {
+        row.until = row.until.filter(|date| *date > day);
+    }
+    let state = |row: &Pending| spaces[&row.space].states.0.iter().find(|s| Some(s.id) == row.state);
+    pending.sort_by_cached_key(|row| {
+        (
+            row.until,
+            list_inbox::priority(
+                day,
+                row.due,
+                state(row).is_some_and(|s| !s.is_finished()),
+                row.since,
+                row.number,
+            ),
+        )
+    });
+    let mut visible = pending.iter().filter(|r| later || r.until.is_none());
+    let selected = visible
+        .clone()
+        .find(|row| Some(row.number) == number)
+        .or_else(|| visible.next());
+    let mut known = HashMap::new();
+    let note = match selected {
+        Some(row) => reading(permit, row, &spaces[&row.space], &mut known).await?,
+        None => None,
+    };
+    notes::fill_members(&mut known, pending.iter().map(|r| r.sender)).await?;
+    let (rows, snoozed) = pending
+        .into_iter()
+        .map(|row| {
+            let sender = Assignee::from(known[&row.sender].clone());
+            let space = &spaces[&row.space];
+            Request::new(row, space, sender)
+        })
+        .partition(|r| r.until.is_none());
+    Ok(Inbox {
+        person,
+        today: day,
+        rows,
+        snoozed,
+        note,
+    })
+}
+
+async fn reading<O>(
+    permit: &Permit<O>,
+    row: &Pending,
+    space: &Space,
+    known: &mut HashMap<i64, Member>,
+) -> laravel::Result<Option<Reading>> {
     let Some(note) = Note::query()
         .filter(
             Note::text_version.eq(row.text_version)
@@ -222,23 +269,30 @@ async fn reading(permit: &Permit<OpenInbox>, row: &Pending, space: &Space) -> la
     };
     let editing = permit.writable_space(space).await?;
     let assignees = match &editing {
-        Some(reached) if note.state.is_some() => cards::assignees(reached).await?,
+        Some(reached) if note.state.is_some() => {
+            let readers = reached.readers().await?;
+            let assignees = cards::assignees_from(&readers);
+            for member in readers {
+                known.insert(member.id, member);
+            }
+            assignees
+        }
         _ => vec![],
     };
-    let members = notes::members([note.created_by, note.text_by].into_iter().chain(note.assignee)).await?;
+    notes::fill_members(known, [note.created_by, note.text_by].into_iter().chain(note.assignee)).await?;
     Ok(Some(Reading {
         number: note.number,
         can_write: editing.is_some(),
         space: space.id,
         at: note.text_at,
-        by: notes::writer(&members, note.text_by, &note.text_client),
+        by: notes::writer(known, note.text_by, &note.text_client),
         states: space.states.0.clone(),
         assignees,
         text_version: note.text_version,
-        origin: notes::writer(&members, note.created_by, &note.created_client),
+        origin: notes::writer(known, note.created_by, &note.created_client),
         citations: citations::resolve(permit.readable_spaces(), &note.body).await?,
         state: space.states.0.iter().find(|s| Some(s.id) == note.state).cloned(),
-        card: Card::of(&note, &members),
+        card: Card::of(&note, known),
         title: note.title,
         tags: note.tags.0,
         body: note.body,

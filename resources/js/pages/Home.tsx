@@ -1,6 +1,7 @@
 import { Head, router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { Inbox } from '@/components/inbox/Inbox';
+import type { Inbox as InboxData } from '@/components/inbox/useInbox';
 import { CreateLink, InviteDialog } from '@/components/people/Invite';
 import { Button } from '@/components/ui/Button';
 import { EmptyState, emptyStateText } from '@/components/ui/EmptyState';
@@ -13,12 +14,13 @@ import type { NewLink, SharedProps } from '@/types';
 interface Props extends SharedProps {
     is_admin: boolean;
     alone: boolean;
+    inbox: InboxData;
 }
 
 export default function Home() {
     const { copy } = useLocale();
     const page = usePage<Props>();
-    const { community, is_admin: admin, alone, person } = page.props;
+    const { community, is_admin: admin, alone, person, inbox } = page.props;
     const [welcome] = useState(page.flash.welcome === true);
     const [link, setLink] = useState<NewLink | null>(null);
     const [failed, setFailed] = useState(false);
@@ -28,7 +30,7 @@ export default function Home() {
         <Inside admin={admin} fills>
             <Head title={copy.inbox + ' · Ground'} />
             {person && (
-                <Inbox key={person.id} person={person.id}>
+                <Inbox key={person.id} person={person.id} initial={inbox}>
                     <div className="flex min-h-0 flex-1 justify-center overflow-auto px-5 pb-20">
                         <div className="my-auto">
                             <EmptyState
