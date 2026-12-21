@@ -108,17 +108,17 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
     let Some(plan) = Plan::build(existing, &retired, columns) else {
         return Ok(invalid(result, "columns"));
     };
-    let order = ids(&plan.states);
-    result["columns_version"] = json!(current);
-    result["column_ids"] = json!(order);
-    if result.to_string().len() > catalog::PAGE_BYTES {
+    let mut saved = result.clone();
+    saved["columns_version"] = json!(current);
+    saved["column_ids"] = json!(ids(&plan.states));
+    if saved.to_string().len() > catalog::PAGE_BYTES {
         return Ok(invalid(result, "columns"));
     }
     if !plan.events.is_empty() {
         let event = save(target, plan, request).await?;
-        result["columns_version"] = json!(version(id, Some(event)));
+        saved["columns_version"] = json!(version(id, Some(event)));
     }
-    Ok(result)
+    Ok(saved)
 }
 
 fn ids(states: &[State]) -> Vec<i32> {

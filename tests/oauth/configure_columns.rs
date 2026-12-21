@@ -102,6 +102,12 @@ async fn only_current_writers_can_change_the_exact_set_they_read(app: Applicatio
     create_note::allow(&app, &owner, &space, agent).await;
     let same = configure(request(initial["columns"].clone())).await;
     assert_eq!(same["columns_version"], initial["columns_version"]);
+    let mut oversized = initial["columns"].as_array().unwrap().clone();
+    oversized.extend(vec![json!({"name":"Review","category":"pending"}); 3600]);
+    let rejected = configure(request(json!(oversized))).await;
+    assert_eq!(rejected["error"]["code"], "invalid_arguments");
+    assert_eq!(rejected["column_ids"].as_array().unwrap().len(), 0);
+    assert!(rejected["columns_version"].is_null());
     for columns in [
         json!([{"id":1,"name":"Change"},{"id":2}]),
         json!([{"id":1},{"id":2},{"id":2},{"id":3}]),
