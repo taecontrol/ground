@@ -197,9 +197,16 @@ Ground keeps two quiet counters to show whether the memory is used: when each no
 
 ### Outbound webhooks
 
-In Account, a person can register one public HTTPS destination for all changes in every Space they can read. In Members, they can do the same for each agent they own. Each [webhook follows the member’s read access](docs/adr/0017-webhooks-follow-member-read-access.md), including open Spaces a person has never joined. An agent needs an explicit grant, an owner who still has access, and a live connection. Ground shows the signing key once. To change the destination or replace the key, remove the webhook and create another.
+In Account, a person can register one public HTTPS destination. In Members, they can register one for each agent they own. Each [webhook follows the member’s read access](docs/adr/0017-webhooks-follow-member-read-access.md). An agent needs an explicit grant, an owner who still has access, and a live connection. Ground shows the signing key once. To change the destination or replace the key, remove the webhook and create another.
 
-Ground sends one POST per saved change, including each autosave, card change, attachment, attention request, reply, membership change, permission change and Space setting. For example, a reply on note 142 produces a JSON body like this.
+A personal webhook receives one POST per saved change in every Space the person can read, including open Spaces they have never joined. This includes each autosave, card change, attachment, attention request, reply, membership change, permission change and Space setting.
+
+[Agent webhooks receive only work directed to the agent](docs/adr/0019-agent-webhooks-deliver-directed-work.md). They never echo the agent's own actions.
+
+- `attention_changed` means someone assigned the agent unfinished work, asked for its attention or changed the question or proposal. A link change alone sends nothing. A newer request for the same note and recipient replaces a pending notice. Ground stops sending the notice when the request closes, is snoozed or leaves the Inbox.
+- `replied` goes once to each agent that asked or changed the current question or proposal, including an agent that only corrected the wording. It also goes to the agent that assigned the work if the assignment is still part of the request. Withdrawing a question ends its contributors' interest even if the assignment remains.
+
+For example, a reply on note 142 produces a JSON body like this.
 
 ```json
 {"delivery":"61d32ee2-f14a-43d7-8f5e-daf31996e109","space":"c17f5789-2834-4087-85de-98084e567d43","kind":"replied","number":142}

@@ -1,7 +1,7 @@
 use crate::access::webhooks::{eligible, has_connection};
 use crate::access::{Operation, Permit, Refusal, Rule, Stamp};
 use crate::jobs::DeliverWebhook;
-use crate::models::{SpaceEvent, SpaceEventKind};
+use crate::models::{MemberKind, SpaceEvent, SpaceEventKind};
 use crate::services::webhooks::{Destination, address};
 use crate::support::secrets;
 use laravel::prelude::*;
@@ -148,7 +148,7 @@ pub(super) async fn space_event(event: SpaceEvent) -> laravel::Result<()> {
     }
     .and_then(|field| event.detail.as_ref()?.get(field)?.as_str()?.parse().ok());
     serialize().await?;
-    Box::pin(capture(event.space_id, &format!("space_{kind}"), number, None)).await
+    Box::pin(capture(event.space_id, &format!("space_{kind}"), number)).await
 }
 
 pub(super) async fn note(space: Uuid, kind: &str, number: i64) -> laravel::Result<()> {
@@ -158,23 +158,28 @@ pub(super) async fn note(space: Uuid, kind: &str, number: i64) -> laravel::Resul
             .delete()
             .await?;
     }
-    Box::pin(capture(space, kind, Some(number), None)).await
+    Box::pin(capture(space, kind, Some(number))).await
 }
 
-async fn capture(space: Uuid, kind: &str, number: Option<i64>, skip: Option<i64>) -> laravel::Result<()> {
-    let hooks: Vec<(Uuid, i64)> = current().select(["id", "member_id"]).get().await?;
+async fn capture(space: Uuid, kind: &str, number: Option<i64>) -> laravel::Result<()> {
+    let hooks: Vec<(Uuid, i64, MemberKind)> = current()
+        .join("members", col("members.id").eq(col("webhooks.member_id")))
+        .select(["webhooks.id", "webhooks.member_id", "members.kind"])
+        .get()
+        .await?;
     if hooks.is_empty() {
         return Ok(());
     }
-    let members = hooks.iter().map(|(_, member)| *member).collect::<Vec<_>>();
+    let members = hooks.iter().map(|(_, member, _)| *member).collect::<Vec<_>>();
     let readers = eligible(space, &members).await?;
     let now = laravel::now().timestamp();
-    let mut jobs = Vec::new();
+    let attention = matches!(kind, "attention_changed" | "replied");
+    let mut deliveries = Vec::new();
     let mut cancel = Vec::new();
-    for (id, member) in hooks {
+    for (id, member, member_kind) in hooks {
         if !readers.contains(&member) {
             cancel.push(id);
-        } else if skip != Some(member) {
+        } else if member_kind == MemberKind::Person || attention {
             let delivery = Uuid::new_v4();
             db::table("webhook_deliveries")
                 .insert(db::values! {
@@ -182,7 +187,7 @@ async fn capture(space: Uuid, kind: &str, number: Option<i64>, skip: Option<i64>
                     due_at:now,expires_at:now+24.hours()
                 })
                 .await?;
-            jobs.push(DeliverWebhook { delivery });
+            deliveries.push(delivery);
         }
     }
     if !cancel.is_empty() {
@@ -191,9 +196,23 @@ async fn capture(space: Uuid, kind: &str, number: Option<i64>, skip: Option<i64>
             .delete()
             .await?;
     }
-    if !jobs.is_empty() {
+    if !deliveries.is_empty() {
         db::after_commit(async move || {
-            if !matches!(task::timeout(2.seconds(), queue::bulk(jobs)).await, Ok(Ok(_))) {
+            let dispatch = async {
+                let ready = if attention {
+                    db::table("webhook_deliveries")
+                        .filter(col("delivery").is_in(deliveries))
+                        .pluck::<Uuid>("delivery")
+                        .await?
+                } else {
+                    deliveries
+                };
+                if !ready.is_empty() {
+                    queue::bulk(ready.into_iter().map(|delivery| DeliverWebhook { delivery })).await?;
+                }
+                Ok::<(), laravel::Error>(())
+            };
+            if !matches!(task::timeout(2.seconds(), dispatch).await, Ok(Ok(_))) {
                 tracing::warn!("Webhook dispatch incomplete, pending deliveries will be recovered");
             }
             Ok(())
@@ -234,7 +253,7 @@ pub(super) async fn agent_access(agent: i64, departure: Option<Stamp>) -> larave
         .pluck("space_id")
         .await?;
     for space in spaces {
-        Box::pin(capture(space, kind, None, Some(agent))).await?;
+        Box::pin(capture(space, kind, None)).await?;
     }
     Ok(())
 }
@@ -246,7 +265,7 @@ pub(super) async fn departed(person: i64, stamp: Stamp) -> laravel::Result<()> {
         .pluck("space_id")
         .await?;
     for space in spaces {
-        Box::pin(capture(space, "departed", None, None)).await?;
+        Box::pin(capture(space, "departed", None)).await?;
     }
     Ok(())
 }
