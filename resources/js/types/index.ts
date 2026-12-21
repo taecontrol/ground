@@ -300,7 +300,17 @@ export interface NoteRow {
     files: number;
 }
 
+export interface RemovedFile {
+    id: string;
+    revision: number;
+    name: string;
+    size: number;
+    by: NoteWriter;
+    at: string;
+}
+
 export interface NoteFile {
+    revision: number;
     id: string;
     name: string;
     size: number;
@@ -368,6 +378,7 @@ export interface ShownNote {
     citations: NoteCitation[];
     cited_by: CitableNote[];
     files: NoteFile[];
+    removed_files: RemovedFile[];
 }
 
 export interface NoteCitation {

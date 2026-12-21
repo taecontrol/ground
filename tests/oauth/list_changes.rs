@@ -238,6 +238,15 @@ async fn saves_share_one_session_but_a_late_save_and_files_are_visible_on_resume
     assert_eq!(lines[1]["kind"], "file_added");
     assert_eq!(lines[2]["kind"], "file_removed");
     assert_eq!(lines[2]["file"], id);
+    app.put(format!("/notes/{number}/attachments/{id}"))
+        .with_cookies_from(&owner)
+        .json(json!({"revision":0}))
+        .await
+        .assert_no_content();
+    let restored = changes(&app, &token, json!({"cursor":next["next_cursor"]})).await;
+    assert_eq!(restored["changes"].as_array().unwrap().len(), 1);
+    assert_eq!(restored["changes"][0]["kind"], "file_added");
+    assert_eq!(restored["changes"][0]["file"], id);
     Ok(())
 }
 

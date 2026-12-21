@@ -371,7 +371,16 @@ async fn a_file_page_belongs_to_one_active_attachment_on_one_readable_note(app: 
         .with_cookies_from(&owner)
         .await
         .assert_no_content();
-    assert_eq!(invoke(&app, &mcp, "read_note", args).await, missing);
+    assert_eq!(invoke(&app, &mcp, "read_note", args.clone()).await, missing);
+    app.put(format!("/notes/{number}/attachments/{file}"))
+        .with_cookies_from(&owner)
+        .json(json!({"revision":0}))
+        .await
+        .assert_no_content();
+    assert_eq!(
+        invoke(&app, &mcp, "read_note", args).await["error"]["code"],
+        "stale_cursor"
+    );
     app.delete(format!("/notes/{number}"))
         .with_cookies_from(&owner)
         .await
@@ -413,10 +422,15 @@ async fn a_large_file_link_expires_and_stops_working_when_its_connection_is_revo
     range.assert_header("referrer-policy", "no-referrer");
     assert!(range.header("cache-control").unwrap().contains("no-store"));
     app.get(format!("{first}x")).await.assert_not_found();
-    db::table("attachments")
-        .filter(col("id").eq(file))
-        .update(db::values! {restorations:1})
-        .await?;
+    app.delete(format!("/notes/{number}/attachments/{file}"))
+        .with_cookies_from(&owner)
+        .await
+        .assert_no_content();
+    app.put(format!("/notes/{number}/attachments/{file}"))
+        .with_cookies_from(&owner)
+        .json(json!({"revision":0}))
+        .await
+        .assert_no_content();
     app.get(&first).header("range", "bytes=5-").await.assert_not_found();
     app.delete(format!("/notes/{number}/attachments/{file}"))
         .with_cookies_from(&owner)

@@ -174,7 +174,7 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
         .map(|chunk| ("body", json!(chunk), None))
         .chain(note.tags.0.iter().map(|v| ("tags", json!(v), None)))
         .chain(attention.into_iter().map(|v| ("attention", v, None)))
-        .chain(files.iter().map(|v| ("files", json!(v), None)))
+        .chain(files.iter().map(|v| ("files", json!(v.details), None)))
         .chain(citations.iter().map(|(number, target)| {
             let title = target.as_ref().map(|n| &n.title);
             (

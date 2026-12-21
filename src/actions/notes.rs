@@ -71,6 +71,7 @@ pub struct Shown {
     pub citations: Vec<Citation>,
     pub cited_by: Vec<Citable>,
     pub files: Vec<File>,
+    pub removed_files: Vec<attachments::RemovedFile>,
 }
 
 #[derive(Serialize)]
@@ -223,6 +224,7 @@ impl NoteOperation for ShowNote {
         let citations = citations::resolve(permit.readable_spaces(), &note.body).await?;
         let cited_by = citations::citers(permit.readable_spaces(), note.number).await?;
         let files = attachments::of(note).await?;
+        let removed_files = attachments::removed(note).await?;
         let inbox = if note.trashed_at.is_none() {
             Some(
                 super::inbox::PersonalRequest::for_note(note, permit.space(), permit.actor().member_id, &mut known)
@@ -269,6 +271,7 @@ impl NoteOperation for ShowNote {
             citations,
             cited_by,
             files,
+            removed_files,
         };
 
         Ok((space, rows, shown))

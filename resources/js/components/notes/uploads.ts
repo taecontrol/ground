@@ -117,11 +117,12 @@ export function dismiss(number: number, id: string) {
 
 export async function remove(number: number, file: NoteFile): Promise<Problem | null> {
     put(number, { removing: [...shelf(number).removing, file.id] });
-    const reply = await change('delete', `/notes/${number}/attachments/${file.id}`, undefined, [
-        'note',
-        'notes',
-        'space',
-    ]);
+    const reply = await change(
+        'delete',
+        `/notes/${number}/attachments/${file.id}?revision=${file.revision}`,
+        undefined,
+        ['note', 'notes', 'space'],
+    );
     const now = shelf(number);
     put(number, {
         removing: now.removing.filter((id) => id !== file.id),

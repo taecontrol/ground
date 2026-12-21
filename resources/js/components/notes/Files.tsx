@@ -1,12 +1,13 @@
+import { router } from '@inertiajs/react';
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Ref } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuAction, MenuDivider, MenuLink } from '@/components/ui/Menu';
 import { fill, useLocale } from '@/i18n/locale';
-import type { Problem } from '@/lib/api';
+import { refresh, send, type Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import type { Locale, NoteFile } from '@/types';
+import type { Locale, NoteFile, RemovedFile, ShownNote } from '@/types';
 import { AgentBadge, clientName, fullTime, shortTime } from './Attribution';
 import { dismiss, focused, remove, retry, useShelf, type Upload } from './uploads';
 
@@ -24,7 +25,7 @@ export function useNoteFiles(number: number | null, stored: NoteFile[]) {
             fresh: !first.has(file.id) && !(file.id in shelf.landed),
         }));
     const shown = new Set(files.map((file) => file.key));
-    const arrived = files.findLast((file) => file.fresh);
+    const arrived = files.findLast((file) => file.fresh && file.revision === 0);
 
     return {
         files,
@@ -69,7 +70,7 @@ const KINDS: Record<string, IconName> = {
 
 const kindOf = (name: string): IconName => KINDS[name.split('.').pop()?.toLowerCase() ?? ''] ?? 'page';
 
-function reveal(item: Element, edge: 'start' | 'nearest') {
+function reveal(item: Element, edge: 'start' | 'nearest', smooth = edge === 'start') {
     const scroller = item.closest('[data-note-scroll]');
     if (!scroller) {
         return;
@@ -81,7 +82,7 @@ function reveal(item: Element, edge: 'start' | 'nearest') {
     const by = edge === 'start' ? above : above < 0 ? above : below > 0 ? Math.min(below, above) : 0;
     if (by !== 0) {
         const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        scroller.scrollTo({ top: scroller.scrollTop + by, behavior: edge === 'start' && !still ? 'smooth' : 'auto' });
+        scroller.scrollTo({ top: scroller.scrollTop + by, behavior: smooth && !still ? 'smooth' : 'auto' });
     }
 }
 
@@ -383,10 +384,13 @@ function UploadSlip({
     );
 }
 
+type Restoration = { file: RemovedFile; state: 'pending' | 'restored' | 'failed' | 'changed' | 'unconfirmed' };
+
 interface SectionProps {
     number: number;
     id: string;
     files: Kept[];
+    removed: RemovedFile[];
     uploads: Upload[];
     writable: boolean;
     focus: string | null;
@@ -399,8 +403,22 @@ const byKey = (key: string) => `[data-file="${CSS.escape(key)}"]`;
 const landing = (item: Element | undefined) =>
     item ? (item.querySelector<HTMLElement>('[data-main]') ?? (item as HTMLElement)) : null;
 
-export function FilesSection({ number, id, files, uploads, writable, focus, onPick, onProblem }: SectionProps) {
-    const { copy } = useLocale();
+export function FilesSection({
+    number,
+    id,
+    files,
+    removed,
+    uploads,
+    writable,
+    focus,
+    onPick,
+    onProblem,
+}: SectionProps) {
+    const { copy, locale } = useLocale();
+    const [result, setResult] = useState<Restoration>();
+    const restored =
+        result?.state === 'restored' &&
+        files.find((file) => file.id === result.file.id && file.revision === result.file.revision + 1);
     const list = useRef<HTMLUListElement>(null);
     const sending = useRef(new Set<string>());
 
@@ -428,7 +446,34 @@ export function FilesSection({ number, id, files, uploads, writable, focus, onPi
         }
     });
 
-    if (files.length + uploads.length === 0) {
+    const restoredKey = restored && restored.key;
+    useLayoutEffect(() => {
+        if (!restoredKey) return;
+        const card = list.current?.querySelector<HTMLElement>(byKey(restoredKey));
+        if (card && document.activeElement === document.body) {
+            landing(card)?.focus({ preventScroll: true });
+            reveal(card, 'nearest');
+        }
+    }, [restoredKey]);
+
+    async function restore(file: RemovedFile) {
+        if (result?.state === 'pending') return;
+        setResult({ file, state: 'pending' });
+        await send('put', `/notes/${number}/attachments/${file.id}`, { revision: file.revision });
+        router.clearHistory();
+        const fresh = await refresh<{ note: ShownNote | null }>(['note', 'notes', 'space']);
+        const note = fresh?.note;
+        if (note?.number !== number) {
+            setResult({ file, state: 'unconfirmed' });
+        } else if (note.files.some((item) => item.id === file.id && item.revision === file.revision + 1)) {
+            setResult({ file, state: 'restored' });
+        } else {
+            const current = note.removed_files.find((item) => item.id === file.id);
+            setResult({ file, state: current?.revision === file.revision ? 'failed' : 'changed' });
+        }
+    }
+
+    if (files.length + uploads.length + removed.length === 0) {
         return null;
     }
 
@@ -507,7 +552,139 @@ export function FilesSection({ number, id, files, uploads, writable, focus, onPi
                     )),
                 ]}
             </ul>
+            <div role="status" className="mt-2 flex min-w-0 items-center gap-1.5 text-[14px] text-sub empty:hidden">
+                {restored && (
+                    <>
+                        <Icon name="check" className="mt-0.5 size-4 self-start text-blue" />
+                        <span className="wrap-anywhere">
+                            {fill(copy.fileRestored, { name: restored.name })} · {sizeOf(restored.size, locale)}
+                        </span>
+                    </>
+                )}
+            </div>
+            {result?.state === 'unconfirmed' && (
+                <div role="alert" className="mt-2 text-[14px] text-red">
+                    {copy.unconfirmed}
+                </div>
+            )}
+            {result?.state === 'changed' && (
+                <div role="alert" className="mt-2 text-[14px] text-red">
+                    {copy.fileRemovedAgain}
+                </div>
+            )}
+            {removed.length > 0 && (
+                <RemovedFiles
+                    id={id + '-removed'}
+                    files={removed}
+                    writable={writable}
+                    onRestore={restore}
+                    result={result}
+                />
+            )}
         </section>
+    );
+}
+
+function RemovedFiles({
+    id,
+    files,
+    writable,
+    onRestore,
+    result,
+}: {
+    id: string;
+    files: RemovedFile[];
+    writable: boolean;
+    onRestore: (file: RemovedFile) => void;
+    result?: Restoration;
+}) {
+    const { copy, locale } = useLocale();
+    const [open, setOpen] = useState(false);
+    const toggle = useRef<HTMLButtonElement>(null);
+    const tray = useRef<HTMLDivElement>(null);
+
+    useLayoutEffect(() => {
+        if (open && tray.current && document.activeElement && tray.current.contains(document.activeElement))
+            reveal(tray.current, 'nearest', true);
+    }, [open, result?.state]);
+
+    return (
+        <div
+            ref={tray}
+            className="mt-3"
+            onKeyDown={(event) => {
+                if (open && event.key === 'Escape') {
+                    event.preventDefault();
+                    setOpen(false);
+                    toggle.current?.focus();
+                }
+            }}
+        >
+            <Button
+                ref={toggle}
+                variant="ghost"
+                className="-ml-2 scroll-my-3 gap-2 px-2 hover:text-blue aria-expanded:text-ink"
+                aria-expanded={open}
+                aria-controls={id}
+                onClick={() => setOpen(!open)}
+            >
+                <Icon
+                    name="next"
+                    className={cn(
+                        'transition-transform duration-150 motion-reduce:transition-none',
+                        open && 'rotate-90',
+                    )}
+                />
+                {copy.removedFiles}
+                <span className="text-sub tabular-nums">{files.length}</span>
+            </Button>
+            <ul id={id} hidden={!open} className="divide-y divide-rule">
+                {files.map((file) => {
+                    const error =
+                        result?.state === 'failed' &&
+                        result.file.id === file.id &&
+                        result.file.revision === file.revision;
+                    const when = fullTime(file.at, locale);
+                    const label = error ? copy.fileTryAgain : copy.restore;
+                    const size = sizeOf(file.size, locale);
+                    return (
+                        <li key={file.id} className="flex items-center gap-3 py-3">
+                            <Icon name={kindOf(file.name)} className="size-5 text-sub @max-[420px]:hidden" />
+                            <div className="min-w-0 flex-1">
+                                <div className="text-[15px] leading-snug text-pretty wrap-anywhere">
+                                    <span className="font-medium">{file.name}</span>{' '}
+                                    <span className="ml-1 text-[13px] whitespace-nowrap text-sub tabular-nums">
+                                        {size}
+                                    </span>
+                                </div>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[13px] leading-snug text-sub">
+                                    <span>{fill(copy.fileRemovedBy, { who: file.by.name })}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span className="tabular-nums">{when}</span>
+                                </div>
+                                {error && (
+                                    <div role="alert" className="mt-1 text-[14px] text-red">
+                                        {copy.fileRestoreFailed}
+                                    </div>
+                                )}
+                            </div>
+                            {writable && (
+                                <Button
+                                    variant="link"
+                                    aria-label={[label + ' ' + file.name, size, file.by.name, when].join(', ')}
+                                    disabled={result?.state === 'pending'}
+                                    aria-busy={result?.state === 'pending' && result.file.id === file.id}
+                                    onClick={() => onRestore(file)}
+                                >
+                                    <Icon name={error ? 'retry' : 'undo'} />
+                                    {label}
+                                </Button>
+                            )}
+                        </li>
+                    );
+                })}
+            </ul>
+        </div>
     );
 }
 

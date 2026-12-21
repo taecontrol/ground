@@ -248,6 +248,7 @@ test('the reply on an open note follows a new card revision even when the text i
                         citations: [],
                         cited_by: [],
                         files: [],
+                        removed_files: [],
                         inbox: { person: ana.id, today: '2027-01-01', active: true, revision: 2, until: null, request },
                     }}
                 />
