@@ -278,6 +278,39 @@ function printing(number: number) {
     return { row, note };
 }
 
+test('the same Inbox row keeps the question when someone else takes the card', async () => {
+    const { row, note } = printing(305);
+    const question = { ...row, explicit: true, message: 'Approve the price?' };
+    const ana = { id: 1, name: 'Ana', kind: 'person' };
+    let assigned = true;
+    vi.mocked(send).mockImplementation(async () => {
+        const version = assigned ? 1 : 2;
+        const value = { ...note.card.value, assignee: assigned ? ana : note.card.value.assignee };
+        return {
+            ok: true,
+            status: 200,
+            body: {
+                person: ana.id,
+                today: '2027-01-01',
+                rows: [{ ...question, assigned, revision: version }],
+                snoozed: [],
+                note: { ...note, card: { version, value } },
+            },
+        };
+    });
+    const { container } = render(<Inbox person={ana.id}>{null}</Inbox>);
+    const rows = () => container.querySelectorAll('li');
+    await vi.waitFor(() => expect(rows()[0]?.textContent).toContain('Assigned to you'));
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain(question.message);
+
+    assigned = false;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(rows()[0].textContent).not.toContain('Assigned to you'));
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain(question.message);
+});
+
 test('Escape leaves the title or body, then returns to the list from the phone detail', async () => {
     const { innerWidth, innerHeight } = window;
     onTestFinished(() => page.viewport(innerWidth, innerHeight));
