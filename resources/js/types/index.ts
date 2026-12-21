@@ -81,14 +81,16 @@ export type SpaceEventKind =
     | 'note_purged'
     | 'columns_reordered'
     | 'state_added'
-    | 'state_edited';
+    | 'state_edited'
+    | 'state_deleted';
 
 export type HistoryLine = (
     | { kind: 'columns_reordered'; from: number[]; to: number[] }
     | { kind: 'state_added'; from: null; to: CardState }
+    | { kind: 'state_deleted'; from: CardState; to: CardState | null }
     | { kind: 'state_edited'; from: CardState; to: CardState }
     | {
-          kind: Exclude<SpaceEventKind, 'columns_reordered' | 'state_added' | 'state_edited'>;
+          kind: Exclude<SpaceEventKind, 'columns_reordered' | 'state_added' | 'state_edited' | 'state_deleted'>;
           from: string | null;
           to: string | null;
       }

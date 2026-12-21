@@ -29,6 +29,7 @@ pub enum SpaceEventKind {
     ColumnsReordered,
     StateAdded,
     StateEdited,
+    StateDeleted,
     AgentAccess,
 }
 
@@ -61,6 +62,11 @@ pub enum Change {
     State {
         from: Option<State>,
         to: State,
+    },
+    DeletedState {
+        from: State,
+        to: Option<State>,
+        position: usize,
     },
     Columns {
         from: Vec<i32>,

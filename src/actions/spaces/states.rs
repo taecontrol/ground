@@ -6,7 +6,21 @@ use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 
 use crate::access::{SpaceOperation, SpacePermit, SpaceRule};
-use crate::models::{Change, ColumnCategory, SpaceEventKind, State};
+use crate::models::{Change, ColumnCategory, SpaceEvent, SpaceEventKind, State};
+
+pub(in crate::actions) async fn deleted(space: Uuid) -> laravel::Result<Vec<State>> {
+    let events = SpaceEvent::query()
+        .filter(SpaceEvent::space_id.eq(space) & SpaceEvent::kind.eq(SpaceEventKind::StateDeleted))
+        .get()
+        .await?;
+    events
+        .into_iter()
+        .map(|event| {
+            let mut detail = event.detail.ok_or_else(|| laravel::abort(500))?;
+            Ok(serde_json::from_value(detail["from"].take())?)
+        })
+        .collect()
+}
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -86,7 +100,18 @@ impl SpaceOperation for SaveState {
                     }
                     return Ok(SavedState { id: state.id, states });
                 }
-                let id = states.iter().map(|s| s.id).max().unwrap_or_default() + 1;
+                let retired = deleted(self.space).await?;
+                if retired.iter().any(|s| s.request == Some(request)) {
+                    return Err(laravel::abort(409));
+                }
+                let id = states
+                    .iter()
+                    .chain(&retired)
+                    .map(|s| s.id)
+                    .max()
+                    .unwrap_or_default()
+                    .checked_add(1)
+                    .ok_or_else(|| laravel::abort(422))?;
                 let state = State {
                     id,
                     en: name.clone(),

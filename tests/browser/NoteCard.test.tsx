@@ -43,12 +43,18 @@ function mountNote(assignees = [mara, ana], locale: 'en' | 'es' = 'en') {
         root.unmount();
         container.remove();
     });
-    function show(card: Card | null) {
+    function show(card: Card | null, states = note.states) {
         flushSync(() =>
             root.render(
                 <LocaleProvider initial={locale}>
                     <ReferenceErrors>
-                        {card && <NoteCard space="operations" note={{ ...note, assignees, card }} history={() => {}} />}
+                        {card && (
+                            <NoteCard
+                                space="operations"
+                                note={{ ...note, states, assignees, card }}
+                                history={() => {}}
+                            />
+                        )}
                     </ReferenceErrors>
                 </LocaleProvider>,
             ),
@@ -255,4 +261,19 @@ test('the reply on an open note follows a new card revision even when the text i
     await vi.waitFor(() => expect(container.textContent).toContain(en.replyNoteChanged));
     expect(document.activeElement).toBe(container.querySelector('textarea[data-draft]'));
     await page.getByRole('button', { name: 'Discard draft' }).click();
+});
+
+test('a card draft keeps its reference and asks for a new state when its column disappears', () => {
+    const { container, show, reference } = mountNote();
+    const blank = { version: 0, value: null };
+    show(blank);
+    flushSync(() => container.querySelector<HTMLButtonElement>('#create-card')!.click());
+    enterReference(reference(), 'order-28');
+    show(
+        blank,
+        note.states.filter((s) => s.id !== 1),
+    );
+    expect(container.querySelector('[aria-controls=card-state]')?.textContent).toContain(en.chooseState);
+    expect(reference().value).toBe('order-28');
+    expect(container.querySelector('button:disabled')?.textContent).toBe(en.turnIntoCard);
 });
