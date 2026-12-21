@@ -1386,3 +1386,121 @@ async fn a_recorded_deletion_reserves_the_state_number_and_creation_request(app:
     assert_eq!(add(Uuid::new_v4()).await.json()["id"], 5);
     Ok(())
 }
+
+#[laravel::test]
+async fn deleting_a_state_moves_live_and_trashed_cards_and_keeps_their_history(
+    app: Application,
+) -> laravel::Result<()> {
+    app.travel_to("2027-03-01T12:00:00Z".parse::<laravel::time::Timestamp>().unwrap());
+    let a = acme(&app).await?;
+    let base = format!("/spaces/{}", a.billing);
+    let url = format!("{base}/states");
+    let change = |input: serde_json::Value| app.put(&url).with_cookies_from(&a.marta).json(json!({"change":input}));
+    let add = json!({"kind":"add","request":Uuid::new_v4(),"name":"Review","category":"in_progress"});
+    let states = change(add.clone()).await.json()["states"].clone();
+    let (active, _) = create(&app, &a.marta, &a.billing, "Labels", "Check the print run").await;
+    let (trash, _) = create(&app, &a.marta, &a.billing, "Cover", "Use the new photo").await;
+    for number in [active, trash] {
+        let mut data = assign(a.li_id);
+        data["state"] = json!(4);
+        data["due"] = json!("2027-04-01");
+        data["external_reference"] = json!(format!("print-{number}"));
+        card(&app, &a.marta, number, 0, data).await.assert_ok();
+    }
+    app.delete(format!("/notes/{trash}"))
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_successful();
+    app.put(format!("/inbox/{active}"))
+        .with_cookies_from(&a.li)
+        .json(json!({"person":a.li_id,"revision":1,"until":"2027-04-01"}))
+        .await
+        .assert_successful();
+    let remove = json!({"kind":"delete","seen":states[3],"destination":states[1],"counts":{"active":1,"trash":1}});
+    change(remove.clone()).await.assert_ok();
+    change(remove).await.assert_status(409);
+    change(add.clone()).await.assert_status(409);
+    let mut other = add;
+    other["request"] = json!(Uuid::new_v4());
+    assert_eq!(change(other).await.json()["id"], 5);
+    let live = note(active).await?;
+    assert_eq!(
+        (live.state, live.card_version, live.assignee),
+        (Some(2), 2, Some(a.li_id))
+    );
+    assert_eq!(live.due.unwrap().to_string(), "2027-04-01");
+    assert_eq!(live.external_reference, Some(format!("print-{active}")));
+    assert!(
+        app::models::AttentionRevision::latest(live.id, a.li_id)
+            .await?
+            .unwrap()
+            .active
+    );
+    change(json!({"kind":"delete","seen":states[1],"destination":states[2],"counts":{"active":1,"trash":1}}))
+        .await
+        .assert_ok();
+    let deleted = note(trash).await?;
+    assert!(deleted.trashed_at.is_some());
+    assert_eq!(deleted.state, Some(3));
+    assert!(
+        !app::models::AttentionRevision::latest(live.id, a.li_id)
+            .await?
+            .unwrap()
+            .active
+    );
+    app.put(format!("{base}/trash/{trash}"))
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_successful();
+    let history = app
+        .get(format!("/notes/{trash}/versions"))
+        .with_cookies_from(&a.li)
+        .await
+        .json();
+    for (index, id) in [4, 2, 3].into_iter().enumerate() {
+        assert_eq!(history["cards"][index]["value"]["state"], id);
+        assert_eq!(history["cards"][index]["by"]["name"], "Marta Ruiz");
+        assert!(history["states"].as_array().unwrap().iter().any(|s| s["id"] == id));
+    }
+    app.get(format!("{base}/history"))
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_inertia()
+        .equals("space.history.1.kind", "state_deleted")
+        .equals("space.history.1.from.id", 2)
+        .equals("space.history.1.to.id", 3)
+        .has_count("space.states", 3);
+    card(&app, &a.marta, active, 3, json!({"kind":"state","state":4}))
+        .await
+        .assert_unprocessable();
+    Ok(())
+}
+
+#[laravel::test]
+async fn deleting_a_state_requires_current_access_counts_and_destinations(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let base = format!("/spaces/{}", a.billing);
+    let url = format!("{base}/states");
+    let (n, _) = create(&app, &a.marta, &a.billing, "Delivery", "").await;
+    let states = card(&app, &a.marta, n, 0, assign(a.li_id)).await.json()["states"].clone();
+    let remove = |seen: usize, to: Option<usize>, active: u64| json!({"change":{"kind":"delete","seen":states[seen],"destination":to.map(|i|&states[i]),"counts":{"active":active,"trash":0}}});
+    let change = |data| app.put(&url).with_cookies_from(&a.marta).json(data);
+    let empty = remove(1, None, 0);
+    app.put(&url)
+        .with_cookies_from(&a.li)
+        .json(empty.clone())
+        .await
+        .assert_forbidden();
+    change(remove(0, None, 0)).await.assert_status(409);
+    change(remove(0, None, 1)).await.assert_unprocessable();
+    change(remove(0, Some(0), 1)).await.assert_unprocessable();
+    let mut stale = remove(0, Some(2), 1);
+    stale["change"]["destination"]["category"] = json!("pending");
+    change(stale).await.assert_status(409);
+    assert_eq!(note(n).await?.card_version, 1);
+    change(empty).await.assert_ok();
+    change(remove(0, Some(1), 1)).await.assert_status(409);
+    change(remove(2, None, 0)).await.assert_ok();
+    change(remove(0, None, 1)).await.assert_unprocessable();
+    Ok(())
+}

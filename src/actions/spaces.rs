@@ -291,6 +291,8 @@ pub struct Shown {
     pub agents: Vec<agents::InSpace>,
     pub candidates: Option<Vec<Candidate>>,
     pub history: Option<Vec<HistoryLine>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state_counts: Option<HashMap<i32, states::CardCounts>>,
     pub trash_count: Option<u64>,
     pub trash: Option<Vec<trash::Trashed>>,
 }
@@ -428,6 +430,11 @@ pub(super) async fn show_in(
     let shown = Shown {
         assignees,
         states: reached.space.states.0.clone(),
+        state_counts: if on_list && panel == Some(Panel::Settings) {
+            Some(states::counts(space_id).await?)
+        } else {
+            None
+        },
         space: Listed::of(&reached.space),
         is_admin: actor.is_admin,
         on_list,

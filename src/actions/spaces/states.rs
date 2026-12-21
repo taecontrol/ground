@@ -1,12 +1,36 @@
 use std::collections::HashMap;
 
-use laravel::db;
+use laravel::db::{self, col};
 use laravel::model::update;
 use laravel::str::Uuid;
 use serde::{Deserialize, Serialize};
 
 use crate::access::{SpaceOperation, SpacePermit, SpaceRule};
+use crate::actions::notes::cards;
 use crate::models::{Change, ColumnCategory, SpaceEvent, SpaceEventKind, State};
+
+#[derive(Default, PartialEq, Serialize, Deserialize)]
+pub struct CardCounts {
+    active: i64,
+    trash: i64,
+}
+
+pub(super) async fn counts(space: Uuid) -> laravel::Result<HashMap<i32, CardCounts>> {
+    let rows = db::table("notes")
+        .filter(col("space_id").eq(space) & col("state").is_not_null())
+        .select((
+            col("state"),
+            db::raw!("count(*) filter (where trashed_at is null)"),
+            col("trashed_at").count(),
+        ))
+        .group_by(["state"])
+        .get::<(i32, i64, i64)>()
+        .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(id, active, trash)| (id, CardCounts { active, trash }))
+        .collect())
+}
 
 pub(in crate::actions) async fn deleted(space: Uuid) -> laravel::Result<Vec<State>> {
     let events = SpaceEvent::query()
@@ -30,6 +54,11 @@ pub enum StateChange {
         name: String,
         #[serde(flatten)]
         choice: CategoryChoice,
+    },
+    Delete {
+        seen: State,
+        destination: Option<State>,
+        counts: CardCounts,
     },
     Edit {
         seen: State,
@@ -121,6 +150,38 @@ impl SpaceOperation for SaveState {
                 };
                 states.push(state.clone());
                 (None, state)
+            }
+            StateChange::Delete {
+                seen,
+                destination,
+                counts: expected,
+            } => {
+                let position = states
+                    .iter()
+                    .position(|s| s == &seen)
+                    .ok_or_else(|| laravel::abort(409))?;
+                states.remove(position);
+                if states.is_empty() || destination.as_ref().is_some_and(|s| s.id == seen.id) {
+                    return Err(laravel::abort(422));
+                }
+                let current = counts(self.space).await?.remove(&seen.id).unwrap_or_default();
+                if current != expected || destination.as_ref().is_some_and(|s| !states.contains(s)) {
+                    return Err(laravel::abort(409));
+                }
+                if destination.is_some() != (current.active + current.trash > 0) {
+                    return Err(laravel::abort(422));
+                }
+                if let Some(to) = &destination {
+                    cards::move_all(&permit, seen.id, to.id).await?;
+                }
+                let id = seen.id;
+                let change = Change::DeletedState {
+                    from: seen,
+                    to: destination,
+                    position,
+                };
+                let states = persist(permit, states, SpaceEventKind::StateDeleted, change).await?;
+                return Ok(SavedState { id, states });
             }
             StateChange::Edit { seen, name, choice } => {
                 let category = choice.resolve(Some(&seen));

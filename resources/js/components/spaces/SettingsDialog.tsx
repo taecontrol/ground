@@ -91,12 +91,7 @@ export function SettingsDialog({ space, review, community, onClose }: Props) {
         }
     }
 
-    if (managing && space.on_list)
-        return (
-            <Dialog title={copy.states} align="start" width="form" onBack={() => setManaging(false)} onClose={onClose}>
-                <States space={space} />
-            </Dialog>
-        );
+    if (managing && space.on_list) return <States space={space} onBack={() => setManaging(false)} onClose={onClose} />;
     if (review) {
         const reviews = {
             open: { title: fill(copy.openTitle, values), effect: fill(copy.openReview, values), action: copy.openTo },
