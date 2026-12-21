@@ -460,10 +460,9 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
             </div>
             {(action?.kind === 'card' || action?.kind === 'conflict') && editable && (
                 <Dialog title={action.title} onClose={close} align="start">
-                    {action.kind === 'conflict' && <p role="alert">{action.message}</p>}
-                    <DialogActions className={action.kind === 'card' ? 'items-stretch' : undefined}>
-                        {action.kind === 'card' &&
-                            states
+                    {action.kind === 'card' ? (
+                        <div className="mt-[23px] grid gap-[5px]">
+                            {states
                                 .filter((s) => s.id !== action.state)
                                 .map((s) => (
                                     <Button key={s.id} variant="plain" onClick={() => move(action, s.id)}>
@@ -471,19 +470,22 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                                         {fill(copy.moveTo, { state: s[locale] })}
                                     </Button>
                                 ))}
-                        {action.kind === 'conflict' && (
-                            <>
-                                <Button variant="primary" onClick={close}>
-                                    {action.keep}
-                                </Button>
+                        </div>
+                    ) : (
+                        <>
+                            <p role="alert">{action.message}</p>
+                            <DialogActions>
                                 {action.retry && (
                                     <Button variant="ghost" onClick={() => move(action.retry!, action.destination)}>
                                         {fill(copy.moveTo, { state: name(action.destination) })}
                                     </Button>
                                 )}
-                            </>
-                        )}
-                    </DialogActions>
+                                <Button variant="primary" onClick={close}>
+                                    {action.keep}
+                                </Button>
+                            </DialogActions>
+                        </>
+                    )}
                 </Dialog>
             )}
         </div>

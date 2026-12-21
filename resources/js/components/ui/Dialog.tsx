@@ -170,7 +170,7 @@ export function Dialog({
 }
 
 export function DialogActions({ className, children }: { className?: string; children: ReactNode }) {
-    return <div className={cn('mt-[23px] flex flex-col items-end gap-[5px]', className)}>{children}</div>;
+    return <div className={cn('mt-[23px] flex flex-wrap items-center justify-end gap-2', className)}>{children}</div>;
 }
 
 export function DialogSubject({ className, children }: { className?: string; children: ReactNode }) {
@@ -202,11 +202,11 @@ export function Choices({ label, onConfirm, onCancel }: ChoicesProps) {
 
     return (
         <DialogActions>
-            <Button variant="danger" pendingAnnouncement={label} onClick={onConfirm}>
-                {label}
-            </Button>
             <Button variant="ghost" onClick={() => onCancel()}>
                 {copy.cancel}
+            </Button>
+            <Button variant="danger" pendingAnnouncement={label} onClick={onConfirm}>
+                {label}
             </Button>
         </DialogActions>
     );

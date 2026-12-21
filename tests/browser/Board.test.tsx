@@ -6,6 +6,7 @@ import { en } from '@/i18n/en';
 import type { Assignee, CardState, NoteRow, ShownSpace } from '@/types';
 import { render } from './render';
 import Space from '@/pages/Space';
+import '../../resources/css/app.css';
 
 const person: Assignee = { id: 1, name: 'Ana Sol', kind: 'person' };
 const states = [
@@ -269,6 +270,17 @@ test('a board draft flags the assignee inline if they lose access before submiss
         field.dispatchEvent(new Event('change', { bubbles: true }));
     });
     expect(container.querySelector('form [role=alert]')).toBeNull();
+});
+
+test('move destinations stay in a vertical list even when both fit side by side', async () => {
+    const container = await openSpace(
+        'board',
+        [note],
+        [...states, { id: 3, en: 'Done', es: 'Terminada', category: 'finished' }],
+    );
+    flushSync(() => container.querySelector<HTMLButtonElement>('[data-move]')!.click());
+    const [doing, done] = container.querySelectorAll('dialog button:not([aria-label])');
+    expect(done.getBoundingClientRect().top).toBeGreaterThanOrEqual(doing.getBoundingClientRect().bottom);
 });
 
 test('the board announces each category and collapses every finished column independently', async () => {

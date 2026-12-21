@@ -42,10 +42,10 @@ export function NameField({ value, action, onChange, onSave, onBack }: Props) {
                 onSubmit={submit}
             />
             <DialogActions className="mt-[19px]">
+                <Back onPress={onBack} />
                 <Button variant="primary" pendingAnnouncement={action} onClick={submit}>
                     {action}
                 </Button>
-                <Back onPress={onBack} />
             </DialogActions>
         </>
     );

@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useState, useSyncExternalStore, type KeyboardE
 import { AgentBadge } from '@/components/notes/Attribution';
 import { MemberAvatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
-import { ScreenDialog } from '@/components/ui/Dialog';
+import { DialogActions, ScreenDialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Message } from '@/components/ui/Message';
@@ -245,34 +245,10 @@ function Composer({ p }: { p: Props }) {
                     {copy.replyFailed}
                 </Message>
             )}
-            <div className="mt-5 flex flex-wrap items-center gap-2">
-                {changed ? (
-                    <Button
-                        ref={confirm}
-                        variant="primary"
-                        className="max-[1090px]:w-full"
-                        disabled={p.busy || p.waiting}
-                        onClick={() => ready() && p.send()}
-                    >
-                        <Icon name="check" />
-                        {p.original.proposal !== row.proposal ? copy.replyConfirm : copy.replyAgain}
-                    </Button>
-                ) : (
-                    <Button
-                        variant="primary"
-                        className="max-[1090px]:w-full"
-                        disabled={p.busy || p.waiting}
-                        aria-keyshortcuts="Control+Enter"
-                        onClick={submit}
-                    >
-                        {failed && <Icon name="retry" />}
-                        {failed ? copy.replyRetry : copy.replySend}
-                    </Button>
-                )}
+            <DialogActions className="mt-5">
                 {draft && !p.busy && (
                     <Button
                         variant="ghost"
-                        className="ml-auto"
                         onClick={() => {
                             p.cancel(true);
                             focusTrigger();
@@ -282,7 +258,28 @@ function Composer({ p }: { p: Props }) {
                         {copy.replyDiscard}
                     </Button>
                 )}
-            </div>
+                {changed ? (
+                    <Button
+                        ref={confirm}
+                        variant="primary"
+                        disabled={p.busy || p.waiting}
+                        onClick={() => ready() && p.send()}
+                    >
+                        <Icon name="check" />
+                        {p.original.proposal !== row.proposal ? copy.replyConfirm : copy.replyAgain}
+                    </Button>
+                ) : (
+                    <Button
+                        variant="primary"
+                        disabled={p.busy || p.waiting}
+                        aria-keyshortcuts="Control+Enter"
+                        onClick={submit}
+                    >
+                        {failed && <Icon name="retry" />}
+                        {failed ? copy.replyRetry : copy.replySend}
+                    </Button>
+                )}
+            </DialogActions>
         </>
     );
 }
