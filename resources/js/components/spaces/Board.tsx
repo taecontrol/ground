@@ -41,7 +41,7 @@ type Conflict = {
     destination: number;
 };
 
-const columnSize = 'min-w-[250px] flex-1 rounded-field p-2 max-md:min-w-[77vw]';
+const columnSize = 'min-w-80 flex-1 rounded-field p-2 max-md:min-w-[77vw]';
 const liftedShadow = 'shadow-[0_10px_28px_#17203526,0_2px_6px_#17203514]';
 
 function reordered(ids: number[], from: number, to: number) {
