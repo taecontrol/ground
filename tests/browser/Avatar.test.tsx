@@ -12,11 +12,12 @@ test('initials keep whole characters in the directory and in a Space', () => {
             root.render(
                 <>
                     <MemberAvatar member={{ id: 1, name, agent: false }} />
+                    <MemberAvatar member={{ id: 2, name, agent: true }} />
                     <Avatar name={name} />
                 </>,
             ),
         );
-        expect([...container.children].map((avatar) => avatar.textContent?.normalize())).toEqual(['Á𠮷', 'Á𠮷']);
+        expect([...container.children].map((avatar) => avatar.textContent?.normalize())).toEqual(['Á𠮷', 'Á𠮷', 'Á𠮷']);
     } finally {
         root.unmount();
     }

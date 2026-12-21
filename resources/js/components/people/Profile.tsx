@@ -5,11 +5,12 @@ import { Button } from '@/components/ui/Button';
 import { Dialog, DialogEffect, Choices } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
+import { IconChoice } from '@/components/ui/IconChoice';
 import { TextField } from '@/components/ui/TextField';
 import { fill, useLocale } from '@/i18n/locale';
 import { reread, type Problem } from '@/lib/api';
 import { day } from '@/lib/dates';
-import type { ListedPerson, ListedAgent, Listing, NewLink, PendingLink } from '@/types';
+import type { Grant, ListedPerson, ListedAgent, Listing, NewLink, PendingLink } from '@/types';
 import { ActionRow } from '@/components/ui/Row';
 import { MemberWebhook } from '@/components/MemberWebhook';
 import { AgentInstructions } from './AgentInstructions';
@@ -134,11 +135,11 @@ export function Profile({ member: m, members, listing, community, viewer, select
                         const level = m.grants?.find((g) => g.space_id === s.id)?.access ?? 'none';
                         const url = '/spaces/' + s.id + path;
                         return (
-                            <label
+                            <div
                                 key={s.id}
                                 className="flex min-h-[60px] flex-wrap items-center justify-between gap-2 border-t border-rule py-2"
                             >
-                                <span className="flex min-w-0 flex-1 basis-32 items-center gap-2">
+                                <span className="flex min-w-0 flex-1 basis-24 items-center gap-2">
                                     <Icon
                                         name={s.visibility === 'open' ? 'globe' : 'lock'}
                                         className="size-4 shrink-0 text-sub"
@@ -148,20 +149,14 @@ export function Profile({ member: m, members, listing, community, viewer, select
                                         {s.purpose && <span className="block text-[14px] text-sub">{s.purpose}</span>}
                                     </span>
                                 </span>
-                                <span className="relative">
-                                    <AccessSelect
-                                        label={[s.name, s.purpose].filter(Boolean).join(' · ')}
-                                        level={level}
-                                        onList={s.on_list}
-                                        url={url}
-                                        mutate={mutate}
-                                    />
-                                    <Icon
-                                        name="expand"
-                                        className="pointer-events-none absolute top-3 right-2 size-4 text-sub"
-                                    />
-                                </span>
-                            </label>
+                                <AccessChoice
+                                    label={[s.name, s.purpose].filter(Boolean).join(' · ')}
+                                    level={level}
+                                    onList={s.on_list}
+                                    url={url}
+                                    mutate={mutate}
+                                />
+                            </div>
                         );
                     })}
                 </div>
@@ -242,7 +237,9 @@ export function Profile({ member: m, members, listing, community, viewer, select
     );
 }
 
-function AccessSelect({
+type Access = Grant | 'none';
+
+function AccessChoice({
     label,
     level,
     onList,
@@ -250,32 +247,44 @@ function AccessSelect({
     mutate,
 }: {
     label: string;
-    level: string;
+    level: Access;
     onList: boolean;
     url: string;
     mutate: Controls['mutate'];
 }) {
     const { copy } = useLocale();
-    const [saving, setSaving] = useState(false);
+    const [pending, setPending] = useState<Access | null>(null);
+    async function choose(access: Access) {
+        setPending(access);
+        try {
+            await (access === 'none' ? mutate('delete', url) : mutate('put', url, { access }));
+        } finally {
+            setPending(null);
+        }
+    }
+
     return (
-        <select
-            aria-label={label}
-            aria-busy={saving}
-            aria-disabled={saving}
-            className="h-10 min-w-[120px] appearance-none rounded-small border border-edge bg-surface pr-8 pl-3 text-[14px] font-medium hover:bg-tint aria-busy:opacity-60"
-            value={level}
-            onChange={async (e) => {
-                if (saving) return;
-                const access = e.target.value;
-                setSaving(true);
-                await (access === 'none' ? mutate('delete', url) : mutate('put', url, { access }));
-                setSaving(false);
-            }}
-        >
-            <option value="none">{copy.noAccess}</option>
-            <option value="read">{copy.readSpace}</option>
-            {onList && <option value="write">{copy.writeSpace}</option>}
-        </select>
+        <div className="flex items-center gap-2">
+            <span role="status" className="size-4 text-sub">
+                {pending && (
+                    <>
+                        <Icon name="spin" className="size-4 motion-safe:animate-[spin_0.8s_linear_infinite]" />
+                        <span className="sr-only">{copy.saving}</span>
+                    </>
+                )}
+            </span>
+            <IconChoice<Access>
+                label={label}
+                options={[
+                    { value: 'none', label: copy.noAccess, icon: 'ban' },
+                    { value: 'read', label: copy.readSpace, icon: 'eye' },
+                    ...(onList ? [{ value: 'write', label: copy.writeSpace, icon: 'pencil' } as const] : []),
+                ]}
+                value={level}
+                pending={pending}
+                onChange={choose}
+            />
+        </div>
     );
 }
 

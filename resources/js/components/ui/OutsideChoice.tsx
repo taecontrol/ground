@@ -1,6 +1,45 @@
 import type { ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
+function revealChoice(list: HTMLElement) {
+    list.querySelector('label:has(:checked)')?.scrollIntoView({ block: 'nearest' });
+}
+
+function watchChoices(list: HTMLDivElement | null) {
+    if (!list) return;
+    const update = () => {
+        const { scrollTop, scrollHeight, clientHeight } = list;
+        list.toggleAttribute('data-above', scrollTop > 1);
+        list.toggleAttribute('data-below', scrollHeight - clientHeight - scrollTop > 1);
+    };
+
+    if (list.scrollHeight > list.clientHeight) revealChoice(list);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(list);
+    observer.observe(list.firstElementChild!);
+    list.addEventListener('scroll', update);
+    return () => {
+        observer.disconnect();
+        list.removeEventListener('scroll', update);
+    };
+}
+
+export function OutsideChoiceList({ children }: { children: ReactNode }) {
+    return (
+        <div
+            ref={watchChoices}
+            onChange={(event) => revealChoice(event.currentTarget)}
+            className={cn(
+                'max-h-[242px] scroll-py-7 [scrollbar-width:thin] [scrollbar-color:var(--color-sky)_transparent] overflow-y-auto',
+                'data-above:mask-t-from-[calc(100%-1rem)] data-below:mask-b-from-[calc(100%-1rem)] forced-colors:mask-none',
+            )}
+        >
+            <div className="grid gap-2 p-1">{children}</div>
+        </div>
+    );
+}
+
 export function OutsideChoice({
     name,
     checked,

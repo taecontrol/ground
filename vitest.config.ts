@@ -13,6 +13,7 @@ export default defineConfig({
             'react-dom/client',
             '@inertiajs/react',
             '@ui-sdk/react/button',
+            '@ui-sdk/react/toolbar',
             'tailwind-merge',
             'vite-plus/test/browser',
         ],

@@ -5,7 +5,7 @@ import { RaisedButton } from '@/components/outside/RaisedButton';
 import { Title } from '@/components/outside/Title';
 import { Button } from '@/components/ui/Button';
 import { Message } from '@/components/ui/Message';
-import { OutsideChoice } from '@/components/ui/OutsideChoice';
+import { OutsideChoice, OutsideChoiceList } from '@/components/ui/OutsideChoice';
 import { StepCount } from '@/components/ui/StepCount';
 import { TextField } from '@/components/ui/TextField';
 import { fill, useLocale } from '@/i18n/locale';
@@ -88,28 +88,32 @@ export default function Consent() {
                         <>
                             <legend className="sr-only">{title}</legend>
                             {agents.length > 0 && (
-                                <div className="grid max-h-64 gap-2 overflow-y-auto p-1">
-                                    {agents.map((a) => (
-                                        <OutsideChoice
-                                            key={a.id}
-                                            name="agent"
-                                            checked={a.id === selected}
-                                            select={() => select(a.id)}
-                                        >
-                                            <bdi>{a.name}</bdi>
-                                            <span className="ml-auto shrink-0 text-[15px] font-normal text-sky">
-                                                {a.spaces.length === 0
-                                                    ? copy.noAccess
-                                                    : a.spaces.length === 1
-                                                      ? copy.oneSpace
-                                                      : a.spaces.length + ' ' + copy.spaces}
-                                            </span>
+                                <>
+                                    <OutsideChoiceList>
+                                        {agents.map((a) => (
+                                            <OutsideChoice
+                                                key={a.id}
+                                                name="agent"
+                                                checked={a.id === selected}
+                                                select={() => select(a.id)}
+                                            >
+                                                <bdi>{a.name}</bdi>
+                                                <span className="ml-auto shrink-0 text-[15px] font-normal text-sky">
+                                                    {a.spaces.length === 0
+                                                        ? copy.noAccess
+                                                        : a.spaces.length === 1
+                                                          ? copy.oneSpace
+                                                          : a.spaces.length + ' ' + copy.spaces}
+                                                </span>
+                                            </OutsideChoice>
+                                        ))}
+                                    </OutsideChoiceList>
+                                    <div className="mt-1 p-1">
+                                        <OutsideChoice name="agent" checked={!agent} select={() => select(null)}>
+                                            {copy.createAgent}
                                         </OutsideChoice>
-                                    ))}
-                                    <OutsideChoice name="agent" checked={!agent} select={() => select(null)}>
-                                        {copy.createAgent}
-                                    </OutsideChoice>
-                                </div>
+                                    </div>
+                                </>
                             )}
                             {!agent && (
                                 <TextField
