@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use laravel::db::{self, Json, col};
 use laravel::errors::Status;
@@ -9,7 +9,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 
 use crate::access::{
-    NoteAccess, NoteOperation, NotePermit, NoteStamp, Refusal, SpaceOperation, SpacePermit, SpaceRule,
+    NoteAccess, NoteOperation, NotePermit, NoteStamp, Reached, Refusal, SpaceOperation, SpacePermit, SpaceRule, Stamp,
 };
 use crate::actions::attachments::{self, File};
 use crate::actions::citations::{self, Citable, Citation};
@@ -110,9 +110,13 @@ struct ListedNote {
     external_reference: Option<String>,
 }
 
-pub(super) async fn list(permit: &SpacePermit<super::spaces::ShowSpace>) -> laravel::Result<Vec<Row>> {
-    let stamp = permit.stamp();
-    let guide = permit.space().guide_note;
+pub(super) async fn list(
+    reached: &Reached,
+    stamp: Stamp,
+    known: &mut HashMap<i64, Member>,
+    precomputed_readers: Option<&HashSet<i64>>,
+) -> laravel::Result<Vec<Row>> {
+    let guide = reached.space.guide_note;
     let mut notes = db::table("notes")
         .select([
             "id",
@@ -128,7 +132,7 @@ pub(super) async fn list(permit: &SpacePermit<super::spaces::ShowSpace>) -> lara
             "due",
             "external_reference",
         ])
-        .filter(col("space_id").eq(permit.space().id) & col("trashed_at").is_null())
+        .filter(col("space_id").eq(reached.space.id) & col("trashed_at").is_null())
         .order_by(col("text_at").desc())
         .order_by(col("number").desc())
         .get::<ListedNote>()
@@ -137,16 +141,24 @@ pub(super) async fn list(permit: &SpacePermit<super::spaces::ShowSpace>) -> lara
         return Ok(Vec::new());
     }
     notes.sort_by_key(|note| Some(note.number) != guide);
-    let readers = permit
-        .readers_among(member_ids(notes.iter().filter_map(|n| n.assignee)))
-        .await?;
-    let members = members(
+    let computed_readers;
+    let readers = match precomputed_readers {
+        Some(readers) => readers,
+        None => {
+            computed_readers = reached
+                .readers_among(member_ids(notes.iter().filter_map(|n| n.assignee)))
+                .await?;
+            &computed_readers
+        }
+    };
+    fill_members(
+        known,
         notes
             .iter()
             .flat_map(|note| [note.text_by].into_iter().chain(note.assignee)),
     )
     .await?;
-    let files = attachments::counts(permit.space().id).await?;
+    let files = attachments::counts(reached.space.id).await?;
 
     Ok(notes
         .into_iter()
@@ -159,9 +171,9 @@ pub(super) async fn list(permit: &SpacePermit<super::spaces::ShowSpace>) -> lara
                 note.assignee,
                 note.due,
                 note.external_reference,
-                &members,
+                known,
             ),
-            by: writer(&members, note.text_by, note.text_client),
+            by: writer(known, note.text_by, note.text_client),
             fresh: note.text_by != stamp.author()
                 && (0..FRESH_MICROSECONDS).contains(&(stamp.at().as_microsecond() - note.text_at.as_microsecond())),
             number: note.number,
@@ -178,7 +190,7 @@ pub struct ShowNote {
 }
 
 impl NoteOperation for ShowNote {
-    type Output = Shown;
+    type Output = (super::spaces::Shown, Vec<Row>, Shown);
 
     const RULE: SpaceRule = SpaceRule::Read;
     const REACHES_TRASH: bool = true;
@@ -187,17 +199,24 @@ impl NoteOperation for ShowNote {
         self.number
     }
 
-    async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<Shown> {
-        let can_write = permit.may(SpaceRule::Write) && permit.note().trashed_at.is_none();
+    async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<Self::Output> {
+        let on_list = permit.may(SpaceRule::Write);
+        let can_keep = permit.may(SpaceRule::Keep);
+        let (space, rows, mut known) = super::spaces::show_in(
+            permit.actor(),
+            permit.stamp(),
+            permit.reached(),
+            None,
+            on_list,
+            can_keep,
+        )
+        .await?;
+        let can_write = on_list && permit.note().trashed_at.is_none();
         let states = permit.space().states.0.clone();
-        let assignees = if can_write {
-            cards::assignees(permit.reached()).await?
-        } else {
-            vec![]
-        };
+        let assignees = if can_write { space.assignees.clone() } else { vec![] };
         let note = permit.note();
         let assignee_has_access = match note.assignee {
-            Some(id) if can_write => assignees.iter().any(|person| person.id == id),
+            Some(id) if on_list => space.assignees.iter().any(|person| person.id == id),
             Some(id) => permit.reached().can_read(id, false).await?,
             None => true,
         };
@@ -205,12 +224,16 @@ impl NoteOperation for ShowNote {
         let cited_by = citations::citers(permit.readable_spaces(), note.number).await?;
         let files = attachments::of(note).await?;
         let inbox = if note.trashed_at.is_none() {
-            Some(super::inbox::PersonalRequest::for_note(note, permit.space(), permit.actor().member_id).await?)
+            Some(
+                super::inbox::PersonalRequest::for_note(note, permit.space(), permit.actor().member_id, &mut known)
+                    .await?,
+            )
         } else {
             None
         };
         let note = permit.into_note();
-        let members = members(
+        fill_members(
+            &mut known,
             [note.created_by, note.text_by]
                 .into_iter()
                 .chain(note.trashed_by)
@@ -219,20 +242,20 @@ impl NoteOperation for ShowNote {
         .await?;
         let trashed = note.trashed_by.zip(note.trashed_at).map(|(by, at)| InTrash {
             by: Mover {
-                name: members[&by].name.clone(),
-                kind: members[&by].kind,
+                name: known[&by].name.clone(),
+                kind: known[&by].kind,
             },
             at,
         });
 
-        Ok(Shown {
+        let shown = Shown {
             inbox,
             states,
             assignees,
             assignee_has_access,
-            card: cards::Card::of(&note, &members),
-            origin: writer(&members, note.created_by, note.created_client),
-            by: writer(&members, note.text_by, note.text_client),
+            card: cards::Card::of(&note, &known),
+            origin: writer(&known, note.created_by, note.created_client),
+            by: writer(&known, note.text_by, note.text_client),
             number: note.number,
             space: note.space_id,
             title: note.title,
@@ -246,7 +269,9 @@ impl NoteOperation for ShowNote {
             citations,
             cited_by,
             files,
-        })
+        };
+
+        Ok((space, rows, shown))
     }
 }
 
@@ -831,14 +856,24 @@ fn member_ids(ids: impl IntoIterator<Item = i64>) -> Vec<i64> {
     ids
 }
 
+pub(super) async fn fill_members(
+    known: &mut HashMap<i64, Member>,
+    ids: impl IntoIterator<Item = i64>,
+) -> laravel::Result<()> {
+    let missing = member_ids(ids.into_iter().filter(|id| !known.contains_key(id)));
+    if missing.is_empty() {
+        return Ok(());
+    }
+    for member in Member::query().filter(Member::id.is_in(missing)).get().await? {
+        known.insert(member.id, member);
+    }
+    Ok(())
+}
+
 pub(super) async fn members(ids: impl IntoIterator<Item = i64>) -> laravel::Result<HashMap<i64, Member>> {
-    Ok(Member::query()
-        .filter(Member::id.is_in(member_ids(ids)))
-        .get()
-        .await?
-        .into_iter()
-        .map(|member| (member.id, member))
-        .collect())
+    let mut known = HashMap::new();
+    fill_members(&mut known, ids).await?;
+    Ok(known)
 }
 
 pub(super) fn writer(members: &HashMap<i64, Member>, id: i64, client: impl Into<String>) -> Writer {

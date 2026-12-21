@@ -14,8 +14,8 @@ use crate::actions::{
     attachments, notes, trash,
 };
 use crate::models::{
-    Agent, AgentGrant, Change, MemberKind, Note, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember, SpacePurge,
-    Visibility,
+    Agent, AgentGrant, Change, Member, MemberKind, Note, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember,
+    SpacePurge, Visibility,
 };
 
 #[derive(Serialize)]
@@ -312,19 +312,66 @@ impl SpaceOperation for ShowSpace {
     }
 
     async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<Self::Output> {
-        let notes = notes::list(&permit).await?;
-        let viewer = permit.actor().member_id;
         let on_list = permit.may(SpaceRule::Write);
-        let adding = on_list && self.panel == Some(Panel::Adding);
+        let can_keep = permit.may(SpaceRule::Keep);
+        let (shown, notes, _) = show_in(
+            permit.actor(),
+            permit.stamp(),
+            permit.reached(),
+            self.panel,
+            on_list,
+            can_keep,
+        )
+        .await?;
+
+        Ok((shown, notes))
+    }
+}
+
+pub(super) async fn show_in(
+    actor: &Person,
+    stamp: Stamp,
+    reached: &Reached,
+    panel: Option<Panel>,
+    on_list: bool,
+    can_keep: bool,
+) -> laravel::Result<(Shown, Vec<notes::Row>, HashMap<i64, Member>)> {
+    let space_id = reached.space.id;
+    let viewer = actor.member_id;
+    let (assignees, mut known, precomputed_readers) = if on_list {
+        let readers = reached.readers().await?;
+        let assignees = notes::cards::assignees_from(&readers);
+        let ids: HashSet<i64> = readers.iter().map(|member| member.id).collect();
+        let known: HashMap<i64, Member> = readers.into_iter().map(|member| (member.id, member)).collect();
+        (assignees, known, Some(ids))
+    } else {
+        (vec![], HashMap::new(), None)
+    };
+    let notes = notes::list(reached, stamp, &mut known, precomputed_readers.as_ref()).await?;
+    let adding = on_list && panel == Some(Panel::Adding);
+    let mut people: Vec<_> = if !adding && on_list {
+        reached
+            .people
+            .iter()
+            .filter_map(|id| known.get(id))
+            .map(|member| OnList {
+                id: member.id,
+                name: member.name.clone(),
+                is_you: member.id == viewer,
+            })
+            .collect()
+    } else if !adding && reached.people.is_empty() {
+        Vec::new()
+    } else {
         let active = db::table("people as person")
             .join("members as member", col("member.id").eq(col("person.member_id")))
             .filter(col("person.removed_at").is_null());
         let active = if adding {
             active
         } else {
-            active.filter(col("person.member_id").is_in(permit.people().to_vec()))
+            active.filter(col("person.member_id").is_in(reached.people.clone()))
         };
-        let mut people: Vec<_> = active
+        active
             .select(["member.id", "member.name"])
             .get::<(i64, String)>()
             .await?
@@ -334,77 +381,73 @@ impl SpaceOperation for ShowSpace {
                 name,
                 is_you: id == viewer,
             })
-            .collect();
-        people.sort_by_key(|person| person.name.to_lowercase());
-        let candidates = if adding {
-            let listed: HashSet<_> = permit.people().iter().copied().collect();
-            let others = people
-                .extract_if(.., |person| !listed.contains(&person.id))
-                .map(Candidate::Person);
-            let grants = AgentGrant::query().filter(AgentGrant::space_id.eq(self.space));
-            let agents = Agent::query()
-                .with(Agent::member)
-                .filter(Agent::owner_id.eq(viewer) & Agent::removed_at.is_null())
-                .filter(Agent::member_id.is_not_in(grants.select_column(AgentGrant::agent_id)))
-                .get()
-                .await?;
-            Some(
-                others
-                    .chain(agents.into_iter().map(|agent| Candidate::Agent {
-                        id: agent.member_id,
-                        name: agent.member.name.clone(),
-                        paused: agent.paused,
-                        blocked: agent.blocked,
-                    }))
-                    .collect(),
-            )
+            .collect()
+    };
+    people.sort_by_key(|person| person.name.to_lowercase());
+    let candidates = if adding {
+        let listed: HashSet<_> = reached.people.iter().copied().collect();
+        let others = people
+            .extract_if(.., |person| !listed.contains(&person.id))
+            .map(Candidate::Person);
+        let grants = AgentGrant::query().filter(AgentGrant::space_id.eq(space_id));
+        let agents = Agent::query()
+            .with(Agent::member)
+            .filter(Agent::owner_id.eq(viewer) & Agent::removed_at.is_null())
+            .filter(Agent::member_id.is_not_in(grants.select_column(AgentGrant::agent_id)))
+            .get()
+            .await?;
+        Some(
+            others
+                .chain(agents.into_iter().map(|agent| Candidate::Agent {
+                    id: agent.member_id,
+                    name: agent.member.name.clone(),
+                    paused: agent.paused,
+                    blocked: agent.blocked,
+                }))
+                .collect(),
+        )
+    } else {
+        None
+    };
+    let history = if panel == Some(Panel::History) {
+        Some(history(space_id).await?)
+    } else {
+        None
+    };
+
+    let trash = if on_list && panel == Some(Panel::Trash) {
+        Some(trash::list(space_id).await?)
+    } else {
+        None
+    };
+
+    let trash_count = match &trash {
+        Some(entries) => Some(entries.len() as u64),
+        None if on_list => Some(trash::count(space_id).await?),
+        None => None,
+    };
+
+    let shown = Shown {
+        assignees,
+        states: reached.space.states.0.clone(),
+        state_counts: if on_list && panel == Some(Panel::Settings) {
+            Some(states::counts(space_id).await?)
         } else {
             None
-        };
-        let history = if self.panel == Some(Panel::History) {
-            Some(history(permit.space().id).await?)
-        } else {
-            None
-        };
+        },
+        space: Listed::of(&reached.space),
+        is_admin: actor.is_admin,
+        on_list,
+        can_keep,
+        people,
+        agents: agents::in_space(space_id).await?,
+        candidates,
+        history,
+        trash_count,
+        trash,
+    };
 
-        let trash = if on_list && self.panel == Some(Panel::Trash) {
-            Some(trash::list(permit.space().id).await?)
-        } else {
-            None
-        };
-
-        let trash_count = match &trash {
-            Some(entries) => Some(entries.len() as u64),
-            None if on_list => Some(trash::count(permit.space().id).await?),
-            None => None,
-        };
-
-        let shown = Shown {
-            assignees: if on_list {
-                notes::cards::assignees(permit.reached()).await?
-            } else {
-                vec![]
-            },
-            states: permit.space().states.0.clone(),
-            state_counts: if on_list && self.panel == Some(Panel::Settings) {
-                Some(states::counts(self.space).await?)
-            } else {
-                None
-            },
-            space: Listed::of(permit.space()),
-            is_admin: permit.actor().is_admin,
-            on_list,
-            can_keep: permit.may(SpaceRule::Keep),
-            people,
-            agents: agents::in_space(self.space).await?,
-            candidates,
-            history,
-            trash_count,
-            trash,
-        };
-
-        Ok((shown, notes))
-    }
+    Ok((shown, notes, known))
 }
 
 pub struct ChangeSpace {
