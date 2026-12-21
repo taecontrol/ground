@@ -203,8 +203,10 @@ A personal webhook receives one POST per saved change in every Space the person 
 
 [Agent webhooks receive only work directed to the agent](docs/adr/0019-agent-webhooks-deliver-directed-work.md). They never echo the agent's own actions.
 
-- `attention_changed` means someone assigned the agent unfinished work, asked for its attention or changed the question or proposal. A link change alone sends nothing. A newer request for the same note and recipient replaces a pending notice. Ground stops sending the notice when the request closes, is snoozed or leaves the Inbox.
+- `attention_changed` means someone assigned the agent unfinished work, asked for its attention or changed the question or proposal. A link change alone sends nothing. A newer request for the same note and recipient replaces a pending notice. Closing the request cancels the notice.
 - `replied` goes once to each agent that asked or changed the current question or proposal, including an agent that only corrected the wording. It also goes to the agent that assigned the work if the assignment is still part of the request. Withdrawing a question ends its contributors' interest even if the assignment remains.
+
+Snoozing directed work delays the notice until 00:00 UTC on the chosen date, even if the agent already received the original request. Changes during the snooze stay quiet. Ground sends one notice for the latest request if it still needs the agent’s attention and the agent still has access. Snoozing again replaces the date. Saving a note for yourself or bringing a request back today sends nothing.
 
 For example, a reply on note 142 produces a JSON body like this.
 
