@@ -39,7 +39,7 @@ struct Row {
     name: String,
     purpose: Option<String>,
     states: db::Json<Vec<State>>,
-    column_event: Option<i64>,
+    column_changes: i64,
     number: Option<i64>,
     title: Option<String>,
     body: Option<String>,
@@ -55,7 +55,7 @@ impl Row {
             self.name,
             self.purpose,
             self.states.0,
-            self.column_event,
+            self.column_changes,
             self.number,
             self.text_version
         ]);
@@ -77,7 +77,7 @@ impl Row {
             json!({"number":number,"title":self.title,"body":body})
         });
         (
-            json!({"id":self.id,"name":self.name,"purpose":self.purpose,"columns":items,"columns_version":configure_columns::version(self.id,self.column_event),"guide":guide,"part":part}),
+            json!({"id":self.id,"name":self.name,"purpose":self.purpose,"columns":items,"columns_version":configure_columns::version(self.id,self.column_changes),"guide":guide,"part":part}),
             more,
         )
     }
@@ -135,10 +135,10 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
             "n.body",
             "n.text_version",
         ])
-        .add_select([configure_columns::latest()
+        .add_select([configure_columns::events()
             .filter(col("space_id").eq(col("s.id")))
-            .select(["id"])
-            .alias("column_event")])
+            .select([col("*").count()])
+            .alias("column_changes")])
         .cursor::<Row>();
     let mut next = rows.try_next().await?;
     let mut part = 0;

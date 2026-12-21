@@ -40,20 +40,17 @@ pub(super) fn tool() -> Value {
     })
 }
 
-pub(super) fn latest() -> db::Builder {
-    db::table("space_events")
-        .filter(col("kind").is_in([
-            SpaceEventKind::StateAdded,
-            SpaceEventKind::StateEdited,
-            SpaceEventKind::StateDeleted,
-            SpaceEventKind::ColumnsReordered,
-        ]))
-        .order_by(col("id").desc())
-        .limit(1)
+pub(super) fn events() -> db::Builder {
+    db::table("space_events").filter(col("kind").is_in([
+        SpaceEventKind::StateAdded,
+        SpaceEventKind::StateEdited,
+        SpaceEventKind::StateDeleted,
+        SpaceEventKind::ColumnsReordered,
+    ]))
 }
 
-pub(super) fn version(space: Uuid, event: Option<i64>) -> String {
-    URL_SAFE_NO_PAD.encode(secrets::digest(&format!("{space}:{}", event.unwrap_or_default())))
+pub(super) fn version(space: Uuid, changes: i64) -> String {
+    format!("{space}:{changes}")
 }
 
 pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) -> laravel::Result<Value> {
@@ -81,12 +78,20 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
     let Some(columns) = columns.iter().map(Column::parse).collect::<Option<Vec<_>>>() else {
         return Ok(invalid(result, "columns"));
     };
-    let last = latest()
+    let last = events()
         .filter(col("space_id").eq(id))
-        .select(["id", "actor_id", "client", "created_at", "detail"])
+        .order_by(col("id").desc())
+        .select((
+            db::raw!("count(*) over ()"),
+            col("actor_id"),
+            col("client"),
+            col("created_at"),
+            col("detail"),
+        ))
         .first::<(i64, i64, String, laravel::time::Timestamp, Value)>()
         .await?;
-    let current = version(id, last.as_ref().map(|row| row.0));
+    let changes = last.as_ref().map_or(0, |row| row.0);
+    let current = version(id, changes);
     let request = URL_SAFE_NO_PAD.encode(secrets::digest(&serde_json::to_string(&(id, seen, &columns))?));
     let existing = &target.space.states.0;
     if seen != current {
@@ -109,14 +114,13 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
         return Ok(invalid(result, "columns"));
     };
     let mut saved = result.clone();
-    saved["columns_version"] = json!(current);
+    saved["columns_version"] = json!(version(id, changes + plan.events.len() as i64));
     saved["column_ids"] = json!(ids(&plan.states));
     if saved.to_string().len() > catalog::PAGE_BYTES {
         return Ok(invalid(result, "columns"));
     }
     if !plan.events.is_empty() {
-        let event = save(target, plan, request).await?;
-        saved["columns_version"] = json!(version(id, Some(event)));
+        save(target, plan, request).await?;
     }
     Ok(saved)
 }
@@ -214,14 +218,13 @@ impl Plan {
     }
 }
 
-async fn save(target: WritableColumns, plan: Plan, request: String) -> laravel::Result<i64> {
+async fn save(target: WritableColumns, plan: Plan, request: String) -> laravel::Result<()> {
     let WritableColumns { mut space, stamp } = target;
     let Plan { states, events } = plan;
     update!(space {
         states: db::Json(states)
     })
     .await?;
-    let mut last = 0;
     for (kind, change) in events {
         let mut detail = json!(change);
         detail["configuration"] = json!(request);
@@ -235,8 +238,7 @@ async fn save(target: WritableColumns, plan: Plan, request: String) -> laravel::
             created_at: stamp.at,
         })
         .await?;
-        last = event.id;
         super::webhooks::space_event(event).await?;
     }
-    Ok(last)
+    Ok(())
 }

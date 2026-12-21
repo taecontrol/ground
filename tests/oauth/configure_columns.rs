@@ -27,6 +27,12 @@ async fn a_writer_can_set_up_a_board_and_retry_over_http_without_moving_cards(ap
         .await
         .assert_ok();
     let initial = board(&app, &mcp).await;
+    let hidden = super::space(&app, &owner, "members_only").await;
+    app.put(format!("/spaces/{hidden}/columns"))
+        .with_cookies_from(&owner)
+        .json(json!({"seen":[1,2,3],"order":[2,1,3]}))
+        .await
+        .assert_no_content();
     let input = json!({"space":space,"columns_version":initial["columns_version"],"columns":[
         {"id":1,"name":"Idea"},{"name":"Pitch","category":"pending"},{"id":2,"name":"Draft"},
         {"name":"Scheduled","category":"in_progress"},{"id":3,"name":"Published"}
@@ -34,6 +40,7 @@ async fn a_writer_can_set_up_a_board_and_retry_over_http_without_moving_cards(ap
     let saved = invoke(&app, &mcp, TOOL, input.clone()).await;
     assert!(saved["error"].is_null(), "{saved}");
     assert_eq!(saved["column_ids"], json!([1, 4, 2, 5, 3]));
+    assert_eq!(saved["columns_version"], format!("{space}:6"));
     let mut retry = input.clone();
     retry["columns"][0]["id"] = json!(1.0);
     retry.sort_all_objects();
