@@ -549,6 +549,7 @@ pub(super) async fn create(
     })
     .await?;
     citations::record(&note).await?;
+    super::search::index(&note).await?;
     let receipt = if let Some((key_digest, input_digest)) = digests {
         Some(
             create!(Receipt {
@@ -658,6 +659,7 @@ pub(super) async fn write_text(
     if body_changed {
         citations::record(note).await?;
     }
+    super::search::index(note).await?;
     super::changes::text(note).await?;
     Ok(true)
 }

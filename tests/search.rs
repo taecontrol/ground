@@ -189,3 +189,71 @@ async fn filters_intersect_and_only_current_untrashed_notes_contribute(app: Appl
         .assert_unprocessable();
     Ok(())
 }
+
+#[laravel::test]
+async fn search_and_citations_handle_stale_vectors_long_tokens_and_tsvector_overflow(
+    app: Application,
+) -> laravel::Result<()> {
+    let ana = support::community().await?;
+    let author = support::sign_in(&app, &ana).await;
+    let ops = space(&app, &author, "Operations", "open").await;
+
+    let long_word = format!("prefix{}", "a".repeat(2500));
+    let long_note = create(&app, &author, &ops, "Long token", &long_word, "long").await;
+    let indexed: Option<bool> = laravel::db::query!(
+        "SELECT search_vector IS NOT NULL AND search_vector_version = text_version FROM notes WHERE number = {long_note}"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(indexed, Some(true));
+    assert_eq!(
+        numbers(&search(&app, &author, &json!({"q":"prefixaaa"})).await),
+        [long_note]
+    );
+    assert_eq!(
+        numbers(&search(&app, &author, &json!({"q":&long_word[..200]})).await),
+        [long_note]
+    );
+
+    let mut huge = String::with_capacity(190_000);
+    for i in 0..12_000 {
+        huge.push_str("각각각각각각각각각각");
+        huge.push_str(&i.to_string());
+        huge.push(' ');
+    }
+    huge.push_str("needleword");
+    let overflow = create(&app, &author, &ops, "Overflow note", &huge, "big").await;
+    let is_null: Option<bool> =
+        laravel::db::query!("SELECT search_vector IS NULL FROM notes WHERE number = {overflow}")
+            .scalar()
+            .await?;
+    assert_eq!(is_null, Some(true));
+    assert_eq!(
+        numbers(&search(&app, &author, &json!({"q":"needleword"})).await),
+        [overflow]
+    );
+
+    let stale = create(&app, &author, &ops, "Rolling deploy", "Old text", "deploy").await;
+    laravel::db::query!(
+        "UPDATE notes SET title = 'Rolling updated', body = 'Fresh text', text_version = text_version + 1 WHERE number = {stale}"
+    )
+    .update()
+    .await?;
+    let cleared: Option<bool> = laravel::db::query!("SELECT search_vector IS NULL FROM notes WHERE number = {stale}")
+        .scalar()
+        .await?;
+    assert_eq!(cleared, Some(true));
+    assert_eq!(numbers(&search(&app, &author, &json!({"q":"fresh"})).await), [stale]);
+    let citable = app.get("/citable-notes?q=Rolling").with_cookies_from(&author).await;
+    citable.assert_ok();
+    assert!(
+        citable
+            .json()
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|item| item["number"] == stale)
+    );
+
+    Ok(())
+}

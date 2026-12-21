@@ -10,9 +10,13 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::access::{NoteOperation, NotePermit, Operation, Permit, Rule, SpaceRule};
 use crate::actions::{citations, notes, notes::cards::Assignee};
-use crate::models::{Community, Space, State};
+use crate::models::{Community, Note, Space, State};
 
 pub(super) mod agent;
+
+const MAX_LEXEME_BYTES: usize = 2000;
+const MAX_TSVECTOR_BYTES: usize = 900_000;
+const MAX_TSVECTOR_TOKENS: usize = 200_000;
 
 #[derive(Serialize)]
 pub struct FindNotes {
@@ -137,6 +141,7 @@ impl FindNotes {
             return Ok(hits);
         }
 
+        let vector_query = (!terms.words.is_empty()).then(|| tsquery(&terms.words));
         let mut rows = visible
             .filter(col("number").eq_if_some(terms.number))
             .filter(col("space_id").eq_if_some(self.space))
@@ -145,6 +150,8 @@ impl FindNotes {
             .filter(self.tag.as_deref().map(|tag| col("tags").json_contains(tag)))
             .filter(self.from.map(|from| col("due").ge(from)))
             .filter(self.to.map(|to| col("due").le(to)))
+            .filter((self.state.is_some() || category.is_some()).then(|| col("state").is_not_null()))
+            .filter(vector_query.map(|query| db::raw!("(search_vector IS NULL OR search_vector @@ {query}::tsquery)")))
             .order_by(col("text_at").desc())
             .order_by(col("number").desc())
             .select(["number", "space_id", "state", "title", "body", "tags"])
@@ -294,6 +301,119 @@ pub(super) fn fold(text: &str) -> String {
         .filter(|c| !is_combining_mark(*c))
         .flat_map(char::to_lowercase)
         .collect()
+}
+
+fn truncate_lexeme(token: &str) -> &str {
+    if token.len() <= MAX_LEXEME_BYTES {
+        token
+    } else {
+        &token[..token.floor_char_boundary(MAX_LEXEME_BYTES)]
+    }
+}
+
+fn index_payload(title: &str, body: &str, tags: &[String]) -> Option<String> {
+    let body = plain(body);
+    let mut tokens = BTreeSet::new();
+    let title_folded = fold(title);
+    let body_folded = fold(&body);
+    for token in words(&title_folded).chain(words(&body_folded)) {
+        tokens.insert(truncate_lexeme(token).to_owned());
+    }
+    for tag in tags {
+        let tag_folded = fold(tag);
+        for token in words(&tag_folded) {
+            tokens.insert(truncate_lexeme(token).to_owned());
+        }
+    }
+    if tokens.len() > MAX_TSVECTOR_TOKENS || tokens.iter().map(String::len).sum::<usize>() > MAX_TSVECTOR_BYTES {
+        return None;
+    }
+    Some(tokens.into_iter().collect::<Vec<_>>().join(" "))
+}
+
+pub(crate) async fn index(note: &Note) -> laravel::Result<()> {
+    let id = note.id;
+    let version = note.text_version;
+    match index_payload(&note.title, &note.body, &note.tags.0) {
+        Some(tokens) => {
+            db::query!(
+                "UPDATE notes
+                    SET search_vector = array_to_tsvector(string_to_array({tokens}::text, ' ')),
+                        search_vector_version = {version}
+                    WHERE id = {id} AND text_version = {version}"
+            )
+            .update()
+            .await?;
+        }
+        None => {
+            db::query!(
+                "UPDATE notes
+                    SET search_vector = NULL,
+                        search_vector_version = {version}
+                    WHERE id = {id} AND text_version = {version}"
+            )
+            .update()
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+pub(crate) async fn index_in(
+    db: &db::Connection,
+    id: Uuid,
+    version: i32,
+    title: &str,
+    body: &str,
+    tags: &[String],
+) -> laravel::Result<()> {
+    match index_payload(title, body, tags) {
+        Some(tokens) => {
+            db::query!(
+                db,
+                "UPDATE notes
+                    SET search_vector = array_to_tsvector(string_to_array({tokens}::text, ' ')),
+                        search_vector_version = {version}
+                    WHERE id = {id} AND text_version = {version}"
+            )
+            .update()
+            .await?;
+        }
+        None => {
+            db::query!(
+                db,
+                "UPDATE notes
+                    SET search_vector = NULL,
+                        search_vector_version = {version}
+                    WHERE id = {id} AND text_version = {version}"
+            )
+            .update()
+            .await?;
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn tsquery<I, S>(terms: I) -> String
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    let mut unique = BTreeSet::new();
+    for term in terms {
+        let token = truncate_lexeme(term.as_ref());
+        if !token.is_empty() {
+            unique.insert(token.to_owned());
+        }
+    }
+    unique
+        .into_iter()
+        .map(|token| {
+            let escaped = token.replace('\\', "\\\\").replace('\'', "''");
+            format!("'{escaped}':*")
+        })
+        .collect::<Vec<_>>()
+        .join(" & ")
 }
 
 fn excerpt(body: &str, offset: usize) -> String {

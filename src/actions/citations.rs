@@ -6,7 +6,7 @@ use laravel::stream::TryStreamExt;
 use serde::Serialize;
 
 use crate::access::{Operation, Permit, Rule};
-use crate::actions::search::fold;
+use crate::actions::search::{fold, tsquery};
 use crate::models::{Note, cited_in};
 
 const MOST_FOUND: usize = 20;
@@ -120,6 +120,15 @@ impl Operation for FindCitable {
             return Ok(Vec::new());
         };
         let numeric = typed.bytes().all(|b| b.is_ascii_digit());
+        let notes = if numeric {
+            let prefix = format!("{typed}%");
+            notes.filter(db::raw!("note.number::text LIKE {prefix}::text"))
+        } else {
+            let query = tsquery(&parts);
+            notes.filter(db::raw!(
+                "(note.search_vector IS NULL OR note.search_vector @@ {query}::tsquery)"
+            ))
+        };
         let mut preferred = Vec::new();
         let mut others = Vec::new();
         let mut rows = notes.cursor::<Citable>();
