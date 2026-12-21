@@ -61,6 +61,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
     const [announcement, announce] = useState('');
     const root = useRef<HTMLDivElement>(null);
     const ids = states.map((state) => state.id);
+    const lostColumn = draft && !ids.includes(draft.state);
     const { drag, layer, bindings, start } = useBoardDrag<Move>(ids, move, (item) =>
         focus(item.state, item.kind === 'card' ? item.number : undefined),
     );
@@ -79,7 +80,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
             preview.item.version === row.card.version;
         columns.get(moving ? preview.destination : row.card.value.state)?.push(row);
     }
-    const name = (id: number) => states.find((s) => s.id === id)![locale];
+    const name = (id: number) => states.find((s) => s.id === id)?.[locale] ?? '';
 
     function focus(id: number, number?: number) {
         window.requestAnimationFrame(() => {
@@ -92,7 +93,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
     }
 
     async function move(item: Move, destination: number) {
-        if (pending || !editable || item.state === destination) return;
+        if (pending || !editable || item.state === destination || !ids.includes(destination)) return;
         const column = item.kind === 'column';
         const stateName = name(destination);
         poll.stop();
@@ -261,14 +262,16 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                                 }
                             }}
                         >
-                            <IconButton
-                                icon="grip"
-                                label={fill(copy.moveColumn, { state: state[locale] })}
-                                aria-expanded={controls}
-                                className="size-[34px] cursor-grab touch-none hover:bg-hover aria-expanded:bg-hover max-md:size-11"
-                                onPointerDown={(e) => start(e, column)}
-                                onClick={() => setAction(controls ? null : column)}
-                            />
+                            {ids.length > 1 && (
+                                <IconButton
+                                    icon="grip"
+                                    label={fill(copy.moveColumn, { state: state[locale] })}
+                                    aria-expanded={controls}
+                                    className="size-[34px] cursor-grab touch-none hover:bg-hover aria-expanded:bg-hover max-md:size-11"
+                                    onPointerDown={(e) => start(e, column)}
+                                    onClick={() => setAction(controls ? null : column)}
+                                />
+                            )}
                             {!finished && !composing && draft?.status !== 'createCardUnknown' && (
                                 <IconButton
                                     icon="add"
@@ -399,7 +402,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                 >
                     {cardContent(title, assignee, due, !row.assignee_has_access)}
                 </button>
-                {editable && (
+                {editable && ids.length > 1 && (
                     <IconButton
                         icon="more"
                         data-move=""
@@ -426,6 +429,33 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                 <Message problem className="mx-6 mb-3 max-md:mx-3">
                     {error}
                 </Message>
+            )}
+            {editable && lostColumn && (
+                <div className="mx-6 mb-3 flex flex-wrap items-center gap-2 max-md:mx-3">
+                    {draft.status === 'createCardUnknown' ? (
+                        <NewCard
+                            label={draft.title}
+                            draft={draft}
+                            people={space.assignees}
+                            change={setDraft}
+                            cancel={() => closeDraft(draft.state)}
+                            submit={() => void create(draft)}
+                        />
+                    ) : (
+                        <>
+                            <span className="max-w-full truncate">{draft.title}</span>
+                            <span role="status">{copy.chooseState}</span>
+                            {states.map((state) => (
+                                <Button key={state.id} variant="soft" onClick={() => startCard(state.id)}>
+                                    {state[locale]}
+                                </Button>
+                            ))}
+                            <Button variant="ghost" onClick={() => closeDraft(draft.state)}>
+                                {copy.cancel}
+                            </Button>
+                        </>
+                    )}
+                </div>
             )}
             <div
                 {...bindings}
@@ -458,7 +488,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                 {lifted && renderCard(lifted, true)}
                 {liftedColumn && renderColumn(liftedColumn)}
             </div>
-            {(action?.kind === 'card' || action?.kind === 'conflict') && editable && (
+            {((action?.kind === 'card' && ids.length > 1) || action?.kind === 'conflict') && editable && (
                 <Dialog title={action.title} onClose={close} align="start">
                     {action.kind === 'card' ? (
                         <div className="mt-[23px] grid gap-[5px]">
@@ -475,7 +505,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                         <>
                             <p role="alert">{action.message}</p>
                             <DialogActions>
-                                {action.retry && (
+                                {action.retry && ids.includes(action.destination) && (
                                     <Button variant="ghost" onClick={() => move(action.retry!, action.destination)}>
                                         {fill(copy.moveTo, { state: name(action.destination) })}
                                     </Button>

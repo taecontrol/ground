@@ -8,6 +8,12 @@ import type { Copy } from '@/i18n/en';
 
 function told(line: HistoryLine, copy: Copy, community: string, locale: Locale, stateName: (id: number) => string) {
     if (line.kind === 'columns_reordered') return fill(copy.reordered, { order: line.to.map(stateName).join(' → ') });
+    if (line.kind === 'state_deleted') {
+        const from = line.from[locale];
+        return line.to
+            ? fill(copy.deletedStateMoved, { from, to: line.to[locale] })
+            : fill(copy.deletedState, { from });
+    }
     if (line.kind === 'state_added' || line.kind === 'state_edited') {
         const label = (state: CardState) =>
             fill(copy.stateWithCategory, { name: state[locale], category: columnCategories(copy)[state.category] });
@@ -88,6 +94,11 @@ export function HistoryList({
 }) {
     const { copy, locale } = useLocale();
 
+    const names = new Map(states.map((state) => [state.id, state[locale]]));
+    for (const line of lines) {
+        if (line.kind === 'state_deleted') names.set(line.from.id, line.from[locale]);
+    }
+
     return (
         <ol>
             {lines.map((line, place) => {
@@ -107,13 +118,7 @@ export function HistoryList({
                                     <AgentBadge writer={{ kind: 'agent' }} />{' '}
                                 </>
                             )}
-                            {told(
-                                line,
-                                copy,
-                                community,
-                                locale,
-                                (id) => states.find((s) => s.id === id)?.[locale] ?? String(id),
-                            )}
+                            {told(line, copy, community, locale, (id) => names.get(id) ?? String(id))}
                             <div className="mt-1 text-[13px] text-sub">{day(line.at, locale)}</div>
                         </div>
                     </li>

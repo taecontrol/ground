@@ -67,7 +67,8 @@ function Choice<T extends Option>({
 }) {
     const { copy, locale } = useLocale();
     const [adding, setAdding] = useState(false);
-    const name = !selection ? copy.chooseAssignee : 'kind' in selection ? selection.name : selection[locale];
+    const placeholder = id === 'card-state' ? copy.chooseState : copy.chooseAssignee;
+    const name = !selection ? placeholder : 'kind' in selection ? selection.name : selection[locale];
     const category = selection && 'category' in selection && columnCategories(copy)[selection.category];
     const agent = selection && 'kind' in selection && selection.kind === 'agent';
 
@@ -75,8 +76,8 @@ function Choice<T extends Option>({
         if (!option) {
             return (
                 <>
-                    <Icon name="user" className="mx-0.5 size-5 shrink-0 text-blue" />
-                    <span className="text-blue">{copy.chooseAssignee}</span>
+                    {id !== 'card-state' && <Icon name="user" className="mx-0.5 size-5 shrink-0 text-blue" />}
+                    <span className="text-blue">{placeholder}</span>
                 </>
             );
         }
@@ -280,8 +281,8 @@ export function NoteCard({ space, note, history, inbox }: Props) {
     const [reference, setReference] = useReferenceEdit(note.number);
     const [missing, setMissing] = useState(false);
     const [held, setHeld] = useState<Card | null>(null);
-    const [added, setAdded] = useState<CardState[]>([]);
-    const states = added.length > note.states.length ? added : note.states;
+    const [local, setLocal] = useState<{ base: CardState[]; states: CardState[] } | null>(null);
+    const states = local?.base === note.states ? local.states : note.states;
     const [saved, setSaved] = useState<Card | null>(null);
     const [pending, setPending] = useState<Change | null>(null);
     const [problem, setIssue] = useState<Issue | null>(null);
@@ -292,7 +293,7 @@ export function NoteCard({ space, note, history, inbox }: Props) {
     const card = note.can_write && reference && !current.value ? reference.base : current;
     const data = note.can_write && draft ? draft : card.value;
     const editable = note.can_write && !issue?.conflict;
-    const state = (id: number) => states.find((s) => s.id === id)!;
+    const state = (id: number) => states.find((s) => s.id === id);
     const assignees = note.assignees;
     const lostAccess =
         !!data?.assignee &&
@@ -370,7 +371,7 @@ export function NoteCard({ space, note, history, inbox }: Props) {
             focus(result.conflict ? '[aria-describedby="card-conflict"]' : returnFocus ? target : null, () => {
                 reset(reply.ok ? change : undefined);
                 setPending(null);
-                setAdded(result.states);
+                setLocal({ base: note.states, states: result.states });
                 if (!result.superseded) setSaved(result.current);
                 if (result.conflict) {
                     setHeld(result.current);
@@ -440,9 +441,13 @@ export function NoteCard({ space, note, history, inbox }: Props) {
         issue?.edit.change.kind === 'state';
     const conflict = issue?.conflict;
     const intent = pending ?? issue?.edit.change;
+    const available = intent?.kind !== 'state' || !!state(intent.state);
     function applyLabel() {
         if (!card.value) return copy.turnIntoCard;
-        if (intent?.kind === 'state') return fill(copy.moveTo, { state: state(intent.state)[locale] });
+        if (intent?.kind === 'state') {
+            const target = state(intent.state);
+            return target ? fill(copy.moveTo, { state: target[locale] }) : copy.chooseState;
+        }
         if (intent?.kind === 'remove') return copy.turnIntoNote;
         if (intent?.kind === 'date') return fill(copy.setDue, { date: dueDate(intent.due, locale) });
         if (intent?.kind === 'reference')
@@ -483,14 +488,14 @@ export function NoteCard({ space, note, history, inbox }: Props) {
                                             : {
                                                   space,
                                                   created: ({ id, states }) => {
-                                                      setAdded(states);
+                                                      setLocal({ base: note.states, states });
                                                       if (draft) setDraft({ ...draft, state: id });
                                                       else submit({ kind: 'state', state: id });
                                                   },
                                               }
                                     }
                                     label={copy.cardState}
-                                    selection={state(data.state)}
+                                    selection={state(data.state) ?? null}
                                     options={states}
                                     choose={
                                         editable
@@ -561,6 +566,7 @@ export function NoteCard({ space, note, history, inbox }: Props) {
                             <div className="flex flex-wrap items-center gap-1 pt-2 pb-1">
                                 <Button
                                     variant="primary"
+                                    disabled={!state(draft.state)}
                                     onClick={() => {
                                         if (reference?.error) {
                                             root.current?.querySelector<HTMLInputElement>('#card-reference')?.focus();
@@ -608,19 +614,24 @@ export function NoteCard({ space, note, history, inbox }: Props) {
                                         >
                                             {!card.value ? copy.keepNote : finished ? copy.keepDone : copy.keepCard}
                                         </Button>
-                                        {(!card.value
-                                            ? !inbox && intent?.kind !== 'remove'
-                                            : intent?.kind !== 'create') && (
-                                            <Button variant="ghost" aria-describedby="card-conflict" onClick={resolve}>
-                                                {applyLabel()}
-                                            </Button>
-                                        )}
+                                        {available &&
+                                            (!card.value
+                                                ? !inbox && intent?.kind !== 'remove'
+                                                : intent?.kind !== 'create') && (
+                                                <Button
+                                                    variant="ghost"
+                                                    aria-describedby="card-conflict"
+                                                    onClick={resolve}
+                                                >
+                                                    {applyLabel()}
+                                                </Button>
+                                            )}
                                     </div>
                                 </div>
                             ) : (
                                 <div tabIndex={-1} id="card-error">
                                     <Message problem>{copy[issue.error ?? 'cardFailed']}</Message>
-                                    {issue.error !== 'cardInvalid' && (
+                                    {available && issue.error !== 'cardInvalid' && (
                                         <Button onClick={() => void save(issue.edit)}>
                                             {issue.error === 'saveNoteFirst' ? applyLabel() : copy.retryCard}
                                         </Button>

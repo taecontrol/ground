@@ -328,7 +328,8 @@ impl NoteOperation for ListVersions {
 
     async fn perform(self, permit: NotePermit<Self>) -> laravel::Result<History> {
         let note = permit.note();
-        let states = permit.space().states.0.clone();
+        let mut states = permit.space().states.0.clone();
+        states.extend(super::spaces::states::deleted(note.space_id).await?);
         let cards = cards::history(note).await?;
         let requests = super::attention::history(note).await?;
         let person = permit.actor().member_id;

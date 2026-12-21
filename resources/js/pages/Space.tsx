@@ -134,6 +134,11 @@ export default function Space() {
     const [view, setView] = useContext(SpaceView)!;
     const current = view?.space === space.id ? view : null;
     const tab = current?.tab ?? 'notes';
+    const filters = current?.tab === 'list' ? current.filters : {};
+    const activeFilters =
+        filters.state && !space.states.some((s) => String(s.id) === filters.state)
+            ? { ...filters, state: undefined }
+            : filters;
     function selectView(next: 'notes' | 'board' | 'list') {
         if (next === tab) return;
         if (next === 'notes') setView(null);
@@ -402,7 +407,7 @@ export default function Space() {
                                 <CardFilters
                                     cards={cards}
                                     states={space.states}
-                                    filters={current.filters}
+                                    filters={activeFilters}
                                     setFilters={(filters) => setView({ ...current, filters })}
                                 />
                             )}
@@ -425,7 +430,7 @@ export default function Space() {
                                 <CardList
                                     cards={cards}
                                     states={space.states}
-                                    filters={current.filters}
+                                    filters={activeFilters}
                                     openNote={openNote}
                                 />
                             </>

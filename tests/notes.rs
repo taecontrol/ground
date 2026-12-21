@@ -1348,3 +1348,41 @@ async fn opening_a_note_resolves_authors_and_assignees_who_left_a_members_only_s
 
     Ok(())
 }
+
+#[laravel::test]
+async fn a_recorded_deletion_reserves_the_state_number_and_creation_request(app: Application) -> laravel::Result<()> {
+    use app::models::{Change, Client, ColumnCategory, SpaceEvent, SpaceEventKind, State};
+
+    let a = acme(&app).await?;
+    let request = Uuid::new_v4();
+    let from = State {
+        id: 4,
+        category: ColumnCategory::Pending,
+        en: "Review".into(),
+        es: "Review".into(),
+        request: Some(request),
+    };
+    join(&app, &a.li, &a.billing).await;
+    SpaceEvent::record(
+        a.billing.parse().unwrap(),
+        SpaceEventKind::StateDeleted,
+        a.li_id,
+        Client::Web,
+        None,
+        Some(Change::DeletedState {
+            from,
+            to: None,
+            position: 3,
+        }),
+    )
+    .await?;
+    let url = format!("/spaces/{}/states", a.billing);
+    let add = |id: Uuid| {
+        app.put(&url).with_cookies_from(&a.marta).json(json!({
+            "change":{"kind":"add", "name":"Review", "request":id, "category":"pending"}
+        }))
+    };
+    add(request).await.assert_status(409);
+    assert_eq!(add(Uuid::new_v4()).await.json()["id"], 5);
+    Ok(())
+}
