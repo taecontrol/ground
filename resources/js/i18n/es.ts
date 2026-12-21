@@ -669,7 +669,6 @@ export const es: Copy = {
     searchHint: 'Prueba con una palabra, una etiqueta o un número como #142.',
     searchFailed: 'No se pudo completar la búsqueda.',
     previewFailed: 'No se pudo abrir esta nota.',
-    backToSearch: 'Volver a los resultados',
     openNote: 'Abrir nota',
     searchChoose: 'Elegir',
     searchClear: 'Borrar',

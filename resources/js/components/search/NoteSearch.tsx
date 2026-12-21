@@ -1,5 +1,5 @@
-import { Link } from '@inertiajs/react';
-import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { router } from '@inertiajs/react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
@@ -8,9 +8,7 @@ import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import { SearchFilters } from './SearchFilters';
-import { fold, useSearch, type Hit, type Preview, type Query, type Results } from './search';
-
-const NoteBody = lazy(() => import('./NoteBody'));
+import { fold, useSearch, type Hit, type Query } from './search';
 
 export function NoteSearch() {
     const { copy } = useLocale();
@@ -67,90 +65,19 @@ export function NoteSearch() {
 interface Selection {
     number?: number;
     offset?: number;
-    open?: boolean;
-}
-
-function SearchDialog({ close }: { close: () => void }) {
-    const { copy } = useLocale();
-    const [query, setQuery] = useState<Query>({ q: '' });
-    const [expanded, setExpanded] = useState(false);
-    const [selected, select] = useState<Selection>();
-    const { data, choices, preview, retry, reading, open, back } = useSearch(query);
-    const number = reading ?? preview?.number;
-    return (
-        <Dialog
-            align="start"
-            width="search"
-            title={copy.searchNotes}
-            onBack={reading === undefined ? undefined : back}
-            onClose={close}
-        >
-            {number !== undefined ? (
-                <Reader
-                    number={number}
-                    data={preview?.note}
-                    retry={preview?.missing || reading === undefined ? undefined : retry}
-                    close={close}
-                    back={back}
-                    returning={reading === undefined}
-                />
-            ) : (
-                <SearchList
-                    data={data}
-                    choices={choices}
-                    retry={retry}
-                    query={query}
-                    change={(next) => {
-                        select(undefined);
-                        setQuery(next);
-                    }}
-                    expanded={expanded}
-                    toggle={() => setExpanded(!expanded)}
-                    selected={selected}
-                    select={select}
-                    open={(number) => {
-                        select({ number });
-                        open(number);
-                    }}
-                    close={close}
-                />
-            )}
-        </Dialog>
-    );
+    open?: 'queued' | 'failed';
 }
 
 const header =
     'flex h-[68px] shrink-0 items-center gap-2 border-b border-rule pr-3 pl-[22px] max-md:h-16 max-md:gap-1 max-md:pr-2 max-md:pl-[18px]';
 const status = 'px-[22px] pt-7 pb-8 text-center';
 
-interface ListProps {
-    data?: Results | null;
-    choices?: Results | null;
-    retry: () => void;
-    query: Query;
-    change: (query: Query) => void;
-    expanded: boolean;
-    toggle: () => void;
-    selected?: Selection;
-    select: (selection?: Selection) => void;
-    open: (number: number) => void;
-    close: () => void;
-}
-
-function SearchList({
-    data,
-    choices,
-    retry,
-    query,
-    change,
-    expanded,
-    toggle,
-    selected,
-    select,
-    open,
-    close,
-}: ListProps) {
+function SearchDialog({ close }: { close: () => void }) {
     const { copy } = useLocale();
+    const [query, setQuery] = useState<Query>({ q: '' });
+    const [expanded, setExpanded] = useState(false);
+    const [selected, select] = useState<Selection>();
+    const { data, choices, retry } = useSearch(query);
     const input = useRef<HTMLInputElement>(null);
     const list = useRef<HTMLDivElement>(null);
     const hits = data?.hits ?? [];
@@ -167,14 +94,31 @@ function SearchList({
         [query.q],
     );
 
-    useLayoutEffect(() => {
-        input.current?.focus({ preventScroll: true });
-    }, []);
+    function change(next: Query) {
+        select(undefined);
+        setQuery(next);
+    }
+
+    const open = useCallback(
+        (number: number) => {
+            const target = { number };
+            select(target);
+            router.visit('/notes/' + number, {
+                onSuccess: close,
+                onNetworkError: () => {
+                    select((current) => (current === target ? { number, open: 'failed' } : current));
+                    return false;
+                },
+            });
+        },
+        [close],
+    );
+
     useLayoutEffect(() => {
         if (data === undefined || !selected) return;
-        if (selected.open && active !== undefined) {
+        if (selected.open === 'queued' && active !== undefined) {
             open(active);
-        } else if (selected.open || selected.offset !== undefined || selected.number !== active) {
+        } else if (selected.open === 'queued' || selected.offset !== undefined || selected.number !== active) {
             select(active === undefined ? undefined : { number: active });
         }
     }, [active, data, open, select, selected]);
@@ -189,7 +133,7 @@ function SearchList({
             event.preventDefault();
             if (active !== undefined) open(active);
             else if (data === null) retry();
-            else if (!data && !blank) select({ ...selected, open: true });
+            else if (!data && !blank) select({ ...selected, open: 'queued' });
         }
         if (!blank && data !== null && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
             event.preventDefault();
@@ -200,7 +144,7 @@ function SearchList({
     }
 
     return (
-        <>
+        <Dialog align="start" width="search" title={copy.searchNotes} onClose={close}>
             <div
                 className={cn(
                     header,
@@ -239,12 +183,15 @@ function SearchList({
                 )}
                 <IconButton icon="close" className="size-11" label={copy.close} onClick={close} />
             </div>
+            {selected?.open === 'failed' && active !== undefined && (
+                <Failure retry={() => open(active)} message={copy.previewFailed} />
+            )}
             <div className="min-h-0 overflow-y-auto overscroll-contain">
                 <SearchFilters
                     query={query}
                     choices={choices}
                     expanded={expanded}
-                    toggle={toggle}
+                    toggle={() => setExpanded(!expanded)}
                     change={change}
                     clear={() => {
                         change({ q: query.q });
@@ -314,7 +261,7 @@ function SearchList({
                     </span>
                 </footer>
             )}
-        </>
+        </Dialog>
     );
 }
 
@@ -356,64 +303,14 @@ const ResultText = memo(function ResultText({ hit, terms, space }: { hit: Hit; t
     );
 });
 
-interface ReaderProps {
-    number: number;
-    back: () => void;
-    close: () => void;
-    data?: Preview | null;
-    retry?: () => void;
-    returning: boolean;
-}
-
-function Reader({ number, back, close, data, retry, returning }: ReaderProps) {
-    const { copy } = useLocale();
-    const headerRef = useRef<HTMLDivElement>(null);
-    useLayoutEffect(() => headerRef.current?.querySelector('button')?.focus(), []);
-    return (
-        <>
-            <div className={cn(header, 'pl-3')} ref={headerRef}>
-                <Button variant="link" className="px-2" onClick={back} aria-busy={returning}>
-                    <Icon name="back" />
-                    {copy.backToSearch}
-                </Button>
-                <IconButton className="ml-auto size-11" icon="close" label={copy.close} onClick={close} />
-            </div>
-            {data === null ? (
-                <Failure message={copy.previewFailed} retry={retry} />
-            ) : !data ? (
-                <p role="status" className={status}>
-                    {copy.searchingNotes}
-                </p>
-            ) : (
-                <article className="min-h-0 overflow-y-auto px-[30px] pt-6 pb-12 wrap-anywhere max-md:px-[22px]">
-                    <div className="flex flex-wrap items-center gap-3 text-[14px] font-medium text-sub">
-                        <span>{data.space}</span>
-                        <code>#{number}</code>
-                        {data.finished && copy.searchDone}
-                    </div>
-                    <h2 className="mt-2 mb-4 text-[26px] leading-tight font-bold tracking-[-0.02em]">
-                        <Link href={'/notes/' + number} onClick={close} className="hover:text-blue hover:underline">
-                            {data.title || copy.untitled}
-                        </Link>
-                    </h2>
-                    <Suspense fallback={<p>{copy.searchingNotes}</p>}>
-                        <NoteBody note={data} />
-                    </Suspense>
-                    {data.tags.length > 0 && <p className="mt-7 text-[14px]">{data.tags.join(' · ')}</p>}
-                </article>
-            )}
-        </>
-    );
-}
-
-function Failure({ message, retry }: { message: string; retry?: () => void }) {
+function Failure({ message, retry }: { message: string; retry: () => void }) {
     const { copy } = useLocale();
     return (
         <div className="m-4 flex flex-wrap items-center gap-2">
             <Message problem className="min-w-48 flex-1">
                 {message}
             </Message>
-            {retry && <Button onClick={retry}>{copy.fileTryAgain}</Button>}
+            <Button onClick={retry}>{copy.fileTryAgain}</Button>
         </div>
     );
 }

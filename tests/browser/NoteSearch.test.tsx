@@ -1,39 +1,37 @@
+import { router } from '@inertiajs/react';
 import { flushSync } from 'react-dom';
-import { expect, test, vi } from 'vite-plus/test';
+import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { NoteSearch } from '@/components/search/NoteSearch';
 import { enter, render } from './render';
 import { send } from '@/lib/api';
 
 vi.mock('@/lib/api', () => ({ send: vi.fn() }));
 
-test('quick navigation waits for the current query and returns to the selected result and then the draft', async () => {
-    const notes = [142, 87].map((number) => ({
-        number,
-        title: 'Invoice ' + number,
-        body: 'Payment terms',
-        tags: [],
-        citations: [],
-        space: 'sales',
-        finished: false,
-    }));
-    const results = (hits: typeof notes) => ({
-        ok: true,
-        status: 200,
-        body: { hits, spaces: { sales: { name: 'Sales', states: [] } }, tags: [], assignees: {} },
-    });
-    const refresh = Promise.withResolvers<{ ok: boolean; status: number; body: (typeof notes)[number] }>();
-    const returning = Promise.withResolvers<ReturnType<typeof results>>();
+const notes = [142, 87].map((number) => ({
+    number,
+    title: 'Invoice ' + number,
+    excerpt: 'Payment terms',
+    tags: [],
+    space: 'sales',
+    finished: false,
+}));
+const results = (hits: typeof notes) => ({
+    ok: true,
+    status: 200,
+    body: { hits, spaces: { sales: { name: 'Sales', states: [] } }, tags: [], assignees: {} },
+});
+
+test('Enter waits for the current results and opens the selected note page directly', async () => {
+    const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
+    onTestFinished(() => visit.mockRestore());
     const ready = Promise.withResolvers<ReturnType<typeof results>>();
-    const searches = [ready.promise, returning.promise];
-    const previews = [Promise.resolve({ ok: true, status: 200, body: notes[1] }), refresh.promise];
     vi.mocked(send).mockImplementation(async (method, url, data) => {
         if (method === 'post' && url === '/note-search') {
             const { q } = data as { q: string };
             if (q === '#142') return results([notes[0]]);
-            if (q === 'inv') return searches.shift() ?? results(notes);
+            if (q === 'inv') return ready.promise;
             return results([]);
         }
-        if (method === 'get' && url === '/note-search/87') return previews.shift()!;
         return { ok: false, status: 404, body: null };
     });
     const key = (key: string, ctrlKey = false) =>
@@ -65,39 +63,46 @@ test('quick navigation waits for the current query and returns to the selected r
     key('k', true);
     const input = container.querySelector<HTMLInputElement>('[role=combobox]')!;
     expect(document.activeElement).toBe(input);
-    enter(input, '#142');
-    await expect.poll(() => container.querySelector('[aria-selected=true]')?.id).toBe('result-142');
-    enter(input, 'inv');
-    key('ArrowDown');
-    key('Enter');
-    ready.resolve(results(notes));
-    await vi.waitFor(() => expect(container.querySelector('article .tiptap')?.textContent).toBe('Payment terms'), {
-        timeout: 3000,
-    });
-    expect(container.querySelector('article h2')?.textContent).toBe('Invoice 87');
-    expect(container.querySelector('article h2 a')?.getAttribute('href')).toBe('/notes/87');
-    const dialog = container.querySelector('dialog')!;
-    const article = dialog.querySelector('article')!;
-    flushSync(() => {
-        document.dispatchEvent(new Event('visibilitychange'));
-    });
-    expect(dialog.querySelector('article')).toBe(article);
-    refresh.resolve({ ok: true, status: 200, body: { ...notes[1], title: 'Updated invoice' } });
-    await vi.waitFor(() => expect(article.querySelector('h2')?.textContent).toBe('Updated invoice'));
-    flushSync(() => {
-        dialog.dispatchEvent(new Event('cancel', { cancelable: false }));
-        dialog.close();
-    });
-    await vi.waitFor(() => expect(dialog.open).toBe(true));
-    expect(dialog.querySelector('article')).toBe(article);
-    returning.resolve(results(notes));
-    await vi.waitFor(() => expect(container.querySelector('[aria-selected=true]')?.id).toBe('result-87'));
-    expect(document.activeElement).toBe(container.querySelector('[role=combobox]'));
-    expect((document.activeElement as HTMLInputElement).value).toBe('inv');
     escape();
     expect(document.activeElement).toBe(draft);
     expect(window.getSelection()?.anchorNode).toBe(draft.firstChild);
     expect(window.getSelection()?.anchorOffset).toBe(3);
+    key('k', true);
+    const search = container.querySelector<HTMLInputElement>('[role=combobox]')!;
+    enter(search, '#142');
+    await expect.poll(() => container.querySelector('[aria-selected=true]')?.id).toBe('result-142');
+    enter(search, 'inv');
+    key('ArrowDown');
+    key('Enter');
+    expect(visit).not.toHaveBeenCalled();
+    ready.resolve(results(notes));
+    await vi.waitFor(() => expect(visit).toHaveBeenCalledExactlyOnceWith('/notes/87', expect.anything()));
+});
+
+test('clicking a refreshed result keeps the query available for retry if the note page fails to load', async () => {
+    const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
+    onTestFinished(() => visit.mockRestore());
+    const refresh = Promise.withResolvers<ReturnType<typeof results>>();
+    vi.mocked(send).mockResolvedValue(results(notes));
+    const { container } = render(<NoteSearch />);
+    flushSync(() => container.querySelector<HTMLButtonElement>('button')!.click());
+    const input = container.querySelector<HTMLInputElement>('[role=combobox]')!;
+    enter(input, 'invoice');
+    await expect.poll(() => container.querySelector('#result-87')?.textContent).toContain('Invoice');
+    const row = container.querySelector<HTMLElement>('#result-87')!;
+    vi.mocked(send).mockReturnValueOnce(refresh.promise);
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(container.querySelector('#result-87')).toBe(row);
+    refresh.resolve(results([notes[0], { ...notes[1], title: 'Updated invoice' }]));
+    await expect.poll(() => row.textContent).toContain('Updated invoice');
+    flushSync(() => row.click());
+    expect(visit).toHaveBeenCalledExactlyOnceWith('/notes/87', expect.anything());
+    flushSync(() => visit.mock.lastCall![1]!.onNetworkError!(new Error('offline')));
+    expect(container.querySelector('[role=alert]')).toBeTruthy();
+    expect(input.value).toBe('invoice');
+    flushSync(() => container.querySelector<HTMLButtonElement>('[role=alert] + button')!.click());
+    expect(visit).toHaveBeenNthCalledWith(2, '/notes/87', expect.anything());
+    expect(container.querySelector('[role=alert]')).toBeNull();
 });
 
 test('rapid typing debounces search requests and preserves the prefetch cache', async () => {

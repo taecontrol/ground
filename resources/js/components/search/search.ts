@@ -40,13 +40,12 @@ export interface Results {
     assignees: Record<string, Assignee>;
 }
 
-type Reply = { query: Query; results: Results | null } | { number: number; note: Preview | null; missing: boolean };
+interface Reply {
+    query: Query;
+    results: Results | null;
+}
 
-async function fetchSearch(request: Query | number, signal: AbortSignal): Promise<Reply> {
-    if (typeof request === 'number') {
-        const reply = await send<Preview>('get', '/note-search/' + request, undefined, {}, signal);
-        return { number: request, note: reply.ok ? reply.body : null, missing: reply.status === 404 };
-    }
+async function fetchSearch(request: Query, signal: AbortSignal): Promise<Reply> {
     const reply = await send<Results>(
         'post',
         '/note-search',
@@ -60,7 +59,6 @@ async function fetchSearch(request: Query | number, signal: AbortSignal): Promis
 }
 
 export function useSearch(query: Query) {
-    const [reading, readNote] = useState<number>();
     const [debounced, setDebounced] = useState(query);
     const previousQ = useRef(query.q);
     useEffect(() => {
@@ -73,30 +71,20 @@ export function useSearch(query: Query) {
         const timer = window.setTimeout(() => setDebounced(query), SEARCH_DEBOUNCE_MS);
         return () => window.clearTimeout(timer);
     }, [query]);
-    const request = reading ?? debounced;
     const [last, setLast] = useState<Reply>();
     const [attempt, setAttempt] = useState(0);
     useVisiblePoll(
-        request,
+        debounced,
         attempt,
-        (signal) => fetchSearch(request, signal),
+        (signal) => fetchSearch(debounced, signal),
         (reply) => {
             setLast(reply);
-            return Boolean('note' in reply ? reply.note : reply.results);
+            return Boolean(reply.results);
         },
     );
-    const list = last && 'results' in last ? last : undefined;
-    const preview = last && 'note' in last ? last : undefined;
     return {
-        reading,
-        open: (number: number) => {
-            setLast(undefined);
-            readNote(number);
-        },
-        back: () => readNote(undefined),
-        data: list?.query === query ? list.results : undefined,
-        choices: list?.results,
-        preview,
+        data: last?.query === query ? last.results : undefined,
+        choices: last?.results,
         retry: () => {
             setLast(undefined);
             setDebounced(query);
