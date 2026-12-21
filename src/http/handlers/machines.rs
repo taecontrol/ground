@@ -83,12 +83,13 @@ pub async fn download(request: Request) -> laravel::Result<Response> {
     let response = if request.header("origin").is_some_and(|origin| origin != issuer()) {
         Response::new(StatusCode::FORBIDDEN)
     } else if let Some(ticket) = transfer_ticket(&request)
-        && let Transfer::Download { number, file } = *ticket.transfer()
+        && let Transfer::Download { number, file, revision } = *ticket.transfer()
     {
         let attachment = db::transaction(async |_| {
             if let Some(permit) = ticket.redeem().await?
                 && let Some((_, note)) = permit.read_note(number).await?
                 && let Some(attachment) = crate::actions::attachments::active(&note, file).await?
+                && attachment.restorations == revision.unwrap_or_default()
                 && !permit.expired()
             {
                 return Ok(Some(attachment));

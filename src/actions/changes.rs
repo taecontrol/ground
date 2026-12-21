@@ -36,6 +36,13 @@ struct Entry<'a> {
     detail: Value,
 }
 
+pub(super) fn public_kind(kind: &str) -> &str {
+    match kind {
+        "file_restored" => "file_added",
+        other => other,
+    }
+}
+
 impl Entry<'_> {
     async fn record(self, note: &Note) -> laravel::Result<i64> {
         let position = next_position().await?;
@@ -45,7 +52,7 @@ impl Entry<'_> {
                 author:self.author, client:self.client, at:self.at, group_key:self.group, detail:db::Json(self.detail)
             })
             .await?;
-        super::webhooks::note(note.space_id, self.kind, note.number).await?;
+        super::webhooks::note(note.space_id, public_kind(self.kind), note.number).await?;
         Ok(position)
     }
 }

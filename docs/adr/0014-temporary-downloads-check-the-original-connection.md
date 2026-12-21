@@ -1,7 +1,7 @@
 # ADR-0014: Temporary downloads check the original connection
 
 Date: 2026-12-19
-Status: Accepted
+Status: Accepted. [ADR 0021](0021-removing-a-file-ends-its-temporary-links.md) limits a link to one revision of the attachment.
 
 ## Context
 

@@ -124,10 +124,18 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, mut result: Value) ->
                 return Ok(Output::Ready(invalid(result, "cursor")));
             }
             result["file"] = metadata;
-            result["file"]["download"] = json!(permit.transfer_url(Transfer::Download { number, file: id })?);
+            result["file"]["download"] = json!(permit.transfer_url(Transfer::Download {
+                number,
+                file: id,
+                revision: (file.restorations > 0).then_some(file.restorations),
+            })?);
             return Ok(Output::Ready(result));
         }
-        let revision = URL_SAFE_NO_PAD.encode(secrets::digest(&format!("file:{}:{id}", permit.agent())));
+        let mut key = format!("file:{}:{id}", permit.agent());
+        if file.restorations > 0 {
+            key.push_str(&format!(":{}", file.restorations));
+        }
+        let revision = URL_SAFE_NO_PAD.encode(secrets::digest(&key));
         return Ok(Output::File(FilePage {
             result,
             args: args.clone(),

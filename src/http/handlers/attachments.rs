@@ -50,12 +50,23 @@ pub(super) fn serve(attachment: Attachment) -> laravel::Result<Response> {
         .with_header("cache-control", "private, no-store"))
 }
 
+#[laravel::query]
+pub struct Removal {
+    #[default]
+    pub revision: i32,
+}
+
 pub async fn destroy(
     session: Session,
     Authenticated(person): Authenticated<Person>,
     Params((number, attachment)): Params<(i64, Uuid)>,
+    Query(removal): Query<Removal>,
 ) -> laravel::Result<Response> {
-    let remove = RemoveFile { number, attachment };
+    let remove = RemoveFile {
+        number,
+        attachment,
+        revision: removal.revision,
+    };
     access::execute_on_note(Evidence::of(&person, &session), remove).await?;
 
     Ok(Response::new(StatusCode::NO_CONTENT))

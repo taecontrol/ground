@@ -38,7 +38,7 @@ A **pause** stops an agent until its owner resumes it. A **block** stops it unti
 
 **Attachment**: a file of up to 25 MB kept with a note, outside its text. The interface calls it a file. Removing it from the note keeps it stored until the note is purged.
 
-A **temporary download link** lets anyone who has it read one large attachment for up to five minutes. Ground checks the original agent connection and access to the note on every request.
+A **temporary download link** lets anyone who has it read one large attachment for up to five minutes. Ground checks the original agent connection, access to the note and the attachment revision on every request. Removing the file ends the link for good.
 
 A **temporary upload link** lets anyone with the link submit a file for up to 15 minutes. The agent specifies the note, filename and SHA-256 digest. Ground checks the bytes and the original agent connection's write access to the note. [Retries add no duplicate](adr/0015-upload-links-bind-one-file-to-one-note.md).
 
