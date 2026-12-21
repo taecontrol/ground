@@ -103,18 +103,22 @@ async fn a_bad_response_cannot_pair_text_with_another_texts_vector(_app: Applica
 
 #[laravel::test]
 async fn a_misconfigured_provider_cannot_send_text_elsewhere() {
-    for (provider, url, key) in [
-        ("locla", "http://127.0.0.1/embeddings", "unused"),
-        ("local", "", "unused"),
-        ("local", "https://203.0.113.42/v1/embeddings", "unused"),
-        ("openrouter", "", ""),
+    let local = "http://127.0.0.1/embeddings";
+    for (provider, url, model, key) in [
+        ("locla", local, "model", "unused"),
+        ("local", "", "model", "unused"),
+        ("local", "https://203.0.113.42/v1/embeddings", "model", "unused"),
+        ("local", local, "   ", "unused"),
+        ("openrouter", "", "", ""),
+        ("openrouter", "", "", "   "),
+        ("openrouter", "", "", "test-key\n"),
     ] {
         let app = app::testing::configure()
             .with_envs([
                 ("SEMANTIC_SEARCH_ENABLED", "true"),
                 ("AI_EMBEDDINGS_PROVIDER", provider),
                 ("LOCAL_EMBEDDINGS_URL", url),
-                ("LOCAL_EMBEDDINGS_MODEL", "local-model"),
+                ("LOCAL_EMBEDDINGS_MODEL", model),
                 ("OPENROUTER_API_KEY", key),
             ])
             .create();

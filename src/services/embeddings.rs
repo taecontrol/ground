@@ -83,12 +83,20 @@ impl Embeddings {
         payload["input"] = self.texts.into();
         let (request, model, dimensions) = match settings.provider.as_str() {
             "openrouter" => {
-                let key = settings.openrouter_key.as_deref().ok_or(Error::Configuration)?;
+                let key = settings
+                    .openrouter_key
+                    .as_deref()
+                    .filter(|key| !key.is_empty() && key.bytes().all(|b| b.is_ascii_graphic()))
+                    .ok_or(Error::Configuration)?;
                 payload["provider"] = json!({"data_collection": "deny"});
                 (HTTP.post(OPENROUTER_URL).token(key), OPENROUTER_MODEL, Some(1536))
             }
             "local" => {
-                let model = settings.local_model.as_deref().ok_or(Error::Configuration)?;
+                let model = settings
+                    .local_model
+                    .as_deref()
+                    .filter(|name| !name.is_empty() && name.trim() == *name && !name.contains(char::is_control))
+                    .ok_or(Error::Configuration)?;
                 let url = settings.local_url.as_deref().ok_or(Error::Configuration)?;
                 (local(url).await?, model, None)
             }
