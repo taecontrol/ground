@@ -642,7 +642,6 @@ export const en = {
     searchHint: 'Try a word, a tag or a number like #142.',
     searchFailed: 'Could not complete the search.',
     previewFailed: 'Could not open this note.',
-    backToSearch: 'Back to results',
     openNote: 'Open note',
     searchChoose: 'Choose',
     searchClear: 'Clear',
