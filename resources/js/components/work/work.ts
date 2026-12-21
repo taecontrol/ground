@@ -31,6 +31,7 @@ export function useWork(person: number, initial?: Work) {
         setPrev(seeded);
         if (seeded) setData(seeded);
     }
+    const [deferred] = useState(() => seeded !== undefined);
     const [attempt, setAttempt] = useState(0);
     useVisiblePoll(
         person,
@@ -49,7 +50,7 @@ export function useWork(person: number, initial?: Work) {
             setData(fresh);
             return !!fresh;
         },
-        seeded !== undefined && attempt === 0,
+        deferred && attempt === 0,
     );
     return {
         data,

@@ -15,9 +15,13 @@ pub async fn show(
     request: Request,
 ) -> laravel::Result<Page> {
     let evidence = Evidence::of(&person, &session);
-    if request.header("x-inertia-partial-component") == Some("Home")
-        && request.header("x-inertia-partial-data").is_some()
-    {
+    let partial = request.header("x-inertia-partial-component") == Some("Home")
+        && request.header("x-inertia-partial-data").is_some();
+    let prefetch = [request.header("purpose"), request.header("sec-purpose")]
+        .into_iter()
+        .flatten()
+        .any(|value| value.to_ascii_lowercase().contains("prefetch"));
+    if partial || prefetch {
         let standing = access::execute(evidence, OwnStanding).await?;
         return Ok(inertia::render(
             "Home",

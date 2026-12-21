@@ -128,6 +128,15 @@ async fn work_includes_unjoined_open_spaces_and_forgets_revoked_spaces_and_trash
         .assert_inertia()
         .component("Work")
         .missing_flash("work");
+    app.get("/work")
+        .with_cookies_from(&a.li)
+        .header("x-inertia", "true")
+        .header("x-inertia-version", &version)
+        .header("purpose", "prefetch")
+        .await
+        .assert_inertia()
+        .component("Work")
+        .missing_flash("work");
     let private = space(&app, &a.marta, "Partners", "members_only").await;
     app.post(format!("/spaces/{private}/people"))
         .with_cookies_from(&a.marta)

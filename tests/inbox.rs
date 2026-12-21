@@ -490,5 +490,14 @@ async fn withdrawing_a_question_ends_its_draft_even_when_the_assignment_stays(ap
         .assert_inertia()
         .component("Home")
         .missing_flash("inbox");
+    app.get("/")
+        .with_cookies_from(&a.li)
+        .header("x-inertia", "true")
+        .header("x-inertia-version", &version)
+        .header("purpose", "prefetch")
+        .await
+        .assert_inertia()
+        .component("Home")
+        .missing_flash("inbox");
     Ok(())
 }
