@@ -62,16 +62,20 @@ async fn approve(app: &Application, owner: &TestResponse, ticket: &str, agent: i
     params["code"].to_string()
 }
 
+fn token_form(client: &str, code: &str, destination: &str, verifier: &str) -> Value {
+    json!({
+        "grant_type": "authorization_code",
+        "client_id": client,
+        "redirect_uri": CALLBACK,
+        "code": code,
+        "code_verifier": verifier,
+        "resource": resource(destination)
+    })
+}
+
 async fn exchange(app: &Application, client: &str, code: &str, destination: &str, verifier: &str) -> TestResponse {
     app.post("/oauth/token")
-        .form([
-            ("grant_type", "authorization_code"),
-            ("client_id", client),
-            ("redirect_uri", CALLBACK),
-            ("code", code),
-            ("code_verifier", verifier),
-            ("resource", &resource(destination)),
-        ])
+        .form(token_form(client, code, destination, verifier))
         .await
 }
 
@@ -96,6 +100,14 @@ async fn discovery_and_registration_do_not_grant_access(app: Application) -> lar
     let metadata = app.get("/.well-known/oauth-authorization-server").await;
     metadata.assert_ok();
     assert_eq!(metadata.json()["code_challenge_methods_supported"], json!(["S256"]));
+    app.post("/oauth/register")
+        .json(json!({
+            "redirect_uris": [CALLBACK],
+            "token_endpoint_auth_method": "private_key_jwt",
+            "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"]
+        }))
+        .await
+        .assert_status(400);
     let client = register(&app).await;
     call(&app, &client).await.assert_status(401);
     app.get(authorize(&client, "mcp")).await.assert_redirect();
@@ -163,6 +175,41 @@ async fn connect(app: &Application, owner: &TestResponse, client: &str, agent: i
     token.assert_ok();
     assert!(token.json().get("refresh_token").is_none());
     token.json()["access_token"].as_str().unwrap().to_owned()
+}
+
+#[laravel::test]
+async fn public_exchange_rejects_client_authentication_without_consuming_the_code(
+    app: Application,
+) -> laravel::Result<()> {
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let agent = create_agent(&app, &owner).await;
+    let client = register(&app).await;
+    let ticket = prompt(&app, &owner, &client, "mcp").await;
+    let code = approve(&app, &owner, &ticket, agent).await;
+    let grant = token_form(&client, &code, "mcp", VERIFIER);
+    for field in ["client_assertion", "client_assertion_type", "client_secret"] {
+        let mut form = grant.clone();
+        form[field] = json!("unsupported");
+        let rejected = app.post("/oauth/token").form(form).await;
+        rejected.assert_status(400);
+        assert_eq!(rejected.json()["error"], "invalid_client");
+    }
+    for (scheme, challenge) in [
+        ("Basic", r#"Basic realm="Ground""#),
+        ("Bearer", "Bearer"),
+        ("Negotiate", "Negotiate"),
+    ] {
+        let rejected = app
+            .post("/oauth/token")
+            .header("authorization", format!("{scheme} YTpi"))
+            .form(&grant)
+            .await;
+        rejected.assert_status(401);
+        assert_eq!(rejected.json()["error"], "invalid_client");
+        assert_eq!(rejected.header("www-authenticate"), Some(challenge));
+    }
+    app.post("/oauth/token").form(grant).await.assert_ok();
+    Ok(())
 }
 
 #[laravel::test]

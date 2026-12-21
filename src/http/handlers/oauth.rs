@@ -60,7 +60,7 @@ fn body<'a>(request: &'a Request, kind: &str) -> Option<&'a [u8]> {
 pub async fn register(request: Request) -> laravel::Result<Response> {
     let Some(info) = body(&request, "application/json")
         .and_then(|b| serde_json::from_slice::<Metadata>(b).ok())
-        .filter(|m| m.valid() && m.client_id.is_none())
+        .filter(Metadata::valid_registration)
     else {
         return Ok(error("invalid_client_metadata"));
     };
@@ -224,6 +224,12 @@ pub async fn decide(
 struct Grant {
     grant_type: String,
     client_id: String,
+    #[serde(default)]
+    client_assertion: String,
+    #[serde(default)]
+    client_assertion_type: String,
+    #[serde(default)]
+    client_secret: String,
     redirect_uri: String,
     code: String,
     code_verifier: String,
@@ -231,11 +237,36 @@ struct Grant {
 }
 
 pub async fn token(request: Request) -> laravel::Result<Response> {
+    if request.headers().contains_key("authorization") {
+        let Some(scheme) = request
+            .header("authorization")
+            .and_then(|header| header.split_ascii_whitespace().next())
+            .filter(|scheme| {
+                scheme
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b))
+            })
+        else {
+            return Ok(error("invalid_client"));
+        };
+        let challenge = if scheme.eq_ignore_ascii_case("basic") {
+            r#"Basic realm="Ground""#
+        } else {
+            scheme
+        };
+        return Ok(error("invalid_client")
+            .with_status(StatusCode::UNAUTHORIZED)
+            .with_header("www-authenticate", challenge));
+    }
     let Some(input) =
         body(&request, "application/x-www-form-urlencoded").and_then(|b| serde_urlencoded::from_bytes::<Grant>(b).ok())
     else {
         return Ok(error("invalid_request"));
     };
+    if !input.client_assertion.is_empty() || !input.client_assertion_type.is_empty() || !input.client_secret.is_empty()
+    {
+        return Ok(error("invalid_client"));
+    }
     if input.grant_type != "authorization_code" {
         return Ok(error("unsupported_grant_type"));
     }
