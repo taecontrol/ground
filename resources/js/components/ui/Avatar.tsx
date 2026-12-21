@@ -45,39 +45,32 @@ export function MemberAvatar({
         'bg-blush text-red',
         'bg-sky text-deep',
     ];
-    const id = m.id;
     const sizeClass = {
         30: 'size-[30px] rounded-[9px] text-[11px]',
         38: 'size-[38px] rounded-[11px] text-[14px]',
         52: 'size-[52px] rounded-[15px] text-[19px]',
     }[size];
-    if (!m.agent)
-        return (
-            <span
-                aria-hidden
-                className={cn(
-                    sizeClass,
-                    'inline-grid shrink-0 place-items-center rounded-full font-semibold',
-                    colors[id % 6],
-                )}
-            >
-                {initials(m.name)}
-            </span>
-        );
     return (
-        <svg aria-hidden viewBox="0 0 40 40" className={cn(sizeClass, 'shrink-0')} fill="none">
-            <rect width="40" height="40" className={['fill-night', 'fill-action', 'fill-field'][id % 3]} />
-            <g transform={['rotate(-30 20 20)', 'rotate(0 20 20)', 'rotate(28 20 20)'][id % 3]}>
-                {[0, 1, 2].map((i) => (
-                    <path
-                        key={i}
-                        className={['fill-white', 'fill-mint', 'fill-amber'][id % 3]}
-                        fillOpacity={[0.52, 0.78, 1][i]}
-                        transform={'translate(0 ' + i * -5 + ')'}
-                        d="M7 25 20 18 33 25 20 32Z"
-                    />
-                ))}
-            </g>
-        </svg>
+        <span
+            aria-hidden
+            className={cn(
+                sizeClass,
+                'inline-grid shrink-0 place-items-center font-semibold',
+                m.agent
+                    ? 'relative bg-sky text-deep group-data-[expanded]:bg-surface'
+                    : ['rounded-full', colors[m.id % colors.length]],
+            )}
+        >
+            {initials(m.name)}
+            {m.agent && (
+                <svg
+                    viewBox="0 0 20 20"
+                    className="absolute -right-[8%] -bottom-[8%] size-[42%] rounded-full bg-field text-white ring-[1.5px] ring-white"
+                >
+                    <path fill="currentColor" d="m3 8 7-4 7 4-7 4Z" />
+                    <path stroke="currentColor" fill="none" strokeWidth="1.7" d="m3 11 7 4 7-4" />
+                </svg>
+            )}
+        </span>
     );
 }
