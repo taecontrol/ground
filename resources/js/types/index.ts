@@ -112,7 +112,13 @@ export type SpacePanel =
     | 'leaving'
     | 'trash';
 
+export interface CardCounts {
+    active: number;
+    trash: number;
+}
+
 export interface ShownSpace extends ListedSpace {
+    state_counts?: Record<number, CardCounts>;
     assignees: Assignee[];
     states: CardState[];
     is_admin: boolean;

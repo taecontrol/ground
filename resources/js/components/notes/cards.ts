@@ -1,7 +1,7 @@
 import { router } from '@inertiajs/react';
 import type { Copy } from '@/i18n/en';
 import { send } from '@/lib/api';
-import type { Card, CardRevision, CardState, CardValues, NoteRow } from '@/types';
+import type { Card, CardCounts, CardRevision, CardState, CardValues, NoteRow } from '@/types';
 
 export type CardRow = NoteRow & { card: { value: CardValues } };
 
@@ -29,6 +29,7 @@ type Answer =
 
 export type SavedState = { id: number; states: CardState[] };
 type StateChange =
+    | { kind: 'delete'; seen: CardState; destination: CardState | null; counts: CardCounts }
     | { kind: 'add'; request: string; name: string; category: CardState['category'] }
     | { kind: 'edit'; seen: CardState; name: string | null; category: CardState['category'] };
 

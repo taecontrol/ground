@@ -29,6 +29,7 @@ pub trait SpaceOperation: Sized + Send {
     fn perform(self, permit: SpacePermit<Self>) -> impl Future<Output = laravel::Result<Self::Output>> + Send;
 }
 
+#[derive(Clone)]
 pub struct Reached {
     pub space: Space,
     pub people: Vec<i64>,

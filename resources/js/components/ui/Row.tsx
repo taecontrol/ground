@@ -61,3 +61,21 @@ export function GridRow({ children, className, ...props }: ComponentPropsWithout
         </li>
     );
 }
+
+export function ChoiceRow({ children, ...props }: ComponentPropsWithoutRef<'input'>) {
+    return (
+        <label className="relative flex cursor-pointer">
+            <input {...props} type="radio" className="peer absolute inset-0 z-1 size-full cursor-pointer opacity-0" />
+            <span className="flex min-h-12 w-full items-center gap-2 rounded-button px-2.5 py-2 text-[16px] font-medium inset-ring-1 inset-ring-edge peer-checked:bg-sky peer-checked:text-deep peer-checked:inset-ring-2 peer-checked:inset-ring-blue peer-hover:bg-tint peer-checked:peer-hover:bg-sky peer-focus-visible:outline-2 peer-focus-visible:-outline-offset-4 peer-focus-visible:outline-focus">
+                {children}
+                <span aria-hidden="true" className="flex size-5 shrink-0 items-center justify-center">
+                    {props.checked ? (
+                        <Icon name="check" className="size-5 text-blue" />
+                    ) : (
+                        <span className="size-4 rounded-full border-[1.5px] border-sub" />
+                    )}
+                </span>
+            </span>
+        </label>
+    );
+}

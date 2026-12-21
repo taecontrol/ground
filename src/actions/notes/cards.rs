@@ -423,6 +423,22 @@ impl NoteOperation for UpdateCard {
     }
 }
 
+pub(in crate::actions) async fn move_all(
+    permit: &crate::access::SpacePermit<crate::actions::spaces::states::SaveState>,
+    from: i32,
+    state: i32,
+) -> laravel::Result<()> {
+    loop {
+        let mut cards = permit.cards_in(from).await?.peekable();
+        if cards.peek().is_none() {
+            return Ok(());
+        }
+        for mut card in cards {
+            write(&mut card, Change::State { state }).await?;
+        }
+    }
+}
+
 async fn write(target: &mut WritableNote, change: Change) -> laravel::Result<bool> {
     let WritableNote { note, reached, stamp } = target;
     if note.state.is_none() != matches!(change, Change::Create { .. }) {

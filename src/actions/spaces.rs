@@ -291,6 +291,8 @@ pub struct Shown {
     pub agents: Vec<agents::InSpace>,
     pub candidates: Option<Vec<Candidate>>,
     pub history: Option<Vec<HistoryLine>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub state_counts: Option<HashMap<i32, states::CardCounts>>,
     pub trash_count: Option<u64>,
     pub trash: Option<Vec<trash::Trashed>>,
 }
@@ -384,6 +386,11 @@ impl SpaceOperation for ShowSpace {
                 vec![]
             },
             states: permit.space().states.0.clone(),
+            state_counts: if on_list && self.panel == Some(Panel::Settings) {
+                Some(states::counts(self.space).await?)
+            } else {
+                None
+            },
             space: Listed::of(permit.space()),
             is_admin: permit.actor().is_admin,
             on_list,

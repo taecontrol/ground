@@ -135,6 +135,23 @@ impl NotePermit<crate::actions::notes::cards::UpdateCard> {
     }
 }
 
+impl super::SpacePermit<crate::actions::spaces::states::SaveState> {
+    pub(crate) async fn cards_in(&self, state: i32) -> laravel::Result<impl Iterator<Item = WritableNote>> {
+        let notes = Note::query()
+            .filter(Note::space_id.eq(self.space().id) & Note::state.eq(state))
+            .order_by(Note::id.asc())
+            .limit(50)
+            .lock_for_update()
+            .get()
+            .await?;
+        Ok(notes.into_iter().map(|note| WritableNote {
+            note,
+            reached: self.reached().clone(),
+            stamp: super::NoteStamp::web(Stamp::by(self.actor(), laravel::now().timestamp())),
+        }))
+    }
+}
+
 impl AgentPermit {
     pub(crate) fn readable_spaces(&self) -> db::Builder {
         self.list_spaces().select(["s.id"])
