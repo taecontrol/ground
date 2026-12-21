@@ -413,6 +413,17 @@ async fn a_large_file_link_expires_and_stops_working_when_its_connection_is_revo
     range.assert_header("referrer-policy", "no-referrer");
     assert!(range.header("cache-control").unwrap().contains("no-store"));
     app.get(format!("{first}x")).await.assert_not_found();
+    db::table("attachments")
+        .filter(col("id").eq(file))
+        .update(db::values! {restorations:1})
+        .await?;
+    app.get(&first).header("range", "bytes=5-").await.assert_not_found();
+    app.delete(format!("/notes/{number}/attachments/{file}"))
+        .with_cookies_from(&owner)
+        .await
+        .assert_status(409);
+    let first = link().await;
+    app.get(&first).await.assert_ok();
     app.travel(5.minutes());
     app.get(&first).await.assert_not_found();
     let next = link().await;

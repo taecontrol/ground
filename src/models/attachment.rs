@@ -15,6 +15,8 @@ pub struct Attachment {
     pub added_client: String,
     #[serde(skip)]
     pub added_credential: Option<i64>,
+    #[default]
+    pub restorations: i32,
     pub removed_at: Option<Timestamp>,
     pub removed_by: Option<i64>,
     pub removed_client: Option<Client>,

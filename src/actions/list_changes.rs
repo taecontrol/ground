@@ -172,7 +172,7 @@ impl Row {
         if self.kind.as_deref() != Some("note_purged") {
             by["client"] = json!(self.client);
         }
-        let mut line = json!({"space":self.space,"number":self.number,"kind":self.kind,"by":by,"at":self.at});
+        let mut line = json!({"space":self.space,"number":self.number,"kind":self.kind.as_deref().map(super::changes::public_kind),"by":by,"at":self.at});
         if let Some(detail) = &self.detail {
             for (key, value) in &detail.0 {
                 line[key] = value.clone();

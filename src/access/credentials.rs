@@ -31,6 +31,8 @@ pub(crate) enum Transfer {
     Download {
         number: i64,
         file: Uuid,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        revision: Option<i32>,
     },
     Upload {
         number: i64,

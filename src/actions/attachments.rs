@@ -117,6 +117,7 @@ impl NoteOperation for AttachFile {
 }
 
 pub struct RemoveFile {
+    pub revision: i32,
     pub number: i64,
     pub attachment: Uuid,
 }
@@ -138,6 +139,9 @@ impl NoteOperation for RemoveFile {
             .first()
             .await?
             .ok_or(Refusal::NotFound)?;
+        if attachment.restorations != self.revision {
+            return Err(laravel::abort(409));
+        }
         if attachment.removed_at.is_some() {
             return Ok(());
         }
