@@ -32,12 +32,12 @@ export function CopyableLink({ url, className, onDone }: { url: string; classNam
                 </p>
             )}
             <DialogActions>
+                <Button variant="ghost" onClick={onDone}>
+                    {copy.done}
+                </Button>
                 <Button variant="primary" aria-live="polite" onClick={() => void copyLink()}>
                     <Icon name={result === 'copied' ? 'check' : 'copy'} />
                     {result === 'copied' ? copy.copied : copy.copyLink}
-                </Button>
-                <Button variant="ghost" onClick={onDone}>
-                    {copy.done}
                 </Button>
             </DialogActions>
         </>

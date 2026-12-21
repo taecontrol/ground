@@ -80,11 +80,11 @@ export function RenamePasskey({ passkey, value, onChange, onDone, children }: Pr
                 />
                 {children}
                 <DialogActions className="mt-[19px]">
-                    <Button variant="primary" pendingAnnouncement={copy.save} onClick={save}>
-                        {copy.save}
-                    </Button>
                     <Button variant="ghost" onClick={() => void onDone()}>
                         {copy.cancel}
+                    </Button>
+                    <Button variant="primary" pendingAnnouncement={copy.save} onClick={save}>
+                        {copy.save}
                     </Button>
                 </DialogActions>
             </Dialog>

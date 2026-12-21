@@ -134,19 +134,21 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onStep
                     className="absolute top-(--inset) left-(--inset) m-0 max-md:top-[30px]"
                 />
                 {stage === 'confirm' && (
-                    <DialogActions>
-                        <Button variant="primary" pendingAnnouncement={copy.confirming} onClick={confirm}>
-                            {copy.useKey}
-                        </Button>
+                    <>
                         {declined && (
                             <p className="mt-2 text-[15px] max-md:text-[14px]" role="status">
                                 {copy.nothingChanged}
                             </p>
                         )}
-                        <Button variant="ghost" onClick={() => onClose()}>
-                            {copy.cancel}
-                        </Button>
-                    </DialogActions>
+                        <DialogActions>
+                            <Button variant="ghost" onClick={() => onClose()}>
+                                {copy.cancel}
+                            </Button>
+                            <Button variant="primary" pendingAnnouncement={copy.confirming} onClick={confirm}>
+                                {copy.useKey}
+                            </Button>
+                        </DialogActions>
+                    </>
                 )}
                 {stage === 'where' && (
                     <div className="mt-[23px] mb-3 grid gap-2.5">
@@ -194,10 +196,10 @@ export function AddPasskey({ link, replacing, onLink, onAdded, onUnclear, onStep
                             </Message>
                         )}
                         <DialogActions>
+                            <Back onPress={() => go('here')} />
                             <Button variant="primary" pendingAnnouncement={copy.confirming} onClick={create}>
                                 {copy.createKey}
                             </Button>
-                            <Back onPress={() => go('here')} />
                         </DialogActions>
                     </>
                 )}

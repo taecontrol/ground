@@ -235,13 +235,13 @@ function SigningKey({
                     {copy.copyKeyFailed}
                 </p>
             )}
-            <DialogActions className="mt-5 grid grid-cols-[3fr_2fr] gap-3">
-                <Button variant="primary" aria-live="polite" onClick={copyKey}>
+            <DialogActions className="mt-5 gap-3">
+                <Button variant="outline" className="grow" onClick={close}>
+                    {copy.done}
+                </Button>
+                <Button variant="primary" className="grow" aria-live="polite" onClick={copyKey}>
                     <Icon name={result === 'copied' ? 'check' : 'copy'} />
                     {result === 'copied' ? copy.copied : copy.copyKey}
-                </Button>
-                <Button variant="outline" onClick={close}>
-                    {copy.done}
                 </Button>
             </DialogActions>
         </Dialog>

@@ -3,7 +3,9 @@ import * as api from '@/lib/api';
 import { copyText } from '@/lib/clipboard';
 import { flushSync } from 'react-dom';
 import { expect, onTestFinished, test, vi } from 'vite-plus/test';
+import { page, userEvent } from 'vite-plus/test/browser';
 import { Directory } from '@/components/people/Directory';
+import { InviteDialog } from '@/components/people/Invite';
 import { enter, render } from './render';
 import type { Listing } from '@/types';
 
@@ -159,6 +161,27 @@ test('agent actions keep focus on the control or return it to the list after del
     expect(request).toHaveBeenCalledTimes(3);
 });
 
+test('the invitation keeps Done followed by Copy on the same row after copying', async () => {
+    const link = { url: 'https://acme.example/invite#example', expires_at: '2026-12-27T12:00:00Z' };
+    render(<InviteDialog link={link} onClose={vi.fn()} />);
+    const done = page.getByRole('button', { name: 'Done' }).element() as HTMLButtonElement;
+    const copy = page.getByRole('button', { name: 'Copy link' }).element();
+    function checkRow() {
+        const left = done.getBoundingClientRect();
+        const right = copy.getBoundingClientRect();
+        expect(left.top).toBe(right.top);
+        expect(left.right).toBeLessThan(right.left);
+    }
+    checkRow();
+    done.focus();
+    await userEvent.tab();
+    expect(document.activeElement).toBe(copy);
+    vi.mocked(copyText).mockResolvedValueOnce(true);
+    await userEvent.keyboard('{Enter}');
+    await expect.element(page.getByRole('button', { name: 'Copied' })).toBeVisible();
+    checkRow();
+});
+
 test('client instructions and optional Codex approvals copy separately', async () => {
     const { container, click } = directory();
     const clipboard = vi.mocked(copyText).mockResolvedValueOnce(false).mockResolvedValueOnce(true);
@@ -207,7 +230,13 @@ test('the owner can copy the signing key before closing the dialog and the key d
     expect(change).toHaveBeenLastCalledWith('post', '/members/2/webhook', { url: 'https://hooks.example.org/events' }, [
         'listing',
     ]);
-    expect(button('Copy key').getBoundingClientRect().top).toBe(button('Done').getBoundingClientRect().top);
+    const copy = button('Copy key');
+    const done = button('Done');
+    expect(copy.getBoundingClientRect().top).toBe(done.getBoundingClientRect().top);
+    expect(copy.getBoundingClientRect().left).toBeGreaterThan(done.getBoundingClientRect().right);
+    container.querySelector('dialog')!.style.width = '280px';
+    copy.style.fontSize = done.style.fontSize = '28px';
+    expect(copy.getBoundingClientRect().top).toBeGreaterThan(done.getBoundingClientRect().bottom);
     vi.mocked(copyText).mockResolvedValueOnce(true);
     click('Copy key');
     await expect.poll(() => container.textContent).toContain('Copied');
