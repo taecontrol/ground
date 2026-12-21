@@ -7,7 +7,9 @@ import type { SharedProps } from '@/types';
 
 export default function Work() {
     const { copy } = useLocale();
-    const { person, is_admin, work } = usePage<SharedProps & { is_admin: boolean; work: WorkData }>().props;
+    const page = usePage<SharedProps & { is_admin: boolean }>();
+    const { person, is_admin } = page.props;
+    const work = page.flash.work as WorkData | undefined;
     return (
         <Inside admin={is_admin} fills>
             <Head title={copy.work + ' · Ground'} />

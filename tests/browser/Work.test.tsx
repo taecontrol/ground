@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vite-plus/test';
+import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { WorkList } from '@/components/work/WorkList';
 import type { Work } from '@/components/work/work';
 import { send, refresh } from '@/lib/api';
@@ -107,6 +107,37 @@ test('Work renders initial page data without an immediate fetch and refreshes on
     expect(container.querySelectorAll('li')).toHaveLength(3);
     expect(send).not.toHaveBeenCalled();
     vi.mocked(send).mockResolvedValue({ ok: true, status: 200, body: { person: 1, spaces, rows: rows.slice(0, 1) } });
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(container.querySelectorAll('li')).toHaveLength(1));
+    expect(send).toHaveBeenCalledTimes(1);
+});
+
+test('Work opened in a hidden tab refreshes immediately when first shown', async () => {
+    vi.mocked(send).mockClear();
+    let hidden = true;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    onTestFinished(() => {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    });
+    const initial: Work = {
+        person: 1,
+        spaces: spaces.map((s) => ({ ...s, purpose: null, visibility: s.visibility as 'open' | 'members_only' })),
+        rows: rows.map((r) => ({
+            ...r,
+            category: 'pending' as const,
+            own_agent: 'own_agent' in r && Boolean(r.own_agent),
+            assignee: { ...r.assignee, kind: r.assignee.kind as 'person' | 'agent' },
+            by: { ...r.by, kind: r.by.kind as 'person' | 'agent' },
+        })),
+    };
+    const { container } = render(<WorkList person={1} initial={initial} />);
+    expect(send).not.toHaveBeenCalled();
+    vi.mocked(send).mockResolvedValue({
+        ok: true,
+        status: 200,
+        body: { person: 1, spaces: spaces.slice(0, 1), rows: rows.slice(2, 3) },
+    });
+    hidden = false;
     document.dispatchEvent(new Event('visibilitychange'));
     await vi.waitFor(() => expect(container.querySelectorAll('li')).toHaveLength(1));
     expect(send).toHaveBeenCalledTimes(1);

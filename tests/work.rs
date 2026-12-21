@@ -111,12 +111,23 @@ async fn work_includes_unjoined_open_spaces_and_forgets_revoked_spaces_and_trash
     let public = assign(&app, &a.marta, &a.billing, a.li_id).await;
     let before = work(&app, &a.li).await;
     assert_eq!(before["rows"][0]["number"], public);
+    let page = app.get("/work").with_cookies_from(&a.li).await;
+    page.assert_header("cache-control", "private, no-store");
+    let version = page.assert_inertia().component("Work").page().version.clone();
+    page.assert_inertia()
+        .component("Work")
+        .missing("work")
+        .flash("work", before.clone());
     app.get("/work")
         .with_cookies_from(&a.li)
+        .header("x-inertia", "true")
+        .header("x-inertia-version", &version)
+        .header("x-inertia-partial-component", "Work")
+        .header("x-inertia-partial-data", "spaces")
         .await
         .assert_inertia()
         .component("Work")
-        .equals("work", before.clone());
+        .missing_flash("work");
     let private = space(&app, &a.marta, "Partners", "members_only").await;
     app.post(format!("/spaces/{private}/people"))
         .with_cookies_from(&a.marta)
@@ -135,5 +146,44 @@ async fn work_includes_unjoined_open_spaces_and_forgets_revoked_spaces_and_trash
         .await
         .assert_successful();
     assert_eq!(work(&app, &a.li).await["rows"], json!([]));
+    Ok(())
+}
+
+#[laravel::test]
+async fn work_filters_same_state_id_by_each_spaces_category(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let shipping = space(&app, &a.marta, "Shipping", "open").await;
+    for (target, category) in [(&a.billing, "in_progress"), (&shipping, "finished")] {
+        let added = app
+            .put(format!("/spaces/{target}/states"))
+            .with_cookies_from(&a.marta)
+            .json(json!({"change":{"kind":"add","request":Uuid::new_v4(),"name":"Review","category":category}}))
+            .await;
+        added.assert_ok();
+        assert_eq!(added.json()["id"], 4);
+    }
+    let active = app
+        .post(format!("/spaces/{}/notes", a.billing))
+        .with_cookies_from(&a.marta)
+        .json(json!({"request":Uuid::new_v4(),"opening":Uuid::new_v4(),"title":"Active review","body":"Still open","tags":[],"card":{"state":4,"assignee":a.li_id}}))
+        .await;
+    active.assert_ok();
+    let active_number = active.json()["number"].as_i64().unwrap();
+    app.post(format!("/spaces/{shipping}/notes"))
+        .with_cookies_from(&a.marta)
+        .json(json!({"request":Uuid::new_v4(),"opening":Uuid::new_v4(),"title":"Closed review","body":"Already done","tags":[],"card":{"state":4,"assignee":a.li_id}}))
+        .await
+        .assert_ok();
+
+    let listed = work(&app, &a.li).await;
+    assert_eq!(listed["rows"].as_array().unwrap().len(), 1);
+    assert_eq!(listed["rows"][0]["number"], active_number);
+    assert_eq!(listed["rows"][0]["category"], "in_progress");
+    app.get("/work")
+        .with_cookies_from(&a.li)
+        .await
+        .assert_inertia()
+        .component("Work")
+        .flash("work", listed);
     Ok(())
 }

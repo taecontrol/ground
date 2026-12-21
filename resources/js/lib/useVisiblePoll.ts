@@ -12,7 +12,7 @@ export function useVisiblePoll<T>(
     useEffect(() => {
         let controller: AbortController;
         let timer: number;
-        let delayed = defer;
+        let delayed = defer && !document.hidden;
         function stop() {
             controller?.abort();
             window.clearTimeout(timer);

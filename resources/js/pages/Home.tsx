@@ -14,13 +14,13 @@ import type { NewLink, SharedProps } from '@/types';
 interface Props extends SharedProps {
     is_admin: boolean;
     alone: boolean;
-    inbox: InboxData;
 }
 
 export default function Home() {
     const { copy } = useLocale();
     const page = usePage<Props>();
-    const { community, is_admin: admin, alone, person, inbox } = page.props;
+    const { community, is_admin: admin, alone, person } = page.props;
+    const inbox = page.flash.inbox as InboxData | undefined;
     const [welcome] = useState(page.flash.welcome === true);
     const [link, setLink] = useState<NewLink | null>(null);
     const [failed, setFailed] = useState(false);
