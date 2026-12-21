@@ -199,9 +199,9 @@ export const en = {
     hookPaused: 'Ground will send only new changes once {name} is active again.',
     hookScope: 'Ground sends every change in the Spaces you can read, including open Spaces you haven’t joined.',
     agentScope:
-        'Ground sends every change in the Spaces {name} can read ({count} today). Deliveries adjust automatically as access changes.',
+        'Ground sends {name} only new assignments, requests for attention and replies to requests the agent helped make.',
     hookSummary: 'Send changes from Spaces you can read',
-    hookAgentSummary: 'Send changes from Spaces {name} can read',
+    hookAgentSummary: 'Send assignments, requests and replies to {name}',
     hookPayload:
         'Each signed event includes the change type, Space ID and note number if there is one. It never includes note text.',
     hookRecovery: 'If you lose the signing key, remove the webhook and create it again.',

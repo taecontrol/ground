@@ -202,9 +202,9 @@ export const es: Copy = {
     hookScope:
         'Ground envía cada cambio en los Espacios que puedes leer, incluso los abiertos a los que no te has unido.',
     agentScope:
-        'Ground envía cada cambio de los Espacios que {name} puede leer (hoy son {count}). Los envíos se ajustan a su acceso.',
+        'Ground solo avisa a {name} cuando le asignan trabajo, le piden atención o responden a una solicitud en la que participó.',
     hookSummary: 'Enviar cambios de los Espacios que puedes leer',
-    hookAgentSummary: 'Enviar cambios de los Espacios que {name} puede leer',
+    hookAgentSummary: 'Enviar asignaciones, solicitudes y respuestas a {name}',
     hookPayload:
         'Cada aviso firmado incluye el tipo de cambio, el ID del Espacio y, si corresponde, el número de nota. Nunca incluye el texto.',
     hookRecovery: 'Si pierdes la clave de firma, elimina el webhook y vuelve a crearlo.',

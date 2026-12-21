@@ -21,7 +21,7 @@ export function MemberWebhook({ member, hook, agent }: { member: number; hook: W
     const [saving, setSaving] = useState(false);
     const path = '/members/' + member + '/webhook';
     const reload = agent ? ['listing'] : ['webhook'];
-    const fields = { name: agent?.name ?? '', count: String(agent?.grants?.length ?? 0) };
+    const fields = { name: agent?.name ?? '' };
     const reason =
         agent &&
         (!agent.connections?.length

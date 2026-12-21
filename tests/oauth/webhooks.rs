@@ -81,6 +81,122 @@ async fn pending(hook: &Value) -> laravel::Result<Vec<(String, Option<i64>)>> {
         .await
 }
 
+async fn assign(app: &Application, owner: &TestResponse, space: &str, agent: i64) -> i64 {
+    let response = app
+        .post(format!("/spaces/{space}/notes"))
+        .with_cookies_from(owner)
+        .json(
+            json!({"opening":Uuid::new_v4(),"request":Uuid::new_v4(),"title":"Review terms","body":"Monthly","tags":[],
+            "card":{"state":1,"assignee":agent}}),
+        )
+        .await;
+    response.assert_ok();
+    response.json()["number"].as_i64().unwrap()
+}
+
+async fn delivery(hook: &Value) -> laravel::Result<Uuid> {
+    db::table("webhook_deliveries")
+        .filter(col("webhook_id").eq(Uuid::parse_str(hook["id"].as_str().unwrap()).unwrap()))
+        .value("delivery")
+        .await
+        .map(Option::unwrap)
+}
+
+#[laravel::test]
+async fn agent_writes_and_access_changes_only_reach_the_personal_hook(app: Application) -> laravel::Result<()> {
+    let queue = queue::fake().only::<DeliverWebhook>();
+    let ana = support::community().await?;
+    let owner = support::sign_in(&app, &ana).await;
+    let agent = create_agent(&app, &owner).await;
+    let token = connect(&app, &owner, &register(&app).await, agent).await;
+    let other = create_agent(&app, &owner).await;
+    let mut spaces = Vec::new();
+    for _ in 0..5 {
+        let id = space(&app, &owner, "members_only").await;
+        create_note::allow(&app, &owner, &id, agent).await;
+        spaces.push(id);
+    }
+    let hook = register_hook(&app, &owner, agent).await;
+    let personal = register_hook(&app, &owner, ana.member_id).await;
+    for id in spaces {
+        let created = invoke(
+            &app,
+            &token,
+            "create_note",
+            json!({"space":id,"title":"Terms","body":"Monthly"}),
+        )
+        .await;
+        assert!(created["note"]["number"].is_number());
+        grant(&app, &owner, &id, other).await;
+    }
+    assert_eq!(pending(&personal).await?.len(), 10);
+    assert!(pending(&hook).await?.is_empty());
+    queue.assert_pushed_times::<DeliverWebhook>(10);
+    Ok(())
+}
+
+async fn writer(app: &Application, owner: &TestResponse, team: &str, client: &str) -> (i64, String, Value) {
+    let id = create_agent(app, owner).await;
+    create_note::allow(app, owner, team, id).await;
+    (
+        id,
+        connect(app, owner, client, id).await,
+        register_hook(app, owner, id).await,
+    )
+}
+
+#[laravel::test]
+async fn only_the_latest_direct_question_and_its_contributors_get_notices(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake().only::<DeliverWebhook>();
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let team = space(&app, &owner, "members_only").await;
+    let client = register(&app).await;
+    let (_, first, a) = writer(&app, &owner, &team, &client).await;
+    let (_, second, b) = writer(&app, &owner, &team, &client).await;
+    let (recipient, reader, c) = writer(&app, &owner, &team, &client).await;
+    let (_, editor, d) = writer(&app, &owner, &team, &client).await;
+    let number = create(&app, &owner, &team, "Terms", "Monthly").await;
+    let change = async |token: &str, action: &str, mut args: Value| {
+        args["number"] = json!(number);
+        if action != "reply_attention" {
+            args["recipient"] = json!(recipient);
+        }
+        let result = invoke(&app, token, action, args).await;
+        assert!(result["attention"]["revision"].is_number(), "{result}");
+    };
+    change(&first, "request_attention", json!({"message":"Approve?"})).await;
+    assert_eq!(pending(&c).await?, vec![("attention_changed".into(), Some(number))]);
+    let original = delivery(&c).await?;
+    change(
+        &editor,
+        "update_attention",
+        json!({"revision":1,"conversation_url":"https://chat.example.org/terms"}),
+    )
+    .await;
+    change(&editor, "update_attention", json!({"revision":2,"message":"Approve?"})).await;
+    assert_eq!(delivery(&c).await?, original);
+    change(
+        &second,
+        "update_attention",
+        json!({"revision":3,"message":"Approve? Who signs?"}),
+    )
+    .await;
+    assert_eq!(pending(&c).await?.len(), 1);
+    assert_ne!(delivery(&c).await?, original);
+    assert!(pending(&a).await?.is_empty() && pending(&b).await?.is_empty() && pending(&d).await?.is_empty());
+    change(
+        &reader,
+        "reply_attention",
+        json!({"revision":4,"text_version":1,"card_version":0,"reply":"Yes, Ana."}),
+    )
+    .await;
+    for hook in [&a, &b] {
+        assert_eq!(pending(hook).await?, vec![("replied".into(), Some(number))]);
+    }
+    assert!(pending(&c).await?.is_empty() && pending(&d).await?.is_empty());
+    Ok(())
+}
+
 #[laravel::test]
 async fn one_destination_follows_read_access_and_forgets_gaps(app: Application) -> laravel::Result<()> {
     let queue = queue::fake().only::<DeliverWebhook>();
@@ -96,26 +212,27 @@ async fn one_destination_follows_read_access_and_forgets_gaps(app: Application) 
     assert!(pending(&hook).await?.is_empty());
     let client = register(&app).await;
     connect(&app, &owner, &client, agent).await;
-    let number = create(&app, &owner, &open, "Terms", "Private terms").await;
+    let number = assign(&app, &owner, &open, agent).await;
     create(&app, &owner, &private, "Terms", "Private terms").await;
-    let delivery: Uuid = db::table("webhook_deliveries")
-        .filter(col("webhook_id").eq(Uuid::parse_str(hook["id"].as_str().unwrap()).unwrap()))
-        .value("delivery")
-        .await?
-        .unwrap();
+    let delivery = delivery(&hook).await?;
     queue.assert_pushed_where::<DeliverWebhook>(|job| job.delivery == delivery);
-    assert_eq!(pending(&hook).await?, vec![("created".into(), Some(number))]);
+    assert_eq!(pending(&hook).await?, vec![("attention_changed".into(), Some(number))]);
     assert_eq!(
         pending(&personal).await?,
-        vec![("space_agent_access".into(), None), ("created".into(), Some(number))]
+        vec![
+            ("space_agent_access".into(), None),
+            ("created".into(), Some(number)),
+            ("attention_changed".into(), Some(number))
+        ]
     );
     grant(&app, &owner, &private, agent).await;
+    let other = assign(&app, &owner, &private, agent).await;
     app.delete(format!("/spaces/{open}/agents/{agent}"))
         .with_cookies_from(&owner)
         .await
         .assert_no_content();
     app.job(DeliverWebhook { delivery }).await.assert_succeeded();
-    assert_eq!(pending(&hook).await?, vec![("space_agent_access".into(), None)]);
+    assert_eq!(pending(&hook).await?, vec![("attention_changed".into(), Some(other))]);
     app.put(format!("/agents/{agent}/pause"))
         .with_cookies_from(&owner)
         .await
@@ -138,7 +255,7 @@ async fn the_last_connection_ends_retries_even_when_expiry_goes_unobserved(app: 
     let client = register(&app).await;
     connect(&app, &owner, &client, agent).await;
     let hook = register_hook(&app, &owner, agent).await;
-    create(&app, &owner, &billing, "Before", "Initial").await;
+    assign(&app, &owner, &billing, agent).await;
     connect(&app, &owner, &client, agent).await;
     let ids: Vec<i64> = db::table("credentials")
         .filter(col("agent_id").eq(agent))
@@ -152,10 +269,10 @@ async fn the_last_connection_ends_retries_even_when_expiry_goes_unobserved(app: 
             .assert_no_content();
         assert_eq!(pending(&hook).await?.len(), 1 - i);
     }
-    create(&app, &owner, &billing, "Offline", "No delivery").await;
+    assign(&app, &owner, &billing, agent).await;
     connect(&app, &owner, &client, agent).await;
     assert!(pending(&hook).await?.is_empty());
-    create(&app, &owner, &billing, "Soon", "Upcoming expiry").await;
+    assign(&app, &owner, &billing, agent).await;
     assert_eq!(pending(&hook).await?.len(), 1);
     db::table("credentials")
         .filter(col("agent_id").eq(agent) & col("revoked_at").is_null())
@@ -164,8 +281,8 @@ async fn the_last_connection_ends_retries_even_when_expiry_goes_unobserved(app: 
     app.travel(2.minutes());
     connect(&app, &owner, &client, agent).await;
     assert!(pending(&hook).await?.is_empty());
-    let number = create(&app, &owner, &billing, "New", "Connected").await;
-    assert_eq!(pending(&hook).await?, vec![("created".into(), Some(number))]);
+    let number = assign(&app, &owner, &billing, agent).await;
+    assert_eq!(pending(&hook).await?, vec![("attention_changed".into(), Some(number))]);
     Ok(())
 }
 
@@ -232,7 +349,7 @@ async fn closing_an_open_space_forgets_the_unjoined_readers_even_if_reopened(app
     connect(&app, &leo, &register(&app).await, agent).await;
     let hook = register_hook(&app, &leo, agent).await;
     let personal = register_hook(&app, &leo, viewer.member_id).await;
-    create(&app, &owner, &open, "Renewal", "Initial").await;
+    assign(&app, &owner, &open, agent).await;
     assert_eq!(pending(&hook).await?.len(), 1);
     for visibility in ["members_only", "open"] {
         app.put(format!("/spaces/{open}/visibility"))
@@ -323,5 +440,92 @@ async fn recovery_requeues_only_due_deliveries_and_duplicates_respect_the_retry_
     app::actions::deliver_webhooks::recover().await?;
     recovered.assert_pushed_times::<DeliverWebhook>(1);
     app.assert_database_count("webhook_deliveries", 0).await;
+    Ok(())
+}
+#[laravel::test]
+async fn a_reply_uses_only_the_current_question_and_assignment(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake().only::<DeliverWebhook>();
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let team = space(&app, &owner, "members_only").await;
+    let client = register(&app).await;
+    let (_, first, a) = writer(&app, &owner, &team, &client).await;
+    let (_, second, b) = writer(&app, &owner, &team, &client).await;
+    let (recipient, reader, c) = writer(&app, &owner, &team, &client).await;
+    let created = invoke(
+        &app,
+        &first,
+        "create_note",
+        json!({"space":team,"title":"Terms","body":"Monthly","card":{"state":1,"assignee":recipient}}),
+    )
+    .await;
+    let number = created["note"]["number"].as_i64().unwrap();
+    let attention = async |token: &str, action: &str, revision: i32| {
+        let mut args = json!({"number":number,"recipient":recipient,"revision":revision});
+        if action == "request_attention" {
+            args["message"] = json!("Approve?");
+        }
+        assert_eq!(
+            invoke(&app, token, action, args).await["attention"]["revision"],
+            revision + 1
+        );
+    };
+    attention(&second, "request_attention", 1).await;
+    attention(&second, "withdraw_attention", 2).await;
+    assert_eq!(pending(&c).await?.len(), 1);
+    attention(&first, "request_attention", 3).await;
+    let reply = async |revision: i32, card: i32| {
+        let result = invoke(
+            &app,
+            &reader,
+            "reply_attention",
+            json!({"number":number,"revision":revision,"text_version":1,"card_version":card,"reply":"Yes."}),
+        )
+        .await;
+        assert_eq!(result["attention"]["revision"], revision + 1);
+    };
+    reply(4, 1).await;
+    assert_eq!(pending(&a).await?, vec![("replied".into(), Some(number))]);
+    assert!(pending(&b).await?.is_empty() && pending(&c).await?.is_empty());
+    attention(&second, "request_attention", 5).await;
+    reply(6, 1).await;
+    assert_eq!(pending(&a).await?.len(), 1);
+    assert_eq!(pending(&b).await?, vec![("replied".into(), Some(number))]);
+    Ok(())
+}
+
+#[laravel::test]
+async fn closing_or_trashing_a_request_stops_retries(app: Application) -> laravel::Result<()> {
+    let _queue = queue::fake().only::<DeliverWebhook>();
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let agent = create_agent(&app, &owner).await;
+    let team = space(&app, &owner, "members_only").await;
+    grant(&app, &owner, &team, agent).await;
+    let token = connect(&app, &owner, &register(&app).await, agent).await;
+    let hook = register_hook(&app, &owner, agent).await;
+    for end in ["process", "trash", "finish"] {
+        let number = assign(&app, &owner, &team, agent).await;
+        let delivery = delivery(&hook).await?;
+        match end {
+            "process" => assert_eq!(
+                invoke(&app, &token, "process_attention", json!({"number":number,"revision":1})).await["attention"]["active"],
+                false
+            ),
+            "trash" => {
+                app.delete(format!("/notes/{number}"))
+                    .with_cookies_from(&owner)
+                    .await
+                    .assert_no_content();
+            }
+            _ => {
+                app.put(format!("/notes/{number}/card"))
+                    .with_cookies_from(&owner)
+                    .json(json!({"request":Uuid::new_v4(),"seen_card":1,"change":{"kind":"state","state":3}}))
+                    .await
+                    .assert_ok();
+            }
+        };
+        assert!(pending(&hook).await?.is_empty());
+        app.job(DeliverWebhook { delivery }).await.assert_succeeded();
+    }
     Ok(())
 }

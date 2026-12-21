@@ -100,8 +100,13 @@ impl Change {
     ) -> laravel::Result<AttentionRevision> {
         let (author_id, client, credential_id, at) = stamp;
         db::transaction(async |_| {
-            let id = super::changes::attention(note, author_id, client, at, self.reply.is_some()).await?;
-            create!(AttentionRevision {
+            let kind = if self.reply.is_some() {
+                "replied"
+            } else {
+                "attention_changed"
+            };
+            let id = super::changes::attention(note, author_id, client, at, kind).await?;
+            let saved = create!(AttentionRevision {
                 id,
                 note_id: note.id,
                 recipient_id: self.recipient_id,
@@ -123,7 +128,9 @@ impl Change {
                 credential_id,
                 created_at: at,
             })
-            .await
+            .await?;
+            super::webhooks::attention(note, kind, &saved).await?;
+            Ok(saved)
         })
         .await
     }

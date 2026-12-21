@@ -1,7 +1,7 @@
 use crate::access::webhooks::{eligible, has_connection};
 use crate::access::{Operation, Permit, Refusal, Rule, Stamp};
 use crate::jobs::DeliverWebhook;
-use crate::models::{SpaceEvent, SpaceEventKind};
+use crate::models::{AttentionRevision, MemberKind, Note, SpaceEvent, SpaceEventKind};
 use crate::services::webhooks::{Destination, address};
 use crate::support::secrets;
 use laravel::prelude::*;
@@ -13,7 +13,7 @@ use laravel::{
     task,
 };
 use serde::Serialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[derive(Serialize)]
 pub struct Listed {
@@ -152,6 +152,17 @@ pub(super) async fn space_event(event: SpaceEvent) -> laravel::Result<()> {
 }
 
 pub(super) async fn note(space: Uuid, kind: &str, number: i64) -> laravel::Result<()> {
+    if kind == "note_trashed" {
+        db::table("webhook_deliveries")
+            .filter(
+                col("space_id").eq(space)
+                    & col("number").eq(number)
+                    & col("attention_id").is_not_null()
+                    & col("kind").eq("attention_changed"),
+            )
+            .delete()
+            .await?;
+    }
     if kind == "note_purged" {
         db::table("webhook_deliveries")
             .filter(col("space_id").eq(space) & col("number").eq(number))
@@ -161,29 +172,63 @@ pub(super) async fn note(space: Uuid, kind: &str, number: i64) -> laravel::Resul
     Box::pin(capture(space, kind, Some(number), None)).await
 }
 
-async fn capture(space: Uuid, kind: &str, number: Option<i64>, skip: Option<i64>) -> laravel::Result<()> {
-    let hooks: Vec<(Uuid, i64)> = current().select(["id", "member_id"]).get().await?;
+pub(super) async fn attention(note: &Note, kind: &str, revision: &AttentionRevision) -> laravel::Result<()> {
+    Box::pin(capture(note.space_id, kind, Some(note.number), Some(revision))).await
+}
+
+async fn capture(
+    space: Uuid,
+    kind: &str,
+    number: Option<i64>,
+    revision: Option<&AttentionRevision>,
+) -> laravel::Result<()> {
+    let hooks: Vec<(Uuid, i64, MemberKind)> = current()
+        .join("members", col("members.id").eq(col("webhooks.member_id")))
+        .select(["webhooks.id", "webhooks.member_id", "members.kind"])
+        .get()
+        .await?;
     if hooks.is_empty() {
         return Ok(());
     }
-    let members = hooks.iter().map(|(_, member)| *member).collect::<Vec<_>>();
+    let members = hooks.iter().map(|(_, member, _)| *member).collect::<Vec<_>>();
     let readers = eligible(space, &members).await?;
     let now = laravel::now().timestamp();
     let mut jobs = Vec::new();
     let mut cancel = Vec::new();
-    for (id, member) in hooks {
+    let directed = match revision {
+        Some(change) if hooks.iter().any(|(_, _, kind)| *kind == MemberKind::Agent) => {
+            Directed::for_change(change).await?
+        }
+        _ => Directed::default(),
+    };
+    for (id, member, member_kind) in hooks {
         if !readers.contains(&member) {
             cancel.push(id);
-        } else if skip != Some(member) {
-            let delivery = Uuid::new_v4();
-            db::table("webhook_deliveries")
-                .insert(db::values! {
-                    delivery:delivery,webhook_id:id,space_id:space,kind:kind,number:number,
-                    due_at:now,expires_at:now+24.hours()
-                })
-                .await?;
-            jobs.push(DeliverWebhook { delivery });
+            continue;
         }
+        let attention_id = if member_kind == MemberKind::Agent {
+            let Some(change) = revision else { continue };
+            if member == change.recipient_id && directed.cancel_pending {
+                db::table("webhook_deliveries")
+                    .filter(col("webhook_id").eq(id) & col("number").eq(number) & col("kind").eq("attention_changed"))
+                    .delete()
+                    .await?;
+            }
+            if !directed.members.contains(&member) {
+                continue;
+            }
+            Some(change.id)
+        } else {
+            None
+        };
+        let delivery = Uuid::new_v4();
+        db::table("webhook_deliveries")
+            .insert(db::values! {
+                delivery:delivery,webhook_id:id,space_id:space,kind:kind,number:number,attention_id:attention_id,
+                due_at:now,expires_at:now+24.hours()
+            })
+            .await?;
+        jobs.push(DeliverWebhook { delivery });
     }
     if !cancel.is_empty() {
         db::table("webhook_deliveries")
@@ -201,6 +246,62 @@ async fn capture(space: Uuid, kind: &str, number: Option<i64>, skip: Option<i64>
         .await?;
     }
     Ok(())
+}
+
+#[derive(Default)]
+struct Directed {
+    members: HashSet<i64>,
+    cancel_pending: bool,
+}
+
+impl Directed {
+    async fn for_change(change: &AttentionRevision) -> laravel::Result<Self> {
+        let mut result = Self::default();
+        if !change.active {
+            result.cancel_pending = true;
+            if let Some(revision) = change.reply_to_revision {
+                result.members = contributors(change, 1..=revision).await?;
+            }
+        } else if change.snoozed_until.is_some_and(|date| date > laravel::time::today()) {
+            result.cancel_pending = true;
+        } else if matches!(change.action.as_str(), "withdrawn" | "unassigned") {
+            result.cancel_pending = contributors(change, 1..=change.revision).await?.is_empty();
+        } else if !contributors(change, change.revision..=change.revision)
+            .await?
+            .is_empty()
+        {
+            result.cancel_pending = true;
+            result.members.insert(change.recipient_id);
+        }
+        Ok(result)
+    }
+}
+
+async fn contributors(
+    change: &AttentionRevision,
+    revisions: std::ops::RangeInclusive<i32>,
+) -> laravel::Result<HashSet<i64>> {
+    let (start, through) = revisions.into_inner();
+    let note = change.note_id;
+    let recipient = change.recipient_id;
+    let authors: Vec<i64> = db::query!(
+        "SELECT DISTINCT r.author_id FROM attention_revisions r
+         LEFT JOIN attention_revisions p ON p.note_id = r.note_id AND p.recipient_id = r.recipient_id
+            AND p.revision = r.revision - 1
+         WHERE r.note_id = {note} AND r.recipient_id = {recipient} AND r.revision BETWEEN {start} AND {through}
+            AND r.author_id <> {recipient}
+            AND (r.action IN ('requested','assigned') OR (r.action = 'updated'
+                AND (r.message, r.proposal) IS DISTINCT FROM (p.message, p.proposal)))
+            AND NOT EXISTS (
+                SELECT 1 FROM attention_revisions later
+                WHERE later.note_id = r.note_id AND later.recipient_id = r.recipient_id
+                  AND later.revision > r.revision AND later.revision <= {through}
+                  AND NOT (CASE WHEN r.action = 'assigned' THEN later.assigned ELSE later.explicit END)
+            )"
+    )
+    .select_as()
+    .await?;
+    Ok(authors.into_iter().collect())
 }
 
 pub(crate) async fn disconnected(agent: i64) -> laravel::Result<()> {
@@ -234,7 +335,7 @@ pub(super) async fn agent_access(agent: i64, departure: Option<Stamp>) -> larave
         .pluck("space_id")
         .await?;
     for space in spaces {
-        Box::pin(capture(space, kind, None, Some(agent))).await?;
+        Box::pin(capture(space, kind, None, None)).await?;
     }
     Ok(())
 }
