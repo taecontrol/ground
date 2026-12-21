@@ -353,6 +353,11 @@ export function replaceText(editor: Editor, markdown: string) {
     if (!kept) {
         editor.view.dom.blur();
     }
+    if (!editor.isEditable) {
+        for (const box of editor.view.dom.querySelectorAll<HTMLInputElement>('input[type=checkbox]')) {
+            box.disabled = true;
+        }
+    }
 }
 
 export const fromElsewhere = (tr: Transaction) => tr.getMeta(changedKey) !== undefined;
@@ -384,7 +389,7 @@ interface Options {
     editable: boolean;
     copy: Copy;
     titles: Titles;
-    onChange?: (markdown: string) => void;
+    onChange?: (read: () => string) => void;
     onOpen: (number: number) => void;
 }
 
@@ -473,14 +478,14 @@ export function useNoteEditor({ markdown, stored, editable, copy, titles, onChan
             contentType: 'markdown',
             editable,
             immediatelyRender: true,
-            shouldRerenderOnTransaction: true,
+            shouldRerenderOnTransaction: false,
             editorProps: {
                 scrollMargin: { top: 24, bottom: 88, left: 0, right: 0 },
                 scrollThreshold: { top: 24, bottom: 88, left: 0, right: 0 },
             },
             onUpdate: ({ editor, transaction }) => {
                 if (transaction.docChanged) {
-                    current.current.onChange?.(asWritten(editor));
+                    current.current.onChange?.(() => asWritten(editor));
                 }
             },
         },

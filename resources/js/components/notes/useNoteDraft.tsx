@@ -9,11 +9,13 @@ import { FormatButton, PlusButton, SlashMenu, TableBar } from './EditorMenus';
 import {
     begin,
     edit,
+    flushBody,
     hear,
     listening,
     noteTitle,
     release,
     resume,
+    touchBody,
     useSession,
     type Basis,
     type NoteText,
@@ -40,7 +42,7 @@ export function useNoteDraft(
         editable: writable,
         copy,
         titles,
-        onChange: (body) => edit(opening, { body }),
+        onChange: (read) => touchBody(opening, read),
         onOpen: onOpenNote,
     });
     const header = useRef<HTMLDivElement>(null);
@@ -62,6 +64,8 @@ export function useNoteDraft(
             begin(start, space, note?.number ?? null);
         }
     }, [editor, space, note?.number, start]);
+
+    useLayoutEffect(() => () => flushBody(opening), [opening]);
 
     useEffect(() => () => release(opening), [opening]);
 
@@ -116,7 +120,7 @@ export function useNoteDraft(
         for (const box of dom.querySelectorAll<HTMLInputElement>('input[type=checkbox]')) {
             box.disabled = !writable;
         }
-    });
+    }, [editor, copy.noteText, writable]);
 
     function changeTags(next: string[]) {
         setTags(next);

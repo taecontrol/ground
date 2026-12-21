@@ -1,7 +1,9 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useVisiblePoll } from '@/lib/useVisiblePoll';
 import { send } from '@/lib/api';
 import type { Assignee, CardState, NoteCitation } from '@/types';
+
+const SEARCH_DEBOUNCE_MS = 150;
 
 export interface Filters {
     space?: string;
@@ -51,13 +53,27 @@ async function fetchSearch(request: Query | number, signal: AbortSignal): Promis
         { ...request, assignee: request.assignee ? Number(request.assignee) : undefined },
         {},
         signal,
+        undefined,
+        false,
     );
     return { query: request, results: reply.ok ? reply.body : null };
 }
 
 export function useSearch(query: Query) {
     const [reading, readNote] = useState<number>();
-    const request = reading ?? query;
+    const [debounced, setDebounced] = useState(query);
+    const previousQ = useRef(query.q);
+    useEffect(() => {
+        const typing = query.q !== previousQ.current && query.q !== '';
+        previousQ.current = query.q;
+        if (!typing) {
+            setDebounced(query);
+            return;
+        }
+        const timer = window.setTimeout(() => setDebounced(query), SEARCH_DEBOUNCE_MS);
+        return () => window.clearTimeout(timer);
+    }, [query]);
+    const request = reading ?? debounced;
     const [last, setLast] = useState<Reply>();
     const [attempt, setAttempt] = useState(0);
     useVisiblePoll(
@@ -78,11 +94,12 @@ export function useSearch(query: Query) {
             readNote(number);
         },
         back: () => readNote(undefined),
-        data: list?.query === request ? list.results : undefined,
+        data: list?.query === query ? list.results : undefined,
         choices: list?.results,
         preview,
         retry: () => {
             setLast(undefined);
+            setDebounced(query);
             setAttempt((previous) => previous + 1);
         },
     };
