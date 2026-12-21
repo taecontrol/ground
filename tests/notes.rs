@@ -1293,3 +1293,58 @@ async fn reordering_and_renaming_keep_an_explicit_column_category(app: Applicati
         .assert_unprocessable();
     Ok(())
 }
+
+#[laravel::test]
+async fn opening_a_note_resolves_authors_and_assignees_who_left_a_members_only_space(
+    app: Application,
+) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let finance = space(&app, &a.marta, "Finance", "members_only").await;
+    app.post(format!("/spaces/{finance}/people"))
+        .with_cookies_from(&a.marta)
+        .json(json!({ "person": a.li_id }))
+        .await
+        .assert_no_content();
+
+    let (number, _) = create(&app, &a.li, &finance, "Budget", "Draft numbers").await;
+    card(&app, &a.li, number, 0, assign(a.li_id)).await.assert_ok();
+
+    app.delete(format!("/spaces/{finance}/membership"))
+        .with_cookies_from(&a.li)
+        .await
+        .assert_no_content();
+
+    app.get(format!("/notes/{number}"))
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_inertia()
+        .component("Space")
+        .has_count("space.people", 1)
+        .has_count("space.assignees", 1)
+        .equals("notes.0.by.name", "Li Wei")
+        .equals("notes.0.assignee_has_access", false)
+        .equals("note.origin.name", "Li Wei")
+        .equals("note.by.name", "Li Wei")
+        .equals("note.card.value.assignee.name", "Li Wei")
+        .equals("note.assignee_has_access", false)
+        .equals("note.can_write", true)
+        .has_count("note.assignees", 1);
+
+    app.delete(format!("/notes/{number}"))
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_no_content();
+
+    app.get(format!("/notes/{number}"))
+        .with_cookies_from(&a.marta)
+        .await
+        .assert_inertia()
+        .component("Space")
+        .has_count("space.assignees", 1)
+        .equals("note.can_write", false)
+        .has_count("note.assignees", 0)
+        .equals("note.assignee_has_access", false)
+        .equals("note.trashed.by.name", "Marta Ruiz");
+
+    Ok(())
+}
