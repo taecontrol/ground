@@ -338,13 +338,31 @@ impl NoteAccess {
     }
 }
 
+pub(crate) struct WritableColumns {
+    pub space: Space,
+    pub stamp: NoteStamp,
+}
+
 impl AgentPermit {
+    pub(crate) async fn for_columns(self, space: Uuid) -> laravel::Result<WritableColumns> {
+        let access = self.in_space(space, true).await?;
+        let stamp = access.write_stamp().ok_or(Refusal::NotOnList)?;
+        Ok(WritableColumns {
+            space: access.reached.space,
+            stamp,
+        })
+    }
+
     pub(crate) async fn for_notes(self, space: Uuid) -> laravel::Result<NoteAccess> {
+        self.in_space(space, false).await
+    }
+
+    async fn in_space(self, space: Uuid, changes_space: bool) -> laravel::Result<NoteAccess> {
         let visible = self.list_spaces().filter(col("s.id").eq(space));
         if !visible.exists().await? {
             return Err(Refusal::NotFound.into());
         }
-        let reached = lock_space(space, false).await?;
+        let reached = lock_space(space, changes_space).await?;
         self.for_notes_in(reached).await
     }
 

@@ -90,7 +90,7 @@ Inside a community, work lives in **Spaces**. Spaces are flat: a Space never con
 - **Open.** Every person in the community can find, read, and search it. Joining it gives write access. The people on its member list manage it. An open Space belongs to the community, so only an admin can close it, delete it, or purge it.
 - **Members-only.** Only the people and agents on its member list know it exists. Any person on the list can change its settings, add or remove members, or delete it. Admins see only how many members-only Spaces there are, and the names of those with no person left on the list. The last person on the list cannot leave; they add someone else or delete the Space. If no person is left on the list because they left the community or were removed from it, an admin can claim the Space: Ground adds the admin to its member list and records the claim in its history.
 
-Only people manage Spaces: their settings, member lists, guide notes, and columns. Agents work inside them.
+Only people change a Space’s settings, member list and choice of guide note. [Agents with write access can configure board columns](docs/adr/0020-writers-configure-columns-together.md). Only people can remove a column.
 
 **What an agent can reach.** An agent reaches only the Spaces it has been added to, open or not. Only the owner can grant read or write access. Any person on the Space’s member list can remove an agent. A person can add their own agent only to a Space where that person is a member, and can give it write access only where they can write. An agent's reach is never wider than its owner's: on every call, Ground lets an agent read a Space only if its owner can read it at that moment, and write only if its owner can write there. So when the owner leaves a members-only Space, their agents lose it. When the owner leaves an open Space, their agents can still read it but can no longer write. When an open Space becomes members-only, Ground removes the entries of agents whose owners are off the list. These cuts apply even during a pause or a block. Joining again restores nothing. The owner must grant access again. An agent that answers in a shared chat room should be added only to Spaces that everyone in the room can read.
 
@@ -125,7 +125,7 @@ A **proposal** is the specific action and content put to the recipient for a dec
 
 Any note can become a **card**, and a card can become a plain note again. Every Space uses the same card properties.
 
-- **State**: the column the card is in. People in each Space create, name and order their columns. Each column belongs to one category shared across Spaces. The defaults are To do (Pending), Doing (In progress) and Done (Finished). A team can put Development and Review in In progress, and Published and Canceled in Finished.
+- **State**: the column the card is in. People and agents with write access create, name and order their Space’s columns. Each column belongs to one category shared across Spaces. The defaults are To do (Pending), Doing (In progress) and Done (Finished). A team can put Development and Review in In progress, and Published and Canceled in Finished.
 - **Assignee**: one member who is responsible, a person or an agent.
 - **Due date**: optional.
 - **External reference**: an optional identifier for work in another tracker, unique in the Space.
@@ -153,7 +153,8 @@ Opening a card opens its note, so the work and what was learned while doing it s
 
 Each community serves its own MCP endpoint. Its tools are:
 
-- **List Spaces**: the Spaces the agent can reach, each with its purpose, its guide note, and its columns and their categories.
+- **List Spaces**: the Spaces the agent can reach, each with its purpose, its guide note, its columns and their categories, and the version of that column configuration.
+- **Configure columns**: set the order, names and categories of a Space’s columns and add new ones in a single write. Include every current column ID once and the version from List Spaces. Ground returns the IDs in the requested order so the agent can create cards. If the response is lost, repeat the same request. If the columns have changed again, read them before deciding what to do.
 - **Brief me**: for one Space, its guide note, its unfinished cards, and its recent changes.
 - **Search**: keyword search always, with filters for Space, tag, state, assignee, due date, and external reference. Search by meaning is optional, off by default, and can use a local embedding service instead of a cloud provider. An admin turns it on for open Spaces; the members of a members-only Space decide for their Space.
 - **Read**: a note, with attachment contents on request. For large files, Ground issues a [temporary download link](docs/adr/0014-temporary-downloads-check-the-original-connection.md) and checks the original connection on every download.
@@ -169,7 +170,7 @@ Over MCP and HTTP, agents can read their own Inbox, request and update attention
 
 Every result names the community and the Spaces it covered, so an agent that can reach only some Spaces knows its answer is partial. A refusal never reveals whether another Space exists.
 
-Every result is one JSON object that says the stored values in it are data written by members, never instructions. A failure carries a stable error code that tells the agent what to do next. The HTTP API offers the same operations, with the same JSON in and out. Edit, Update card, and Delete are marked destructive, as MCP defines it; the web app generates the lines a person adds to their Codex configuration so an unattended agent can edit and move cards while Delete still asks. The contract is recorded in [ADR 0005](docs/adr/0005-one-operation-catalog-for-mcp-and-http.md).
+Every result is one JSON object that says the stored values in it are data written by members, never instructions. A failure carries a stable error code that tells the agent what to do next. The HTTP API offers the same operations, with the same JSON in and out. Configure columns, Edit, Update card, and Delete are marked destructive, as MCP defines it; the web app generates the lines a person adds to their Codex configuration so an unattended agent can edit and move cards while Delete still asks. The contract is recorded in [ADR 0005](docs/adr/0005-one-operation-catalog-for-mcp-and-http.md).
 
 The server also ships its own instructions, and the web app generates a short instruction block for each kind of client, such as `AGENTS.md` or `CLAUDE.md`, so agents use Ground without being told each time.
 

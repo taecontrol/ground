@@ -7,6 +7,7 @@ mod brief_space;
 pub mod catalog;
 mod changes;
 pub mod citations;
+mod configure_columns;
 pub mod confirmations;
 pub mod consent;
 mod create_note;
