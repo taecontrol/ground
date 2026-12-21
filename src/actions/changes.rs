@@ -37,13 +37,7 @@ struct Entry<'a> {
 }
 
 impl Entry<'_> {
-    async fn record(self, note: &Note) -> laravel::Result<()> {
-        let kind = self.kind;
-        self.insert(note).await?;
-        super::webhooks::note(note.space_id, kind, note.number).await
-    }
-
-    async fn insert(self, note: &Note) -> laravel::Result<i64> {
+    async fn record(self, note: &Note) -> laravel::Result<i64> {
         let position = next_position().await?;
         db::table("note_changes")
             .insert(db::values! {
@@ -51,6 +45,7 @@ impl Entry<'_> {
                 author:self.author, client:self.client, at:self.at, group_key:self.group, detail:db::Json(self.detail)
             })
             .await?;
+        super::webhooks::note(note.space_id, self.kind, note.number).await?;
         Ok(position)
     }
 }
@@ -71,6 +66,7 @@ pub(super) async fn text(note: &Note) -> laravel::Result<()> {
     }
     .record(note)
     .await
+    .map(|_| ())
 }
 
 pub(super) async fn file(note: &Note, file: &Attachment) -> laravel::Result<()> {
@@ -92,6 +88,7 @@ pub(super) async fn file(note: &Note, file: &Attachment) -> laravel::Result<()> 
     }
     .record(note)
     .await
+    .map(|_| ())
 }
 
 pub(super) async fn card(
@@ -117,6 +114,7 @@ pub(super) async fn card(
     }
     .record(note)
     .await
+    .map(|_| ())
 }
 
 pub(super) async fn attention(
@@ -124,16 +122,16 @@ pub(super) async fn attention(
     author: i64,
     client: &str,
     at: Timestamp,
-    kind: &'static str,
+    replied: bool,
 ) -> laravel::Result<i64> {
     Entry {
-        kind,
+        kind: if replied { "replied" } else { "attention_changed" },
         author,
         client,
         at,
         group: None,
         detail: json!({}),
     }
-    .insert(note)
+    .record(note)
     .await
 }

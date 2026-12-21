@@ -529,3 +529,40 @@ async fn closing_or_trashing_a_request_stops_retries(app: Application) -> larave
     }
     Ok(())
 }
+
+#[laravel::test]
+async fn withdrawing_a_question_does_not_repeat_an_already_delivered_assignment(
+    app: Application,
+) -> laravel::Result<()> {
+    let _queue = queue::fake().only::<DeliverWebhook>();
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let team = space(&app, &owner, "members_only").await;
+    let client = register(&app).await;
+    let (_, sender, _) = writer(&app, &owner, &team, &client).await;
+    let (recipient, _, hook) = writer(&app, &owner, &team, &client).await;
+    let number = assign(&app, &owner, &team, recipient).await;
+    let sent = delivery(&hook).await?;
+    db::table("webhook_deliveries")
+        .filter(col("delivery").eq(sent))
+        .delete()
+        .await?;
+    let ask = invoke(
+        &app,
+        &sender,
+        "request_attention",
+        json!({"number":number,"recipient":recipient,"revision":1,"message":"Check the price?"}),
+    )
+    .await;
+    assert_eq!(ask["attention"]["revision"], 2);
+    assert_eq!(pending(&hook).await?.len(), 1);
+    let withdrawn = invoke(
+        &app,
+        &sender,
+        "withdraw_attention",
+        json!({"number":number,"recipient":recipient,"revision":2}),
+    )
+    .await;
+    assert_eq!(withdrawn["attention"]["active"], true);
+    assert!(pending(&hook).await?.is_empty());
+    Ok(())
+}
