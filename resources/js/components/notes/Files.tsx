@@ -673,6 +673,7 @@ function RemovedFiles({
                                     variant="link"
                                     aria-label={[label + ' ' + file.name, size, file.by.name, when].join(', ')}
                                     disabled={result?.state === 'pending'}
+                                    focusableWhenDisabled
                                     aria-busy={result?.state === 'pending' && result.file.id === file.id}
                                     onClick={() => onRestore(file)}
                                 >
