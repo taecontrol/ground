@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AgentBadge, shortTime, fullTime } from '@/components/notes/Attribution';
 import { CardAssignee, assigneeLabel } from '@/components/notes/CardAssignee';
 import { CategoryIcon } from '@/components/notes/CardStateIcon';
@@ -10,7 +10,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
 import { GridRow } from '@/components/ui/Row';
 import { useLocale } from '@/i18n/locale';
-import { useBackCloses } from '@/lib/closeRequest';
+import { useDetail } from '@/lib/detail';
 import { cn } from '@/lib/cn';
 import { useKeptPlace } from '@/lib/keptPlace';
 import { WorkNote } from './WorkNote';
@@ -92,7 +92,7 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
         assignee: string;
         source?: Pick<WorkRow, 'space' | 'assignee'>;
     }>({ assignee: 'mine' });
-    const [reading, open] = useState<number>();
+    const { detail, show, hide } = useDetail('card');
     const filters = useRef<HTMLDivElement>(null);
     const rows = data?.rows ?? [];
     const spaces = (data?.spaces ?? []).toSorted((a, b) => a.name.localeCompare(b.name, locale));
@@ -124,9 +124,11 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
         return !assignee || String(row.assignee.id) === assignee;
     });
     const groups = Map.groupBy(matching, (row) => row.space);
-    const selected = reading === undefined ? undefined : matching.find((row) => row.number === reading);
-    if (reading !== undefined && !selected) open(undefined);
-    useBackCloses(selected !== undefined, () => open(undefined));
+    const selected = matching.find((row) => String(row.number) === detail);
+    const lost = !!data && detail !== null && !selected;
+    useEffect(() => {
+        if (lost) hide();
+    }, [lost, hide]);
     return (
         <div ref={place} className="@container flex min-h-0 flex-1 flex-col overflow-auto">
             <div className="mx-auto flex w-full max-w-[1080px] flex-1 flex-col px-4 pt-5 pb-5 md:px-8 md:pt-7">
@@ -200,7 +202,7 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
                                                     key={row.number}
                                                     row={row}
                                                     format={format}
-                                                    open={() => open(row.number)}
+                                                    open={() => show(row.number)}
                                                 />
                                             ))}
                                         </ul>
@@ -233,7 +235,7 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
                     key={selected.number}
                     row={selected}
                     space={spaceOptions.get(selected.space)!}
-                    close={() => open(undefined)}
+                    close={hide}
                     onMissing={retry}
                 />
             )}

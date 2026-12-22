@@ -34,7 +34,7 @@ interface Props {
     onBack?: () => void;
     onClose: () => void;
     backLabel: string;
-    onHistory: (number: number, cards?: boolean) => void;
+    onHistory: (cards?: boolean) => void;
     onProblem: (problem: Problem | null) => void;
     restored?: SavedNote;
 }
@@ -248,7 +248,7 @@ export function NoteReader({
                                     <MenuAction
                                         icon="history"
                                         onClick={choose(async () => {
-                                            if (await flushNote(opening, 'history')) onHistory(number);
+                                            if (await flushNote(opening, 'history')) onHistory();
                                         })}
                                     >
                                         {copy.versionHistory}
@@ -365,7 +365,7 @@ export function NoteReader({
                                 space={space}
                                 note={note}
                                 history={async () => {
-                                    if (await flushNote(opening, 'history')) onHistory(note.number, true);
+                                    if (await flushNote(opening, 'history')) onHistory(true);
                                 }}
                             />
                         )}

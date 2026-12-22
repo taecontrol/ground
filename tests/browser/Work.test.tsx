@@ -2,7 +2,7 @@ import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { WorkList } from '@/components/work/WorkList';
 import type { Work } from '@/components/work/work';
 import { send, refresh } from '@/lib/api';
-import { render } from './render';
+import { renderPage } from './render';
 
 vi.mock('@/lib/api', () => ({ send: vi.fn(), refresh: vi.fn() }));
 
@@ -31,7 +31,7 @@ const rows = [
 
 test('Work starts with me and my agents, then intersects Space and assignee', async () => {
     vi.mocked(send).mockResolvedValue({ ok: true, status: 200, body: { person: 1, spaces, rows } });
-    const { container } = render(<WorkList person={1} />);
+    const { container } = renderPage(<WorkList person={1} />, '/work');
     const titles = () => Array.from(container.querySelectorAll('li button > span:first-child'), (el) => el.textContent);
     await vi.waitFor(() => expect(titles()).toEqual(['Invoice', 'Order', 'Quote']));
     const [space, assignee] = container.querySelectorAll('select');
@@ -62,7 +62,7 @@ test('after removal a refreshed list drops the Space, its selected note and its 
                 ? { person: 1, spaces: removed ? spaces.slice(0, 1) : spaces, rows: removed ? rows.slice(2, 3) : rows }
                 : { body: 'Draft quote', citations: [] },
     }));
-    const { container } = render(<WorkList person={1} />);
+    const { container } = renderPage(<WorkList person={1} />, '/work');
     await vi.waitFor(() => expect(container.querySelectorAll('li')).toHaveLength(3));
     container.querySelectorAll('li button')[2].dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await vi.waitFor(() => expect(container.querySelector('dialog')).toBeTruthy());
@@ -76,7 +76,7 @@ test('after removal a refreshed list drops the Space, its selected note and its 
 
 test('finishing the last card keeps the selected assignee until the filter is cleared', async () => {
     vi.mocked(send).mockResolvedValue({ ok: true, status: 200, body: { person: 1, spaces, rows } });
-    const { container } = render(<WorkList person={1} />);
+    const { container } = renderPage(<WorkList person={1} />, '/work');
     await vi.waitFor(() => expect(container.querySelectorAll('li')).toHaveLength(3));
     const assignee = container.querySelectorAll('select')[1];
     assignee.value = '3';
@@ -103,7 +103,7 @@ test('Work renders initial page data without an immediate fetch and refreshes on
             by: { ...r.by, kind: r.by.kind as 'person' | 'agent' },
         })),
     };
-    const { container, show } = render(<WorkList person={1} initial={initial} />);
+    const { container, show } = renderPage(<WorkList person={1} initial={initial} />, '/work');
     expect(container.querySelectorAll('li')).toHaveLength(3);
     expect(send).not.toHaveBeenCalled();
     show(<WorkList person={1} />);
@@ -133,7 +133,7 @@ test('Work opened in a hidden tab refreshes immediately when first shown', async
             by: { ...r.by, kind: r.by.kind as 'person' | 'agent' },
         })),
     };
-    const { container } = render(<WorkList person={1} initial={initial} />);
+    const { container } = renderPage(<WorkList person={1} initial={initial} />, '/work');
     expect(send).not.toHaveBeenCalled();
     vi.mocked(send).mockResolvedValue({
         ok: true,

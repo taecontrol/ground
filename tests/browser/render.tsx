@@ -1,8 +1,12 @@
-import type { ReactNode } from 'react';
+import { App, router } from '@inertiajs/react';
+import { createContext, useContext, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { onTestFinished } from 'vite-plus/test';
 import { LocaleProvider } from '@/i18n/locale';
+import { watchDetails } from '@/lib/detail';
+
+watchDetails();
 
 export function render(children: ReactNode) {
     const container = document.body.appendChild(document.createElement('div'));
@@ -16,6 +20,34 @@ export function render(children: ReactNode) {
     }
     show(children);
     return { container, show };
+}
+
+const Content = createContext<ReactNode>(null);
+
+function Screen() {
+    return useContext(Content);
+}
+
+export function renderPage(children: ReactNode, url: string, props: Record<string, unknown> = {}) {
+    const page = {
+        component: 'Screen',
+        url,
+        version: null,
+        props: { errors: {}, ...props },
+        flash: {},
+        rescuedProps: [],
+        rememberedState: {},
+    };
+    const inside = (content: ReactNode) => (
+        <Content value={content}>
+            <App initialPage={page} initialComponent={Screen} resolveComponent={() => Screen} />
+        </Content>
+    );
+    const { container, show } = render(inside(children));
+    const opened = new Promise<void>((resolve) =>
+        router.replace({ ...page, preserveState: true, onFinish: () => resolve() }),
+    );
+    return { container, opened, show: (content: ReactNode) => show(inside(content)) };
 }
 
 export function enter(field: HTMLInputElement, value: string) {

@@ -2,6 +2,7 @@ import { Link } from '@inertiajs/react';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
+import { leaveDetail } from '@/lib/detail';
 import { returnToTop } from '@/lib/keptPlace';
 
 export type Place = 'inbox' | 'work' | 'spaces' | 'members';
@@ -30,7 +31,8 @@ export function PhoneTabs({ at, className }: { at: Place | null; className?: str
                     href={href}
                     prefetch
                     onClick={(event) => {
-                        if (window.location.pathname === href && returnToTop()) event.preventDefault();
+                        if (window.location.pathname === href && (leaveDetail() || returnToTop()))
+                            event.preventDefault();
                     }}
                     aria-current={at === place ? 'page' : undefined}
                     className={cn(

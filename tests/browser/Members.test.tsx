@@ -2,7 +2,7 @@ import '../../resources/css/app.css';
 import * as api from '@/lib/api';
 import { copyText } from '@/lib/clipboard';
 import { flushSync } from 'react-dom';
-import { expect, onTestFinished, test, vi } from 'vite-plus/test';
+import { beforeAll, expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { page, userEvent } from 'vite-plus/test/browser';
 import { Directory } from '@/components/people/Directory';
 import { InviteDialog } from '@/components/people/Invite';
@@ -14,6 +14,7 @@ vi.mock('@/lib/clipboard', () => ({ copyText: vi.fn() }));
 vi.mock('@inertiajs/react', async (original) => ({
     ...(await original<typeof import('@inertiajs/react')>()),
     usePage: () => ({
+        url: '/people',
         props: {
             agent_setup: {
                 instructions: 'Search the ground MCP server.',
@@ -25,6 +26,8 @@ vi.mock('@inertiajs/react', async (original) => ({
         },
     }),
 }));
+
+beforeAll(() => page.viewport(1200, 800));
 
 const listing: Listing = {
     alone: true,

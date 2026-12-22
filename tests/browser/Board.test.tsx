@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { en } from '@/i18n/en';
 import type { Assignee, CardState, NoteRow, ShownSpace } from '@/types';
-import { render } from './render';
+import { enter, render } from './render';
 import Space from '@/pages/Space';
 import '../../resources/css/app.css';
 
@@ -163,6 +163,34 @@ test('swiping across board titles does not pick up work, and Back restores the b
         await expect.poll(historyOpen).toBe(false);
         expect(container.querySelector('[role=tab][aria-selected=true]')?.id).toBe(tab);
     }
+});
+
+test('a card being written survives leaving the Space and coming back', async () => {
+    const container = await openSpace('board');
+    const add = () => container.querySelector<HTMLButtonElement>('[data-column="1"] [data-add]')!;
+    const field = () =>
+        container.querySelector<HTMLInputElement>('[data-column="1"] article textarea, [data-column="1"] input');
+    flushSync(() => add().click());
+    await expect.poll(field).toBeTruthy();
+    enter(field()!, 'Count the paper');
+
+    router.push({ url: location.pathname, props: (props) => props });
+
+    await expect.poll(() => field()?.value).toBe('Count the paper');
+});
+
+test('a new note adds a step, so going back shows the Space', async () => {
+    const container = await openSpace('board');
+    const space = window.location.href;
+    const steps = window.history.length;
+    flushSync(() => container.querySelector<HTMLButtonElement>('[data-new]')!.click());
+    await expect.poll(() => container.querySelector('#board')).toBeNull();
+    expect(window.history.length).toBe(steps + 1);
+
+    window.history.back();
+
+    await expect.poll(() => container.querySelector('#board')).toBeTruthy();
+    expect(window.location.href).toBe(space);
 });
 
 test('the board shows moves before the server answers and restores the previous view on failure', async () => {

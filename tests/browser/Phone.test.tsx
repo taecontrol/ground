@@ -1,5 +1,5 @@
 import '../../resources/css/app.css';
-import { flushSync } from 'react-dom';
+import { http, router } from '@inertiajs/react';
 import { beforeAll, expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { page } from 'vite-plus/test/browser';
 import { Directory } from '@/components/people/Directory';
@@ -7,89 +7,108 @@ import { NoteList } from '@/components/notes/NoteList';
 import { PhoneTabs } from '@/components/PhoneTabs';
 import { OwnSpaces } from '@/components/spaces/OwnSpaces';
 import { Dialog } from '@/components/ui/Dialog';
-import { watchReturns } from '@/lib/closeRequest';
 import { useLostVisit } from '@/lib/lostVisit';
 import type { NoteRow } from '@/types';
-import { render } from './render';
-
-vi.mock('@inertiajs/react', async (original) => ({
-    ...(await original<typeof import('@inertiajs/react')>()),
-    usePage: () => ({ props: { spaces: [] } }),
-}));
+import { render, renderPage } from './render';
 
 const reachedInertia = vi.fn();
 
 beforeAll(async () => {
-    watchReturns();
     window.addEventListener('popstate', reachedInertia);
     await page.viewport(390, 720);
 });
 
-function members() {
-    const { container } = render(
-        <Directory
-            viewer={1}
-            community="Acme"
-            listing={{
-                alone: false,
-                only_admin: true,
-                is_admin: false,
-                links: [],
-                former: [],
-                spaces: [],
-                agents: [],
-                people: [
-                    { id: 1, name: 'Ana Morales', email: 'ana@acme.example', is_admin: true, is_you: true },
-                    { id: 2, name: 'Li Wei', email: 'li@acme.example', is_admin: false, is_you: false },
-                ],
-            }}
-        />,
+async function members(url = '/people') {
+    reachedInertia.mockClear();
+    window.history.pushState(window.history.state ?? {}, '', url);
+    const { container, opened } = renderPage(
+        <>
+            <Directory
+                viewer={1}
+                community="Acme"
+                listing={{
+                    alone: false,
+                    only_admin: true,
+                    is_admin: true,
+                    links: [],
+                    former: [],
+                    spaces: [],
+                    agents: [],
+                    people: [
+                        { id: 1, name: 'Ana Morales', email: 'ana@acme.example', is_admin: true, is_you: true },
+                        { id: 2, name: 'Li Wei', email: 'li@acme.example', is_admin: false, is_you: false },
+                    ],
+                }}
+            />
+            <PhoneTabs at="members" />
+        </>,
+        url,
+        { spaces: [] },
     );
+    await opened;
     const button = (text: string) =>
         [...container.querySelectorAll('button')].find((each) => each.textContent?.includes(text))!;
-    return { button, listed: () => button('Li Wei').checkVisibility() };
+    const listed = () => button('Li Wei').checkVisibility();
+    async function openProfile() {
+        button('Li Wei').click();
+        await expect.poll(listed).toBe(false);
+    }
+    return { container, button, listed, openProfile };
 }
 
-test('going back closes a profile and stays on the page', async () => {
-    reachedInertia.mockClear();
+test('going back closes a profile and what is open over it, and going forward opens it again', async () => {
+    const { container, button, listed, openProfile } = await members();
     const steps = window.history.length;
-    const { button, listed } = members();
-    flushSync(() => button('Li Wei').click());
-    expect(listed()).toBe(false);
+    await openProfile();
     expect(window.history.length).toBe(steps + 1);
+    button('Remove').click();
+    await expect.poll(() => container.querySelector('dialog')).toBeTruthy();
 
     window.history.back();
-
     await expect.poll(listed).toBe(true);
     await expect.poll(() => document.activeElement).toBe(button('Li Wei'));
+    expect(container.querySelector('dialog')).toBeNull();
+
+    window.history.forward();
+    await expect.poll(listed).toBe(false);
+    expect(window.history.length).toBe(steps + 1);
     expect(reachedInertia).not.toHaveBeenCalled();
 });
 
-test('closing a profile from the screen takes back the step it added', async () => {
-    reachedInertia.mockClear();
-    window.history.replaceState({ at: 'members' }, '');
-    window.history.pushState({ at: 'members again' }, '');
-    const { button, listed } = members();
-    flushSync(() => button('Li Wei').click());
-    const returned = new Promise((resolve) => window.addEventListener('popstate', resolve, { once: true }));
-    flushSync(() => button('Members').click());
-    await expect.poll(listed).toBe(true);
-    await new Promise((resolve) => window.setTimeout(resolve, 100));
-    expect(reachedInertia).not.toHaveBeenCalled();
+test('going back drops a visit that had not arrived', async () => {
+    const { listed, openProfile } = await members();
+    await openProfile();
+    const { promise, resolve } = Promise.withResolvers<{ cancelled: boolean }>();
+    const request = vi.spyOn(http.getClient(), 'request').mockReturnValue(new Promise(() => {}));
+    onTestFinished(() => request.mockRestore());
+    router.visit('/never-answers', { onFinish: (visit) => resolve({ cancelled: visit.cancelled }) });
 
     window.history.back();
 
-    await returned;
-    expect(reachedInertia).toHaveBeenCalledOnce();
-    expect(window.history.state).toEqual({ at: 'members' });
+    expect(await promise).toEqual({ cancelled: true });
+    await expect.poll(listed).toBe(true);
 });
 
-test('leaving for another page from an open profile keeps no step that shows the list again', () => {
-    const { button } = members();
-    flushSync(() => button('Li Wei').click());
-    const visit = { method: 'get', async: false, prefetch: false, replace: false };
-    document.dispatchEvent(new CustomEvent('inertia:before', { detail: { visit } }));
-    expect(visit.replace).toBe(true);
+test.each(['its own button', 'the tab of the place'])('closing a profile with %s takes back its step', async (way) => {
+    const { container, button, listed, openProfile } = await members();
+    await openProfile();
+    if (way === 'its own button') button('Members').click();
+    else container.querySelector<HTMLElement>('nav a[aria-current]')!.click();
+
+    await expect.poll(listed).toBe(true);
+    expect(window.location.search).toBe('');
+    window.history.forward();
+    await expect.poll(listed).toBe(false);
+});
+
+test('a profile opened from its address closes onto the list', async () => {
+    const { button, listed } = await members('/people?member=1');
+    expect(listed()).toBe(false);
+    const steps = window.history.length;
+    button('Members').click();
+    await expect.poll(listed).toBe(true);
+    expect(window.location.pathname + window.location.search).toBe('/people');
+    expect(window.history.length).toBe(steps);
 });
 
 const rows: NoteRow[] = Array.from({ length: 40 }, (_, index) => ({
@@ -114,7 +133,7 @@ function notes(space: string) {
 }
 
 test('a list opens where the person left it until they return to their Spaces', async () => {
-    const { container, show } = render(notes('billing'));
+    const { container, show } = renderPage(notes('billing'), '/', { spaces: [] });
     const list = () => container.querySelector('ol')!;
     list().scrollTo(0, 300);
     await new Promise(requestAnimationFrame);
