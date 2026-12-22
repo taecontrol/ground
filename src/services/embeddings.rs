@@ -1,11 +1,12 @@
-use std::net::IpAddr;
-use std::sync::LazyLock;
+use std::cell::Cell;
+use std::net::{IpAddr, SocketAddr};
 use std::time::Duration;
 
-use laravel::db::Vector;
-use laravel::http::client::{Client, PendingRequest, reqwest};
-use laravel::stream::TryStreamExt;
+use laravel::ai::{self, EmbeddingsResponse, ProviderTarget};
+use laravel::config::ai::OpenAiCompatible;
+use laravel::http::client::{Client, PendingRequest, Response, reqwest};
 use serde::Deserialize;
+use serde::de::IgnoredAny;
 use serde_json::json;
 use url::{Host, Url};
 
@@ -16,28 +17,12 @@ const OPENROUTER_MODEL: &str = "openai/text-embedding-3-small";
 const MAX_TEXTS: usize = 100;
 const MAX_TEXT_BYTES: usize = 32 * 1024;
 const MAX_BATCH_BYTES: usize = 1024 * 1024;
-const MAX_RESPONSE_BYTES: usize = 8 * 1024 * 1024;
-
-static HTTP: LazyLock<Client> = LazyLock::new(|| {
-    Client::new().configure_transport(|transport| {
-        transport
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never())
-    })
-});
 
 pub struct Embeddings {
     texts: Vec<String>,
 }
 
-#[derive(Debug)]
-pub struct Response {
-    pub model: String,
-    pub embeddings: Vec<Vector>,
-}
-
-#[derive(Debug, thiserror::Error, PartialEq)]
+#[derive(Clone, Copy, Debug, thiserror::Error, PartialEq)]
 pub enum Error {
     #[error("Semantic search is disabled")]
     Disabled,
@@ -56,7 +41,7 @@ impl Embeddings {
         Self { texts }
     }
 
-    pub async fn generate(self) -> Result<Response, Error> {
+    pub async fn generate(self) -> Result<EmbeddingsResponse, Error> {
         let config = laravel::config();
         let settings = config.section::<EmbeddingSettings>();
         if !settings.enabled.eq_ignore_ascii_case("true") {
@@ -77,19 +62,24 @@ impl Embeddings {
             .map_err(|_| Error::Unavailable)?
     }
 
-    async fn request(self, settings: &EmbeddingSettings) -> Result<Response, Error> {
+    async fn request(self, settings: &EmbeddingSettings) -> Result<EmbeddingsResponse, Error> {
         let count = self.texts.len();
-        let mut payload = json!({"encoding_format": "float"});
-        payload["input"] = self.texts.into();
-        let (request, model, dimensions) = match settings.provider.as_str() {
+        let name = settings.provider.as_str();
+        let mut batch = ai::embeddings(self.texts)
+            .without_cache()
+            .deduplicate(false)
+            .provider_option(name, "encoding_format", json!("float"));
+        let mut provider = OpenAiCompatible::new("").header("x-ground-embeddings", "1");
+        let (endpoint, model, dimensions) = match name {
             "openrouter" => {
                 let key = settings
                     .openrouter_key
                     .as_deref()
                     .filter(|key| !key.is_empty() && key.bytes().all(|b| b.is_ascii_graphic()))
                     .ok_or(Error::Configuration)?;
-                payload["provider"] = json!({"data_collection": "deny"});
-                (HTTP.post(OPENROUTER_URL).token(key), OPENROUTER_MODEL, Some(1536))
+                provider = provider.api_key(key);
+                batch = batch.provider_option(name, "provider", json!({"data_collection": "deny"}));
+                (Endpoint::new(OPENROUTER_URL)?, OPENROUTER_MODEL, Some(1536))
             }
             "local" => {
                 let model = settings
@@ -98,51 +88,90 @@ impl Embeddings {
                     .filter(|name| !name.is_empty() && name.trim() == *name && !name.contains(char::is_control))
                     .ok_or(Error::Configuration)?;
                 let url = settings.local_url.as_deref().ok_or(Error::Configuration)?;
-                (local(url).await?, model, None)
+                (Endpoint::local(url).await?, model, None)
             }
             _ => return Err(Error::Configuration),
         };
-        payload["model"] = model.into();
-        let response = request.json(payload).stream().await.map_err(|_| Error::Unavailable)?;
-        if !response.status().is_success() {
-            return Err(Error::Unavailable);
+        let provider = ProviderTarget::from(provider.embedding_model(model)).with_name(name);
+        let exchange = Exchange {
+            endpoint,
+            count,
+            validation: Cell::new(Err(Error::Unavailable)),
+        };
+        let mut response = EXCHANGE
+            .scope(exchange, async {
+                let result = batch.provider(provider).await;
+                EXCHANGE.with(|call| call.validation.get())?;
+                result.map_err(|_| Error::InvalidResponse)
+            })
+            .await?;
+        let first = response.first().ok_or(Error::InvalidResponse)?;
+        let size = dimensions.unwrap_or_else(|| first.dimensions());
+        if response.embeddings.iter().any(|vector| {
+            vector.dimensions() != size || vector.iter().any(|x| !x.is_finite()) || vector.iter().all(|x| *x == 0.0)
+        }) {
+            return Err(Error::InvalidResponse);
         }
-        let mut bytes = Vec::new();
-        let mut chunks = response.chunks();
-        while let Some(chunk) = chunks.try_next().await.map_err(|_| Error::Unavailable)? {
-            if bytes.len() + chunk.len() > MAX_RESPONSE_BYTES {
-                return Err(Error::InvalidResponse);
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        let batch: Batch = serde_json::from_slice(&bytes).map_err(|_| Error::InvalidResponse)?;
-        batch.ordered(count, model, dimensions)
+        response.model = model.to_owned();
+        Ok(response)
     }
 }
 
-async fn local(endpoint: &str) -> Result<PendingRequest, Error> {
-    let url = Url::parse(endpoint).map_err(|_| Error::Configuration)?;
-    if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty() || url.password().is_some() {
-        return Err(Error::Configuration);
-    }
-    let request = HTTP.post(url.as_str()).redact_url();
-    match url.host().ok_or(Error::Configuration)? {
-        Host::Domain(name) => {
-            let port = url.port_or_known_default().ok_or(Error::Configuration)?;
-            let addresses: Vec<_> = tokio::net::lookup_host((name, port))
-                .await
-                .map_err(|_| Error::Unavailable)?
-                .filter(|address| private(address.ip()))
-                .collect();
-            if addresses.is_empty() {
-                return Err(Error::Configuration);
-            }
-            let name = name.to_owned();
-            Ok(request.configure_transport(move |transport| transport.resolve_to_addrs(&name, &addresses)))
+struct Endpoint {
+    url: Url,
+    addresses: Vec<SocketAddr>,
+}
+
+impl Endpoint {
+    fn new(endpoint: &str) -> Result<Self, Error> {
+        let url = Url::parse(endpoint).map_err(|_| Error::Configuration)?;
+        if !matches!(url.scheme(), "http" | "https") || !url.username().is_empty() || url.password().is_some() {
+            return Err(Error::Configuration);
         }
-        Host::Ipv4(ip) if private(ip.into()) => Ok(request),
-        Host::Ipv6(ip) if private(ip.into()) => Ok(request),
-        _ => Err(Error::Configuration),
+        Ok(Self {
+            url,
+            addresses: Vec::new(),
+        })
+    }
+
+    async fn local(endpoint: &str) -> Result<Self, Error> {
+        let mut endpoint = Self::new(endpoint)?;
+        let url = &endpoint.url;
+        match url.host().ok_or(Error::Configuration)? {
+            Host::Domain(name) => {
+                let port = url.port_or_known_default().ok_or(Error::Configuration)?;
+                endpoint.addresses = tokio::net::lookup_host((name, port))
+                    .await
+                    .map_err(|_| Error::Unavailable)?
+                    .filter(|address| private(address.ip()))
+                    .collect();
+                if endpoint.addresses.is_empty() {
+                    return Err(Error::Configuration);
+                }
+            }
+            Host::Ipv4(ip) if private(ip.into()) => (),
+            Host::Ipv6(ip) if private(ip.into()) => (),
+            _ => return Err(Error::Configuration),
+        }
+        Ok(endpoint)
+    }
+
+    fn send_to(&self, request: &PendingRequest) -> PendingRequest {
+        let host = self.url.domain().map(str::to_owned);
+        let addresses = self.addresses.clone();
+        request
+            .post(self.url.as_str())
+            .redact_url()
+            .configure_transport(move |transport| {
+                let transport = transport
+                    .no_proxy()
+                    .redirect(reqwest::redirect::Policy::none())
+                    .retry(reqwest::retry::never());
+                match &host {
+                    Some(name) if !addresses.is_empty() => transport.resolve_to_addrs(name, &addresses),
+                    _ => transport,
+                }
+            })
     }
 }
 
@@ -153,35 +182,57 @@ fn private(ip: IpAddr) -> bool {
     }
 }
 
-#[derive(Deserialize)]
-struct Batch {
-    data: Vec<Item>,
+struct Exchange {
+    endpoint: Endpoint,
+    count: usize,
+    validation: Cell<Result<(), Error>>,
 }
 
-#[derive(Deserialize)]
-struct Item {
-    index: usize,
-    embedding: Vector,
+tokio::task_local! {
+    static EXCHANGE: Exchange;
 }
 
-impl Batch {
-    fn ordered(mut self, count: usize, model: &str, expected: Option<usize>) -> Result<Response, Error> {
-        self.data.sort_unstable_by_key(|item| item.index);
-        let dimensions = self.data.first().ok_or(Error::InvalidResponse)?.embedding.len();
-        if expected.is_some_and(|size| dimensions != size)
-            || self.data.len() != count
-            || self.data.iter().enumerate().any(|(index, item)| {
-                item.index != index
-                    || item.embedding.len() != dimensions
-                    || item.embedding.iter().any(|x| !x.is_finite())
-                    || item.embedding.iter().all(|x| *x == 0.0)
-            })
-        {
-            return Err(Error::InvalidResponse);
-        }
-        Ok(Response {
-            model: model.to_owned(),
-            embeddings: self.data.into_iter().map(|item| item.embedding).collect(),
+pub(crate) fn http_client() -> Client {
+    Client::new()
+        .before_sending(|request| {
+            if request.header_value("x-ground-embeddings") != Some("1") {
+                return request;
+            }
+            EXCHANGE
+                .try_with(|call| call.endpoint.send_to(&request))
+                .unwrap_or(request)
         })
+        .after_response(|response| {
+            let _ = EXCHANGE.try_with(|call| {
+                if response.url() == call.endpoint.url.as_str() && response.successful() {
+                    call.validation.set(validate_indices(response, call.count));
+                }
+            });
+        })
+}
+
+fn validate_indices(response: &Response, count: usize) -> Result<(), Error> {
+    #[derive(Deserialize)]
+    struct Batch {
+        data: Vec<Item>,
     }
+
+    #[derive(Deserialize)]
+    struct Item {
+        index: usize,
+        embedding: Vec<IgnoredAny>,
+    }
+
+    let mut batch: Batch = response.json().map_err(|_| Error::InvalidResponse)?;
+    batch.data.sort_unstable_by_key(|item| item.index);
+    if batch.data.len() != count
+        || batch
+            .data
+            .iter()
+            .enumerate()
+            .any(|(i, item)| item.index != i || item.embedding.is_empty())
+    {
+        return Err(Error::InvalidResponse);
+    }
+    Ok(())
 }

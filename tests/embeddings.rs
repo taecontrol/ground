@@ -39,12 +39,14 @@ async fn disabled_search_never_sends_text(_app: Application) {
 async fn openrouter_returns_one_vector_per_input_in_input_order(_app: Application) {
     let http = client::fake().with(
         "*",
-        json!({"data":[
+        json!({"usage":{"prompt_tokens":5},"data":[
             {"index":1,"embedding":vec![0.25; 1536]},
             {"index":0,"embedding":vec![-0.25; 1536]}
         ]}),
     );
     let result = batch().generate().await.unwrap();
+    assert_eq!(result.provider, "openrouter");
+    assert_eq!(result.usage.input_tokens, 5);
     assert_eq!(result.model, "openai/text-embedding-3-small");
     assert_eq!(result.embeddings.len(), 2);
     assert_eq!(result.embeddings[0][0], -0.25);
@@ -104,14 +106,14 @@ async fn a_bad_response_cannot_pair_text_with_another_texts_vector(_app: Applica
 }
 
 #[laravel::test(app = local)]
-async fn oversized_responses_are_rejected_even_when_the_vectors_are_valid(_app: Application) {
+async fn valid_embeddings_are_not_limited_by_the_size_of_the_response(_app: Application) {
     let body = format!(
         r#"{{"data":[{{"index":0,"embedding":[1]}}]}}{}"#,
         " ".repeat(8 * 1024 * 1024)
     );
     let http = client::fake().with("*", client::response().body(body));
     let result = Embeddings::for_texts(vec!["Billing".into()]).generate().await;
-    assert_eq!(result.unwrap_err(), Error::InvalidResponse);
+    assert_eq!(result.unwrap().embeddings[0].as_ref(), &[1.0]);
     http.assert_sent_count(1);
 }
 
