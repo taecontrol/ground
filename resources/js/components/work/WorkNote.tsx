@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import { lazy, Suspense, useState } from 'react';
+import { AgentBadge, fullTime } from '@/components/notes/Attribution';
 import { CardAssignee } from '@/components/notes/CardAssignee';
 import type { Preview } from '@/components/search/search';
 import { Button } from '@/components/ui/Button';
@@ -57,6 +58,20 @@ export function WorkNote({
                     >
                         {copy.openNote}
                     </Link>
+                    <span className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 overflow-clip text-[14px] text-sub @min-[720px]:hidden">
+                        <span>
+                            {copy.workAssignedBy} {row.by.name} <AgentBadge writer={row.by} />
+                        </span>
+                        <time className="relative" dateTime={row.assigned}>
+                            <span aria-hidden="true" className="absolute -left-2">
+                                ·
+                            </span>
+                            {fullTime(row.assigned, locale)}
+                        </time>
+                    </span>
+                    <span className="w-full text-[14px] text-sub @min-[720px]:hidden">
+                        {copy.lastChange} · <time dateTime={row.changed}>{fullTime(row.changed, locale)}</time>
+                    </span>
                 </div>
                 {note === null ? (
                     <>
