@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { send } from '@/lib/api';
+import { keepsUnsaved, writeUnsaved } from '@/lib/unsaved';
 import type { InboxRow, NoteWriter, ShownNote } from '@/types';
 
 export interface RequestEvent {
@@ -39,8 +40,8 @@ export function historyOf(number: number, signal: AbortSignal) {
     return send<RequestLog>('get', `/notes/${number}/versions`, undefined, {}, signal);
 }
 
-type Seen = Pick<InboxRow, 'message' | 'proposal' | 'revision'> & { text_version: number; card_version: number };
-type Attempt = Pick<Seen, 'revision' | 'text_version' | 'card_version'>;
+type Attempt = Pick<InboxRow, 'revision'> & { text_version: number; card_version: number };
+type Seen = Attempt & Partial<Pick<InboxRow, 'message' | 'proposal'>>;
 type Draft = {
     person: number;
     number: number;
@@ -53,6 +54,8 @@ type Draft = {
 type Page = Pick<ShownNote, 'can_write' | 'text_version' | 'card' | 'number'>;
 
 let drafts: Draft[] = [];
+let found: Draft[] = [];
+let offered: Draft[] = [];
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void) {
     listeners.add(listener);
@@ -61,10 +64,75 @@ function subscribe(listener: () => void) {
     };
 }
 function replace(old?: Draft, next?: Draft) {
-    drafts = drafts.filter((d) => d !== old);
-    if (next) drafts.push(next);
+    if (old && next) drafts = drafts.map((draft) => (draft === old ? next : draft));
+    else drafts = [...(next ? [next] : []), ...drafts.filter((draft) => draft !== old)];
+    changed();
+}
+
+function isLive(draft: Draft) {
+    return draft === drafts.find(({ number, start }) => number === draft.number && start === draft.start);
+}
+
+function changed() {
+    found = found.filter((draft) => drafts.includes(draft));
+    offered = drafts.filter((draft) => !draft.pending && (found.includes(draft) || !isLive(draft)));
+    writeUnsaved();
     listeners.forEach((listener) => listener());
 }
+
+export type FoundReply = Pick<Draft, 'number' | 'start' | 'text'>;
+
+export function useFoundReplies(): FoundReply[] {
+    return useSyncExternalStore(
+        subscribe,
+        () => offered,
+        () => offered,
+    );
+}
+
+export function openReply(reply: FoundReply) {
+    drafts = [...drafts.filter((draft) => draft === reply), ...drafts.filter((draft) => draft !== reply)];
+    found = found.filter((draft) => draft !== reply);
+    changed();
+    router.visit(`/?note=${reply.number}`);
+}
+
+export function discardReply(reply: FoundReply) {
+    replace(drafts.find((draft) => draft === reply));
+}
+
+function isDraft(item: unknown): item is Draft {
+    const draft = item as Partial<Draft> | null;
+
+    return (
+        Number.isInteger(draft?.person) &&
+        Number.isInteger(draft?.number) &&
+        Number.isInteger(draft?.start) &&
+        typeof draft?.text === 'string' &&
+        (draft.seen === undefined || Number.isInteger(draft.seen.revision)) &&
+        (draft.failed === undefined || Number.isInteger(draft.failed.revision))
+    );
+}
+
+function kept({ person, number, start, text, seen, failed }: Draft): Draft {
+    const own = seen && { revision: seen.revision, text_version: seen.text_version, card_version: seen.card_version };
+
+    return { person, number, start, text, seen: own, failed };
+}
+
+keepsUnsaved('replies', {
+    kept: () => drafts.filter(({ text }) => text).map(kept),
+    find: (items) => {
+        const replies = items.filter(isDraft);
+        drafts = [...drafts, ...replies];
+        found = [...found, ...replies];
+        changed();
+    },
+    forget: () => {
+        drafts = [];
+        changed();
+    },
+});
 
 function sameRequest(draft: Draft, row: InboxRow) {
     return draft.number === row.number && draft.start === row.start_revision;
@@ -100,6 +168,7 @@ export function useReply(
     const closed = mine.filter(
         (d) =>
             !d.pending &&
+            d.text &&
             (!d.seen ||
                 (rows
                     ? !rows.some((r) => sameRequest(d, r))
@@ -143,16 +212,17 @@ export function useReply(
     if (!note.can_write) return { ...common, readonly: true };
     const { number, revision, proposal, message } = row;
     const seen = { message, proposal, revision, text_version: note.text_version, card_version: note.card.version };
-    const original = draft?.seen ?? seen;
+    const original = { ...seen, ...draft?.seen };
     const noteChanged = original.text_version !== seen.text_version || original.card_version !== seen.card_version;
     const changed =
         noteChanged || original.revision !== revision || original.message !== message || original.proposal !== proposal;
     const current = draft ?? { person, number, start: row.start_revision, text: '', seen };
     async function submit() {
         if (!draft || draft.pending || !drafts.includes(draft) || waiting) return;
-        const pending = { ...draft, pending: true };
-        replace(draft, pending);
         const { text_version, card_version } = seen;
+        const attempt = { revision, text_version, card_version };
+        const pending = { ...draft, pending: true, failed: attempt };
+        replace(draft, pending);
         const reply = draft.text;
         const result = await send(
             'post',
@@ -162,7 +232,6 @@ export function useReply(
             AbortSignal.timeout(15000),
         );
         router.clearHistory();
-        const attempt = { revision, text_version, card_version };
         const uncertain = result.status === 0 || result.status === 409 || result.status >= 500;
         const sent = result.ok || (uncertain && (await recorded(draft, attempt)));
         if (!drafts.includes(pending)) return;
@@ -187,6 +256,7 @@ export function useReply(
             place: rows ? 'inbox' : 'note',
             draft: current.text,
             failed:
+                !draft?.pending &&
                 draft?.failed?.revision === revision &&
                 draft.failed.text_version === seen.text_version &&
                 draft.failed.card_version === seen.card_version,
@@ -195,7 +265,10 @@ export function useReply(
                 setOpen(key);
                 setReceipt(undefined);
             },
-            edit: (text: string) => replace(draft, text ? { ...current, text, failed: undefined } : undefined),
+            edit: (text: string) => {
+                const another = mine.some((d) => d !== draft && sameRequest(d, row));
+                replace(draft, text || another ? { ...current, text, failed: undefined } : undefined);
+            },
             cancel: (discard = false) => {
                 setOpen(undefined);
                 if (discard) replace(draft);

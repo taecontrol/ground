@@ -1,14 +1,16 @@
-import { Link } from '@inertiajs/react';
+import { Link, router } from '@inertiajs/react';
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { ThemeSwitch } from '@/components/ThemeSwitch';
 import { InstallSteps } from '@/components/InstallSteps';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { pressable } from '@/components/ui/Button';
+import { Choices, Dialog, DialogEffect } from '@/components/ui/Dialog';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import { useCloseRequest } from '@/lib/closeRequest';
 import { showInstallPrompt, useInstallOffer } from '@/lib/install';
+import { forgetUnsaved, hasUnsaved } from '@/lib/unsaved';
 
 const menuItem = cn(pressable, 'w-full justify-start gap-[11px] p-[11px] text-[15px] font-medium hover:bg-hover');
 
@@ -29,6 +31,7 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
     const { copy } = useLocale();
     const offer = useInstallOffer();
     const [open, setOpen] = useState(false);
+    const [leaving, setLeaving] = useState(false);
     const [steps, setSteps] = useState<'phone' | 'mac' | null>(null);
     const account = useRef<HTMLDivElement>(null);
     const profile = useRef<HTMLButtonElement>(null);
@@ -59,6 +62,19 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
     }, [open]);
 
     useCloseRequest(open, () => setOpen(false));
+
+    function signOut() {
+        return new Promise<void>((resolve) =>
+            router.post('/sign-out', undefined, {
+                onSuccess: forgetUnsaved,
+                onNetworkError: () => {
+                    forgetUnsaved();
+                    window.location.assign('/');
+                },
+                onFinish: () => resolve(),
+            }),
+        );
+    }
 
     function install() {
         profile.current?.focus();
@@ -137,10 +153,27 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
                     <LanguageSwitch surface="inside" />
                     <ThemeSwitch />
                 </div>
-                <MenuItem icon="exit" href="/sign-out" method="post" onNetworkError={() => window.location.assign('/')}>
+                <button
+                    type="button"
+                    className={menuItem}
+                    onClick={() => {
+                        if (hasUnsaved()) {
+                            profile.current?.focus();
+                            setOpen(false);
+                            setLeaving(true);
+                        } else void signOut();
+                    }}
+                >
+                    <Icon name="exit" className="text-sub" />
                     {copy.signOut}
-                </MenuItem>
+                </button>
             </div>
+            {leaving && (
+                <Dialog title={copy.signOutUnsaved} icon="exit" described onClose={() => setLeaving(false)}>
+                    <DialogEffect className="mt-2.5">{copy.signOutUnsavedEffect}</DialogEffect>
+                    <Choices label={copy.signOut} onConfirm={signOut} onCancel={() => setLeaving(false)} />
+                </Dialog>
+            )}
             {steps && <InstallSteps on={steps} onClose={() => setSteps(null)} />}
         </div>
     );

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { send } from '@/lib/api';
+import { keepsUnsaved, writer, writeUnsaved } from '@/lib/unsaved';
 import type { NoteWriter, SavedNote, ShownNote } from '@/types';
 
 export interface Text {
@@ -38,15 +39,22 @@ export interface Start {
     from: string | null;
 }
 
+export type FoundNote = Pick<Session, 'opening' | 'space' | 'number' | 'seen' | 'sending'> & { text: Text };
+
 const IDLE_MS = 900;
 const RETRY_MS = 2500;
+const KEEP_MS = 1000;
 
 const sessions = new Map<string, Session>();
 const latest = new Map<number, Basis>();
 const timers = new Map<string, number>();
 const pendingBodies = new Map<string, () => string>();
 const listeners = new Set<() => void>();
+let keeping: number | undefined;
 let failing: number[] = [];
+let found: FoundNote[] = [];
+
+const EMPTY: Text = { title: '', body: '', tags: [] };
 
 export function uuid(): string {
     if (typeof crypto.randomUUID === 'function') {
@@ -115,9 +123,23 @@ function notify() {
     if (now.join() !== failing.join()) {
         failing = now;
     }
+    writeUnsaved();
     for (const listener of listeners) {
         listener();
     }
+}
+
+function when(settled: () => boolean): Promise<void> {
+    return new Promise((resolve) => {
+        const check = () => {
+            if (settled()) {
+                listeners.delete(check);
+                resolve();
+            }
+        };
+        listeners.add(check);
+        check();
+    });
 }
 
 function patch(opening: string, change: Partial<Session>) {
@@ -135,10 +157,14 @@ function patch(opening: string, change: Partial<Session>) {
     notify();
 }
 
-function warnBeforeUnload(event: BeforeUnloadEvent) {
+function materializeAll() {
     for (const opening of pendingBodies.keys()) {
         materialize(opening);
     }
+}
+
+function warnBeforeUnload(event: BeforeUnloadEvent) {
+    materializeAll();
     if ([...sessions.values()].some(unsaved)) {
         event.preventDefault();
     }
@@ -148,7 +174,7 @@ export type NoteText = Basis & Pick<ShownNote, 'number' | 'citations'>;
 
 export function resume(note: NoteText | null): Start {
     if (note === null) {
-        return { opening: uuid(), text: { title: '', body: '', tags: [] }, seen: 0, basis: null, from: null };
+        return { opening: uuid(), text: EMPTY, seen: 0, basis: null, from: null };
     }
     const basis = newest(note);
     const found = [...sessions.values()].find((session) => session.number === note.number);
@@ -189,7 +215,7 @@ export function begin(start: Start, space: string, number: number | null) {
         draft,
         sending: null,
         saving: 'idle',
-        also: [],
+        also: earlier?.also ?? [],
         last: null,
         released: false,
     });
@@ -233,6 +259,10 @@ export function touchBody(opening: string, read: () => string) {
         return;
     }
     pendingBodies.set(opening, read);
+    keeping ??= window.setTimeout(() => {
+        keeping = undefined;
+        writeUnsaved(true);
+    }, KEEP_MS);
     if (session.sending) {
         return;
     }
@@ -266,15 +296,11 @@ async function deliver(opening: string, sending: { request: string; text: Text }
     }
     patch(opening, { sending, saving: session.saving === 'retrying' ? 'retrying' : 'pending' });
     const { request, text } = sending;
+    const data = { person: writer(), opening, request, ...text };
     const reply =
         session.number === null
-            ? await send<SavedNote>('post', `/spaces/${session.space}/notes`, { opening, request, ...text })
-            : await send<SavedNote>('put', `/notes/${session.number}`, {
-                  opening,
-                  request,
-                  seen_text: session.seen,
-                  ...text,
-              });
+            ? await send<SavedNote>('post', `/spaces/${session.space}/notes`, data)
+            : await send<SavedNote>('put', `/notes/${session.number}`, { ...data, seen_text: session.seen });
     if (reply.ok && reply.body) {
         newest(reply.body);
     }
@@ -328,26 +354,61 @@ export function retrySave(opening: string) {
     }
 }
 
-export function numbered(opening: string): Promise<number | null> {
-    return new Promise((resolve) => {
-        const starting = materialize(opening);
-        if (starting && starting.number === null && !starting.sending) {
-            window.clearTimeout(timers.get(opening));
-            void deliver(opening, { request: uuid(), text: starting.draft });
-        }
-        const settle = () => {
-            const session = sessions.get(opening);
-            if (session && session.number === null && session.sending) {
-                return false;
-            }
-            listeners.delete(settle);
-            resolve(session?.number ?? null);
-            return true;
-        };
-        if (!settle()) {
-            listeners.add(settle);
-        }
+export async function numbered(opening: string): Promise<number | null> {
+    const starting = materialize(opening);
+    if (starting && starting.number === null && !starting.sending) {
+        window.clearTimeout(timers.get(opening));
+        void deliver(opening, { request: uuid(), text: starting.draft });
+    }
+    await when(() => {
+        const session = sessions.get(opening);
+        return !session || session.number !== null || !session.sending;
     });
+
+    return sessions.get(opening)?.number ?? null;
+}
+
+export async function saveFound({ opening, space, number, seen, sending, text }: FoundNote): Promise<number | null> {
+    if (!sessions.has(opening)) {
+        window.addEventListener('beforeunload', warnBeforeUnload);
+        sessions.set(opening, {
+            opening,
+            space,
+            number,
+            seen,
+            acked: EMPTY,
+            draft: text,
+            sending: null,
+            saving: 'pending',
+            also: [],
+            last: null,
+            released: false,
+        });
+        void deliver(opening, sending ?? { request: uuid(), text });
+    }
+    await when(() => ['idle', 'refused', 'too_long', undefined].includes(sessions.get(opening)?.saving));
+    const session = sessions.get(opening);
+    if (!session || session.saving === 'idle') {
+        return session?.number ?? number;
+    }
+    sessions.delete(opening);
+    found = found.map((note) =>
+        note.opening === opening ? { ...note, number: session.number, seen: session.seen, sending: null } : note,
+    );
+    notify();
+
+    return null;
+}
+
+export function settleFound(opening: string) {
+    found = found.filter((note) => note.opening !== opening);
+    notify();
+}
+
+export function discardFound(opening: string) {
+    window.clearTimeout(timers.get(opening));
+    sessions.delete(opening);
+    settleFound(opening);
 }
 
 export function listening(session: Session | undefined): session is Session {
@@ -421,16 +482,7 @@ export function saveNow(space: string, number?: number, before?: 'history' | 'ca
         matches(session) &&
         (session.saving === 'pending' || (before !== 'history' && session.saving === 'retrying')) &&
         unsaved(session);
-    return new Promise((resolve) => {
-        const check = () => {
-            if (![...sessions.values()].some(pending)) {
-                listeners.delete(check);
-                resolve();
-            }
-        };
-        listeners.add(check);
-        check();
-    });
+    return when(() => ![...sessions.values()].some(pending));
 }
 
 function subscribe(listener: () => void) {
@@ -463,3 +515,63 @@ export function useFailing(): number[] {
         () => failing,
     );
 }
+
+export function useFoundNotes(): FoundNote[] {
+    return useSyncExternalStore(
+        subscribe,
+        () => found,
+        () => found,
+    );
+}
+
+function isText(text: Partial<Text> | null | undefined): text is Text {
+    return (
+        typeof text?.title === 'string' &&
+        typeof text.body === 'string' &&
+        Array.isArray(text.tags) &&
+        text.tags.every((tag) => typeof tag === 'string')
+    );
+}
+
+function isFoundNote(item: unknown): item is FoundNote {
+    const note = item as Partial<FoundNote> | null;
+
+    return (
+        typeof note?.opening === 'string' &&
+        typeof note.space === 'string' &&
+        (note.number === null || Number.isInteger(note.number)) &&
+        Number.isInteger(note.seen) &&
+        isText(note.text) &&
+        (note.sending === null || (typeof note.sending?.request === 'string' && isText(note.sending.text)))
+    );
+}
+
+keepsUnsaved('notes', {
+    kept: (leaving) => {
+        if (leaving) materializeAll();
+        const open = [...sessions.values()].filter((session) => session.sending !== null || waiting(session));
+
+        return [
+            ...found.filter((note) => !sessions.has(note.opening)),
+            ...open.map(({ opening, space, number, seen, sending, draft }): FoundNote => ({
+                opening,
+                space,
+                number,
+                seen,
+                sending,
+                text: draft,
+            })),
+        ];
+    },
+    find: (items) => {
+        found = [...found, ...items.filter(isFoundNote)];
+        notify();
+    },
+    forget: () => {
+        timers.forEach((timer) => window.clearTimeout(timer));
+        sessions.clear();
+        pendingBodies.clear();
+        found = [];
+        notify();
+    },
+});

@@ -211,12 +211,12 @@ function Requests({ person, initial, children }: Props) {
     const openAsked = useEffectEvent(() => {
         const asked = data && [...data.rows, ...data.snoozed].find((row) => String(row.number) === detail);
         if (asked && asked !== selected) select(asked.number, asked.until !== null);
-        else if (data && !asked) drop();
+        if (split || !asked) drop();
     });
     const loaded = !!data;
     useLayoutEffect(() => {
-        if (loaded && !split && detail !== null) openAsked();
-    }, [loaded, split, detail]);
+        if (loaded && detail !== null) openAsked();
+    }, [loaded, detail]);
     const list = useRef<HTMLDivElement>(null);
     useKeptPlace(list, data ? 'inbox' : null);
     const active = useRef<HTMLButtonElement>(null);
