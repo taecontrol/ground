@@ -543,7 +543,10 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
             <div
                 {...bindings}
                 inert={pending}
-                className="mx-6 mb-4 flex min-h-0 flex-1 items-start gap-4 overflow-auto overscroll-contain [overflow-anchor:none] max-md:mx-0 max-md:px-3"
+                className={cn(
+                    'mx-6 mb-4 flex min-h-0 flex-1 items-start gap-4 overflow-auto overscroll-contain max-md:mx-0 max-md:px-3',
+                    drag?.item.kind === 'card' && '[overflow-anchor:none]',
+                )}
             >
                 <div
                     className={cn(

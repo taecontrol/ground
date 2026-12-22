@@ -224,6 +224,21 @@ test('a new note adds a step, so going back shows the Space', async () => {
     expect(window.location.href).toBe(space);
 });
 
+test('a new card above the viewport keeps the card being read in place', async () => {
+    const notes = Array.from({ length: 25 }, (_, i) => ({ ...note, number: 36 - i }));
+    const container = await openSpace('board', notes);
+    container.id = 'app';
+    const card = container.querySelector('[data-card="20"]')!;
+    card.scrollIntoView({ block: 'center' });
+    const top = card.getBoundingClientRect().top;
+    router.replace({
+        preserveState: true,
+        props: (props) => ({ ...props, notes: [{ ...note, number: 37 }, ...notes] }),
+    });
+    await expect.poll(() => container.querySelector('[data-card="37"]')).toBeTruthy();
+    expect(card.getBoundingClientRect().top).toBe(top);
+});
+
 function touchCard(container: HTMLElement) {
     const card = container.querySelector('section [data-card="12"] button span')!;
     const { right, top } = card.getBoundingClientRect();
