@@ -64,9 +64,9 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
     useCloseRequest(open, () => setOpen(false));
 
     function signOut() {
-        forgetUnsaved();
         return new Promise<void>((resolve) =>
             router.post('/sign-out', undefined, {
+                onSuccess: forgetUnsaved,
                 onNetworkError: () => window.location.assign('/'),
                 onFinish: () => resolve(),
             }),
