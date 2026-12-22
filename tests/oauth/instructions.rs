@@ -28,6 +28,7 @@ async fn agents_and_their_owners_get_the_same_guidance_without_member_content(ap
         response.assert_ok();
         let result = &response.json()["result"];
         assert_eq!(result["protocolVersion"], version);
+        assert_eq!(result["serverInfo"]["version"], env!("CARGO_PKG_VERSION"));
         let instructions = result["instructions"].as_str().unwrap();
         assert!(instructions.contains("brief_space"));
         assert!(instructions.contains("read_note"));
