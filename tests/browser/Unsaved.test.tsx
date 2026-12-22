@@ -1,10 +1,12 @@
 import '../../resources/css/app.css';
 import { http } from '@inertiajs/react';
 import { beforeAll, beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test';
-import { begin, edit, release, resume } from '@/components/notes/saving';
+import { begin, edit, release, resume, touchBody } from '@/components/notes/saving';
+import { useReply } from '@/components/inbox/useReply';
 import { UnsavedText } from '@/components/UnsavedText';
 import { forgetUnsaved, hasUnsaved, keepUnsavedOf } from '@/lib/unsaved';
-import { renderPage } from './render';
+import type { InboxRow } from '@/types';
+import { render, renderPage } from './render';
 
 const ANA = 1;
 const text = { title: 'Paper order', body: 'Two boxes of A4', tags: [] };
@@ -98,6 +100,127 @@ test('the device holds what is being written until Ground answers', async () => 
 
     request.mockImplementation(() => answer(201, savedNote));
     await expect.poll(records, { timeout: 5000 }).toEqual([]);
+});
+
+function show() {
+    const { container } = renderPage(<UnsavedText />, '/', { spaces: [{ id: 'billing', name: 'Billing' }] });
+    const buttons = (name: string) =>
+        [...container.querySelectorAll('button')].filter((each) => each.textContent?.trim() === name);
+    return { container, press: (name: string, place = 0) => buttons(name)[place].click(), buttons };
+}
+
+async function returnAs(person: number) {
+    await keepUnsavedOf(person);
+    onTestFinished(async () => {
+        forgetUnsaved();
+        await keepUnsavedOf(ANA);
+    });
+}
+
+test('a body typed without a pause is on the device before the first save', async () => {
+    const opening = write('');
+    let body = '';
+    for (let word = 0; word < 16; word++) {
+        body += ` word${word}`;
+        touchBody(opening, () => body);
+        await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    expect(request).not.toHaveBeenCalled();
+    expect(stored().join()).toContain('word3');
+    request.mockImplementation(() => answer(201, savedNote));
+    await expect.poll(records, { timeout: 5000 }).toEqual([]);
+});
+
+test('discarding a text stops the save that was being retried', async () => {
+    await returnAs(2);
+    leave('retried', ANA, { notes: [note] });
+    await keepUnsavedOf(ANA);
+    const { press, buttons, container } = show();
+    request.mockImplementation(() => answer(503));
+    press('See it');
+    await expect.poll(() => buttons('Save and open').length).toBe(1);
+    press('Save and open');
+    await expect.poll(() => container.querySelector('[role=alert]')?.textContent).toMatch(/Retrying/);
+    press('Discard');
+    await expect.poll(() => buttons('Discard draft').length).toBe(1);
+    press('Discard draft');
+    await expect.poll(records).toEqual([]);
+
+    request.mockClear();
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    expect(request).not.toHaveBeenCalled();
+});
+
+test('another person who signs in finds nothing of the previous one on the device', async () => {
+    request.mockImplementation(() => answer(503));
+    write('A secret plan');
+    expect(stored().join()).toContain('A secret plan');
+    await returnAs(2);
+    expect(records()).toEqual([]);
+    expect(hasUnsaved()).toBe(false);
+});
+
+test('a full device keeps one copy of the text it hands over', async () => {
+    await returnAs(2);
+    leave('full', ANA, { notes: [note] });
+    onTestFinished(() => localStorage.removeItem('filler'));
+    let filler = 'x'.repeat(4_000_000);
+    for (let step = 1_000_000; step >= 1; step = Math.floor(step / 2)) {
+        try {
+            localStorage.setItem('filler', filler + 'x'.repeat(step));
+            filler += 'x'.repeat(step);
+            step *= 2;
+        } catch {}
+    }
+    expect(() => localStorage.setItem('more', 'x')).toThrow();
+    await keepUnsavedOf(ANA);
+    expect(records()).toHaveLength(1);
+    expect(stored().join()).toContain('Two boxes of A4');
+    forgetUnsaved();
+    expect(records()).toEqual([]);
+});
+
+test('two replies to one request stay apart, and the device keeps only what the person wrote', async () => {
+    await returnAs(2);
+    const seen = { revision: 1, text_version: 1, card_version: 1 };
+    const row = {
+        number: 9,
+        start_revision: 1,
+        revision: 1,
+        message: 'Offer Acme 300 units?',
+        proposal: '300 units at 66',
+        sender: { id: 3 },
+    } as InboxRow;
+    const shown = { number: 9, can_write: true, text_version: 1, card: { version: 1 } } as never;
+    leave('one', ANA, { replies: [{ ...reply, text: 'Confirmed', seen }] });
+    leave('two', ANA, { replies: [{ ...reply, text: 'Wait for finance', seen }] });
+    await keepUnsavedOf(ANA);
+
+    let editor: ReturnType<typeof useReply>['editor'];
+    function Request() {
+        editor = useReply(ANA, row, shown, () => {}, [row]).editor;
+        return null;
+    }
+    render(<Request />);
+    const live = editor!.draft;
+    const other = live === 'Confirmed' ? 'Wait for finance' : 'Confirmed';
+    const { press, buttons, container } = show();
+    press('See it');
+    await expect.poll(() => buttons('Open request').length).toBe(2);
+    const texts = [...container.querySelectorAll('dialog li p')].map((text) => text.textContent);
+    press('Open request', texts.indexOf(other));
+    await expect.poll(() => editor!.draft).toBe(other);
+    editor!.edit(`${other} team`);
+    await expect.poll(() => editor!.draft).toBe(`${other} team`);
+
+    const replies = stored().flatMap((record) => JSON.parse(record!).replies as { text: string }[]);
+    expect(replies.map(({ text }) => text).sort()).toEqual([live, `${other} team`].sort());
+
+    editor!.edit('');
+    await expect.poll(() => editor!.draft).toBe('');
+    editor!.edit('Agreed');
+    expect(stored().join()).toContain('Agreed');
+    expect(stored().join()).not.toContain('300 units');
 });
 
 test('signing out deletes the text of this page and of the closed ones', async () => {

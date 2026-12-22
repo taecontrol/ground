@@ -51,7 +51,6 @@ export function hasUnsaved(): boolean {
 }
 
 function forgetHere() {
-    written = null;
     sources.forEach((source) => source.forget());
 }
 
@@ -76,15 +75,15 @@ function claimRecord(): Promise<string | null> {
 function takeRecord(key: string): Promise<void> {
     return navigator.locks
         .request(key, { signal: AbortSignal.timeout(HELD_MS) }, () => {
-            const record = parse(localStorage.getItem(key));
-            if (record?.person === owner) {
-                for (const [kind, source] of sources) {
-                    const items = record[kind];
-                    if (Array.isArray(items)) source.find(items);
-                }
-                if (!writeUnsaved()) return;
-            }
+            const record = localStorage.getItem(key);
+            const kept = parse(record);
             localStorage.removeItem(key);
+            if (record === null || kept?.person !== owner) return;
+            for (const [kind, source] of sources) {
+                const items = kept[kind];
+                if (Array.isArray(items)) source.find(items);
+            }
+            if (!writeUnsaved()) localStorage.setItem(key, record);
         })
         .catch(() => undefined);
 }
@@ -108,7 +107,9 @@ export async function keepUnsavedOf(person: number) {
         document.addEventListener('visibilitychange', () => writeUnsaved(document.hidden));
         window.addEventListener('pagehide', () => writeUnsaved(true));
         window.addEventListener('storage', (event) => {
-            if (event.key === own && event.newValue === null) forgetHere();
+            if (event.key !== own || event.newValue !== null) return;
+            forgetHere();
+            window.location.reload();
         });
     }
     await Promise.all(

@@ -1,7 +1,15 @@
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { discardReply, openReply, useFoundReplies } from '@/components/inbox/useReply';
-import { discardFound, release, saveFound, useFoundNotes, useSession, type FoundNote } from '@/components/notes/saving';
+import {
+    discardFound,
+    release,
+    saveFound,
+    settleFound,
+    useFoundNotes,
+    useSession,
+    type FoundNote,
+} from '@/components/notes/saving';
 import { Button } from '@/components/ui/Button';
 import { Choices, Dialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
@@ -92,7 +100,7 @@ function Note({ note }: { note: FoundNote }) {
         }
         if (here.current) router.visit(`/notes/${number}`);
         else release(note.opening);
-        discardFound(note.opening);
+        settleFound(note.opening);
     }
 
     return (

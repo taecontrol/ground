@@ -40,8 +40,8 @@ export function historyOf(number: number, signal: AbortSignal) {
     return send<RequestLog>('get', `/notes/${number}/versions`, undefined, {}, signal);
 }
 
-type Seen = Pick<InboxRow, 'message' | 'proposal' | 'revision'> & { text_version: number; card_version: number };
-type Attempt = Pick<Seen, 'revision' | 'text_version' | 'card_version'>;
+type Attempt = Pick<InboxRow, 'revision'> & { text_version: number; card_version: number };
+type Seen = Attempt & Partial<Pick<InboxRow, 'message' | 'proposal'>>;
 type Draft = {
     person: number;
     number: number;
@@ -55,6 +55,8 @@ type Page = Pick<ShownNote, 'can_write' | 'text_version' | 'card' | 'number'>;
 
 let drafts: Draft[] = [];
 let found: Draft[] = [];
+let spare: Draft[] = [];
+let offered: Draft[] = [];
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void) {
     listeners.add(listener);
@@ -70,6 +72,7 @@ function replace(old?: Draft, next?: Draft) {
 
 function changed() {
     found = found.filter((draft) => drafts.includes(draft));
+    offered = [...found, ...spare];
     writeUnsaved();
     listeners.forEach((listener) => listener());
 }
@@ -79,18 +82,27 @@ export type FoundReply = Pick<Draft, 'number' | 'start' | 'text'>;
 export function useFoundReplies(): FoundReply[] {
     return useSyncExternalStore(
         subscribe,
-        () => found,
-        () => found,
+        () => offered,
+        () => offered,
     );
 }
 
+const sameReply = (one: Draft, other: Draft) => one.number === other.number && one.start === other.start;
+
 export function openReply(reply: FoundReply) {
+    const chosen = spare.find((draft) => draft === reply);
+    if (chosen) {
+        const replaced = drafts.filter((draft) => sameReply(draft, chosen));
+        drafts = [...drafts.filter((draft) => !replaced.includes(draft)), chosen];
+        spare = [...spare.filter((draft) => draft !== chosen), ...replaced];
+    }
     found = found.filter((draft) => draft !== reply);
     changed();
     router.visit(`/?note=${reply.number}`);
 }
 
 export function discardReply(reply: FoundReply) {
+    spare = spare.filter((draft) => draft !== reply);
     replace(drafts.find((draft) => draft === reply));
 }
 
@@ -107,16 +119,27 @@ function isDraft(item: unknown): item is Draft {
     );
 }
 
+function kept({ person, number, start, text, seen, failed }: Draft): Draft {
+    const own = seen && { revision: seen.revision, text_version: seen.text_version, card_version: seen.card_version };
+
+    return { person, number, start, text, seen: own, failed };
+}
+
 keepsUnsaved('replies', {
-    kept: () => drafts.map((draft) => ({ ...draft, pending: undefined })),
+    kept: () => [...drafts, ...spare].map(kept),
     find: (items) => {
-        const replies = items.filter(isDraft);
-        drafts = [...drafts, ...replies];
-        found = [...found, ...replies];
+        for (const reply of items.filter(isDraft)) {
+            if (drafts.some((draft) => sameReply(draft, reply))) spare = [...spare, reply];
+            else {
+                drafts = [...drafts, reply];
+                found = [...found, reply];
+            }
+        }
         changed();
     },
     forget: () => {
         drafts = [];
+        spare = [];
         changed();
     },
 });
@@ -198,7 +221,7 @@ export function useReply(
     if (!note.can_write) return { ...common, readonly: true };
     const { number, revision, proposal, message } = row;
     const seen = { message, proposal, revision, text_version: note.text_version, card_version: note.card.version };
-    const original = draft?.seen ?? seen;
+    const original = { ...seen, ...draft?.seen };
     const noteChanged = original.text_version !== seen.text_version || original.card_version !== seen.card_version;
     const changed =
         noteChanged || original.revision !== revision || original.message !== message || original.proposal !== proposal;

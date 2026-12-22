@@ -43,12 +43,14 @@ export type FoundNote = Pick<Session, 'opening' | 'space' | 'number' | 'seen' | 
 
 const IDLE_MS = 900;
 const RETRY_MS = 2500;
+const KEEP_MS = 1000;
 
 const sessions = new Map<string, Session>();
 const latest = new Map<number, Basis>();
 const timers = new Map<string, number>();
 const pendingBodies = new Map<string, () => string>();
 const listeners = new Set<() => void>();
+let keeping: number | undefined;
 let failing: number[] = [];
 let found: FoundNote[] = [];
 
@@ -257,6 +259,10 @@ export function touchBody(opening: string, read: () => string) {
         return;
     }
     pendingBodies.set(opening, read);
+    keeping ??= window.setTimeout(() => {
+        keeping = undefined;
+        writeUnsaved(true);
+    }, KEEP_MS);
     if (session.sending) {
         return;
     }
@@ -398,9 +404,15 @@ export async function saveFound({ opening, space, number, seen, sending, text }:
     return null;
 }
 
-export function discardFound(opening: string) {
+export function settleFound(opening: string) {
     found = found.filter((note) => note.opening !== opening);
     notify();
+}
+
+export function discardFound(opening: string) {
+    window.clearTimeout(timers.get(opening));
+    sessions.delete(opening);
+    settleFound(opening);
 }
 
 export function listening(session: Session | undefined): session is Session {
