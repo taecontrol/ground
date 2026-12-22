@@ -24,6 +24,41 @@ async fn the_installed_app_carries_the_community_name(app: Application) -> larav
 }
 
 #[laravel::test]
+async fn the_shortcuts_of_the_app_icon_speak_the_language_of_the_person(app: Application) -> laravel::Result<()> {
+    let ana = support::community().await?;
+    let session = support::sign_in(&app, &ana).await;
+
+    for (language, names) in [
+        ("en-US,en;q=0.9", ["Work", "Spaces", "Members"]),
+        ("es-CO,es;q=0.9", ["Trabajo", "Espacios", "Miembros"]),
+    ] {
+        let manifest = app
+            .get("/app.webmanifest")
+            .header("accept-language", language)
+            .await
+            .assert_ok()
+            .json();
+        let shortcuts = manifest["shortcuts"].as_array().unwrap();
+        assert_eq!(
+            names,
+            shortcuts
+                .iter()
+                .map(|shortcut| shortcut["name"].as_str().unwrap())
+                .collect::<Vec<_>>()[..]
+        );
+
+        for shortcut in shortcuts {
+            app.get(shortcut["url"].as_str().unwrap())
+                .with_cookies_from(&session)
+                .await
+                .assert_ok();
+        }
+    }
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_screen_a_device_keeps_names_nobody_even_with_a_session(app: Application) -> laravel::Result<()> {
     let ana = support::community().await?;
     let session = support::sign_in(&app, &ana).await;

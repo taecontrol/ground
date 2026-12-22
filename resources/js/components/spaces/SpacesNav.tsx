@@ -1,5 +1,5 @@
 import { Link, usePage } from '@inertiajs/react';
-import { pressable } from '@/components/ui/Button';
+import { RailLink, railRow } from '@/components/RailLink';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { useLocale } from '@/i18n/locale';
@@ -7,13 +7,7 @@ import { cn } from '@/lib/cn';
 import type { SharedProps } from '@/types';
 import { Access } from './Access';
 
-export const navRow = cn(
-    pressable,
-    'min-h-10 w-full flex-none justify-start gap-2.5 px-2.5 py-2 text-left text-[15px] font-medium wrap-anywhere',
-    'hover:bg-tint focus-visible:-outline-offset-2 max-md:min-h-11',
-);
-
-export function SpacesNav() {
+export function SpacesNav({ place }: { place: number }) {
     const page = usePage<SharedProps>();
     const { copy } = useLocale();
     const spaces = page.props.spaces ?? [];
@@ -36,21 +30,17 @@ export function SpacesNav() {
             </div>
             {spaces.length > 0 && (
                 <nav className="flex min-h-0 flex-col overflow-y-auto" aria-labelledby="my-spaces">
-                    {spaces.map((space) => {
+                    {spaces.map((space, index) => {
                         const current = path === `/spaces/${space.id}` || path.startsWith(`/spaces/${space.id}/`);
                         const twin = spaces.some((other) => other !== space && other.name === space.name);
 
                         return (
-                            <Link
+                            <RailLink
                                 key={space.id}
                                 href={`/spaces/${space.id}`}
-                                prefetch
-                                className={cn(
-                                    navRow,
-                                    'items-start',
-                                    current ? 'bg-selected font-semibold text-blue hover:bg-selected' : '',
-                                )}
-                                aria-current={current ? 'page' : undefined}
+                                current={current}
+                                place={place + index}
+                                className={cn('items-start', current && 'font-semibold')}
                             >
                                 <span className={cn('mt-[2px] inline-flex', !current && 'text-sub')}>
                                     <Access compact visibility={space.visibility} />
@@ -63,7 +53,7 @@ export function SpacesNav() {
                                         </span>
                                     )}
                                 </span>
-                            </Link>
+                            </RailLink>
                         );
                     })}
                 </nav>
@@ -74,7 +64,7 @@ export function SpacesNav() {
                 prefetch
                 preserveState
                 preserveScroll
-                className={cn(navRow, 'mt-1 text-blue', browsing && 'bg-selected hover:bg-selected')}
+                className={cn(railRow, 'mt-1 text-blue', browsing && 'bg-selected hover:bg-selected')}
                 aria-current={browsing ? 'page' : undefined}
             >
                 <Icon name="find" />

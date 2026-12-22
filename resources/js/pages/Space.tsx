@@ -35,7 +35,9 @@ import { Inside } from '@/layouts/Inside';
 import { change, changeAndLand, problemOf, reread, send, takeWord, type Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { useDetail } from '@/lib/detail';
+import { useRunsAsApp } from '@/lib/install';
 import { closePanels, goBack, showSpace, stepBack } from '@/lib/overlay';
+import { keyHint, useAppShortcut } from '@/lib/shortcuts';
 import { usePhoneWidth } from '@/lib/viewport';
 import type { NoteRow, SavedNote, SharedProps, ShownNote, ShownSpace, SpacePanel, SpacePerson } from '@/types';
 
@@ -301,6 +303,8 @@ export default function Space() {
         });
     }
 
+    useAppShortcut(({ key }) => (member && !creating && key.toLowerCase() === 'n' ? newNote : undefined));
+
     function openNote(number: number) {
         if (number !== note?.number) {
             setMoved(null);
@@ -327,10 +331,23 @@ export default function Space() {
         });
     }
 
+    const installed = useRunsAsApp();
+    const newNoteKeys = keyHint('N');
     const newNoteButton = (variant: 'link' | 'primary') => (
-        <Button variant={variant} data-new="" className="shrink-0" onClick={newNote}>
+        <Button
+            variant={variant}
+            data-new=""
+            className="shrink-0"
+            aria-keyshortcuts={installed ? newNoteKeys.spoken : undefined}
+            onClick={newNote}
+        >
             <Icon name="add" />
             {copy.newNote}
+            {installed && (
+                <kbd aria-hidden="true" className="font-mono text-[12px] font-medium opacity-80 max-md:hidden">
+                    {newNoteKeys.shown}
+                </kbd>
+            )}
         </Button>
     );
 

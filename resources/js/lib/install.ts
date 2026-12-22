@@ -30,11 +30,10 @@ export function showInstallPrompt() {
     void prompt?.prompt();
 }
 
+const APP_WINDOW = '(display-mode: standalone), (display-mode: window-controls-overlay)';
+
 function runsAsApp(): boolean {
-    return (
-        window.matchMedia('(display-mode: standalone)').matches ||
-        (navigator as { standalone?: boolean }).standalone === true
-    );
+    return window.matchMedia(APP_WINDOW).matches || (navigator as { standalone?: boolean }).standalone === true;
 }
 
 export function stepsFor(agent: string, touchPoints: number): 'phone' | 'mac' | null {
@@ -58,6 +57,16 @@ function currentOffer(): InstallOffer | null {
 function subscribe(listener: () => void) {
     listeners.add(listener);
     return () => listeners.delete(listener);
+}
+
+function watchWindow(listener: () => void) {
+    const app = window.matchMedia(APP_WINDOW);
+    app.addEventListener('change', listener);
+    return () => app.removeEventListener('change', listener);
+}
+
+export function useRunsAsApp(): boolean {
+    return useSyncExternalStore(watchWindow, runsAsApp, () => false);
 }
 
 export function useInstallOffer(): InstallOffer | null {

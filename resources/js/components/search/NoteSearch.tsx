@@ -7,13 +7,15 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
+import { keyHint, onMac } from '@/lib/shortcuts';
 import { SearchFilters } from './SearchFilters';
 import { fold, useSearch, type Hit, type Query } from './search';
 
 export function NoteSearch() {
     const { copy } = useLocale();
     const [open, setOpen] = useState(false);
-    const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
+    const mac = onMac();
+    const hint = keyHint('K');
 
     useEffect(() => {
         function shortcut(event: globalThis.KeyboardEvent) {
@@ -47,15 +49,13 @@ export function NoteSearch() {
                 variant="field"
                 aria-label={copy.searchNotes}
                 aria-haspopup="dialog"
-                aria-keyshortcuts={mac ? 'Meta+K' : 'Control+K'}
+                aria-keyshortcuts={hint.spoken}
                 onClick={() => setOpen(true)}
                 className="-mt-1 -mb-1 min-h-10 justify-start border-edge px-2.5 py-0 hover:border-blue hover:bg-surface max-md:m-0 max-md:size-11 max-md:shrink-0 max-md:justify-center max-md:border-0 max-md:bg-transparent max-md:p-0"
             >
                 <Icon name="find" className="text-sub max-md:size-[21px] max-md:text-ink" />
                 <span className="max-md:hidden">{copy.searchNotes}</span>
-                <kbd className="ml-auto font-mono text-[12px] font-medium text-sub max-md:hidden">
-                    {mac ? '⌘ K' : 'Ctrl K'}
-                </kbd>
+                <kbd className="ml-auto font-mono text-[12px] font-medium text-sub max-md:hidden">{hint.shown}</kbd>
             </Button>
             {open && <SearchDialog close={() => setOpen(false)} />}
         </>

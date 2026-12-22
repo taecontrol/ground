@@ -1,18 +1,21 @@
-import { Link, usePage } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { BrandLink } from '@/components/brand/Brand';
 import { AccountMenu } from '@/components/AccountMenu';
 import { PhoneTabs } from '@/components/PhoneTabs';
+import { RailLink } from '@/components/RailLink';
+import { TitleBar } from '@/components/TitleBar';
 import { NoteSearch } from '@/components/search/NoteSearch';
-import { SpacesNav, navRow } from '@/components/spaces/SpacesNav';
-import { Icon } from '@/components/ui/Icon';
+import { SpacesNav } from '@/components/spaces/SpacesNav';
+import { Icon, type IconName } from '@/components/ui/Icon';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import { useHistoryOf } from '@/lib/history';
 import { useLostVisit } from '@/lib/lostVisit';
 import { takeArrival } from '@/lib/motion';
 import { useOfflineScreen } from '@/lib/offline';
+import { useAppShortcut, useModifierHeld } from '@/lib/shortcuts';
 import { useSystemBars } from '@/lib/systemBars';
 import { useTravel } from '@/lib/travel';
 import type { SharedProps } from '@/types';
@@ -51,15 +54,31 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
     const inSpace = page.component === 'Space' || page.component === 'Account' || page.component === 'About';
     useTravel(main, reading ? 2 : inSpace ? 1 : 0);
 
+    const rail: { href: string; icon: IconName; label: string; current: boolean }[] = [
+        { href: '/', icon: 'inbox', label: copy.inbox, current: onHome },
+        { href: '/work', icon: 'board', label: copy.work, current: onWork },
+        { href: '/people', icon: 'people', label: copy.members, current: onPeople },
+    ];
+    const held = useModifierHeld();
+    useAppShortcut(({ key, code }) => {
+        const place = /^[1-9]$/.exec(key)?.[0] ?? /^Digit([1-9])$/.exec(code)?.[1];
+        const href =
+            place &&
+            [...rail.map((row) => row.href), ...(spaces ?? []).map((space) => `/spaces/${space.id}`)][+place - 1];
+        return href ? () => router.visit(href) : undefined;
+    });
+
     return (
         <div
+            data-held={held ? '' : undefined}
             data-arriving={arriving ? '' : undefined}
             className={cn(
                 'group/inside grid min-h-0 flex-1 grid-cols-[236px_minmax(0,1fr)] grid-rows-[minmax(0,1fr)]',
-                'pt-[max(10px,env(safe-area-inset-top))] pr-[max(10px,env(safe-area-inset-right))] pb-[max(10px,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)]',
-                'max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[auto_minmax(0,1fr)_auto] max-md:pt-[env(safe-area-inset-top)] max-md:pr-[env(safe-area-inset-right)] max-md:pb-0',
+                'pt-[max(10px,var(--inset-top))] pr-[max(10px,env(safe-area-inset-right))] pb-[max(10px,env(safe-area-inset-bottom))] pl-[env(safe-area-inset-left)]',
+                'max-md:grid-cols-[minmax(0,1fr)] max-md:grid-rows-[auto_minmax(0,1fr)_auto] max-md:pt-[var(--inset-top)] max-md:pr-[env(safe-area-inset-right)] max-md:pb-0',
             )}
         >
+            <TitleBar community={community} />
             <aside
                 className={cn(
                     'z-1 flex flex-col gap-[22px] px-3.5 pt-4 pb-1.5',
@@ -71,11 +90,12 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                     arriving && 'max-md:motion-safe:[animation-name:slide-bar]',
                 )}
             >
-                <BrandLink className="max-md:min-h-11 max-md:flex-none" />
+                <BrandLink className="max-md:min-h-11 max-md:flex-none md:wco:hidden" />
                 <div
                     className={cn(
                         'flex min-w-0 items-start gap-2.5 border-t border-rule px-2.5 pt-[19px]',
                         'text-left text-[15px] leading-[1.4] font-semibold wrap-anywhere',
+                        'md:wco:hidden',
                         'max-md:flex-1 max-md:border-t-0 max-md:border-l max-md:border-l-edge max-md:p-0 max-md:pl-3 max-md:text-[14px] max-xs:pl-2',
                     )}
                 >
@@ -85,47 +105,20 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                     </span>
                 </div>
                 {person && <NoteSearch key={person.id} />}
-                <Link
-                    href="/"
-                    prefetch
-                    className={cn(
-                        navRow,
-                        '-mt-3 min-h-[42px] font-semibold max-md:hidden',
-                        onHome && 'bg-selected text-blue hover:bg-selected',
-                    )}
-                    aria-current={onHome ? 'page' : undefined}
-                >
-                    <Icon name="inbox" className={cn(!onHome && 'text-sub')} />
-                    {copy.inbox}
-                </Link>
-                <Link
-                    href="/work"
-                    prefetch
-                    className={cn(
-                        navRow,
-                        '-mt-3 min-h-[42px] font-semibold max-md:hidden',
-                        onWork && 'bg-selected text-blue hover:bg-selected',
-                    )}
-                    aria-current={onWork ? 'page' : undefined}
-                >
-                    <Icon name="board" className={cn(!onWork && 'text-sub')} />
-                    {copy.work}
-                </Link>
-                <Link
-                    href="/people"
-                    prefetch
-                    className={cn(
-                        'flex min-h-[42px] items-center gap-2.5 rounded-button px-2.5 text-[15px] leading-[1.35] font-semibold',
-                        '-mt-3 max-md:hidden',
-                        onPeople ? 'bg-selected text-blue' : 'hover:bg-tint',
-                    )}
-                    aria-current={onPeople ? 'page' : undefined}
-                >
-                    <Icon name="people" className={cn(!onPeople && 'text-sub')} />
-                    {copy.members}
-                </Link>
+                {rail.map(({ href, icon, label, current }, index) => (
+                    <RailLink
+                        key={href}
+                        href={href}
+                        current={current}
+                        place={index + 1}
+                        className="-mt-3 min-h-[42px] font-semibold max-md:hidden"
+                    >
+                        <Icon name={icon} className={cn(!current && 'text-sub')} />
+                        {label}
+                    </RailLink>
+                ))}
                 <div className="-mt-3 flex min-h-0 flex-col border-t border-rule pt-2 max-md:hidden">
-                    <SpacesNav />
+                    <SpacesNav place={rail.length + 1} />
                 </div>
                 {person && <AccountMenu name={person.name} isAdmin={admin} />}
             </aside>
