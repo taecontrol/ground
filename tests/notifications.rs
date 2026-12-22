@@ -124,11 +124,18 @@ async fn a_device_belongs_to_the_last_session_that_turned_it_on(app: Application
     assert_eq!(standing(&app, &a.li).await, false);
     assert_eq!(standing(&app, &a.marta).await, true);
 
+    turn_on(&app, &a.li, "https://push.example/li")
+        .await?
+        .assert_no_content();
+    assert_eq!(standing(&app, &a.marta).await, true);
+
     app.delete("/account/notifications")
         .with_cookies_from(&a.li)
         .await
         .assert_no_content();
     assert_eq!(standing(&app, &a.marta).await, true);
+
+    assert_eq!(standing(&app, &a.li).await, false);
 
     app.post("/sign-out").with_cookies_from(&a.marta).await;
     assert_eq!(db::table("push_subscriptions").count().await?, 0);
