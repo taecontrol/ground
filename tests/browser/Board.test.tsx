@@ -43,9 +43,15 @@ const plain = {
     assignee_has_access: true,
 };
 
-async function openSpace(tab: 'board' | 'list', notes: NoteRow[] = [note, plain], columns: CardState[] = states) {
+async function openSpace(
+    tab: 'board' | 'list' | null,
+    notes: NoteRow[] = [note, plain],
+    columns: CardState[] = states,
+    initial = 'notes',
+) {
     const space = {
         id: 'operations',
+        initial_view: initial,
         name: 'Operations',
         visibility: 'open',
         on_list: true,
@@ -68,6 +74,7 @@ async function openSpace(tab: 'board' | 'list', notes: NoteRow[] = [note, plain]
     await new Promise<void>((resolve) => {
         router.replace({ url: page.url, preserveState: true, props: page.props, onFinish: () => resolve() });
     });
+    if (!tab) return container;
     await expect.poll(() => container.querySelector('#' + tab)).toBeTruthy();
     flushSync(() => container.querySelector<HTMLButtonElement>('#' + tab)!.click());
     return container;
@@ -233,9 +240,15 @@ test('a card that finishes saving in one Space leaves the card being written in 
     click('#board');
     click('[aria-label="New card in To do"]');
     enter(title(), 'Confirm freight cost');
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
     answer.resolve({ status: 201, data: '{"number":14}', headers: {} });
     await new Promise((resolve) => setTimeout(resolve, 200));
 
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(request.mock.calls.map(([config]) => config.method)).toEqual(['post']);
     expect(title()?.value).toBe('Confirm freight cost');
     flushSync(() => title().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
 });
@@ -642,4 +655,47 @@ test('a card move rereads the Space when the server removed a column concurrentl
     await expect.poll(() => request.mock.calls.some(([config]) => config.method === 'get')).toBe(true);
     expect(container.querySelector('[data-column="3"] [data-card="14"]')).toBeTruthy();
     await expect.poll(() => container.querySelector('[role=alert]')?.textContent).toBe(en.unconfirmed);
+});
+
+test('the initial view applies on entry, while a temporary visit to Notes survives refresh', async () => {
+    const container = await openSpace(null, [note, plain], states, 'board');
+    const selected = () => container.querySelector('[role=tab][aria-selected=true]')?.id;
+    const visit = (id: string, initial_view: string) =>
+        new Promise<void>((resolve) =>
+            router.push({
+                url: '/spaces/' + id,
+                props: (props) => ({ ...props, space: { ...(props.space as ShownSpace), id, initial_view } }),
+                preserveState: true,
+                onFinish: () => resolve(),
+            }),
+        );
+    expect(selected()).toBe('board');
+    flushSync(() => container.querySelector<HTMLButtonElement>('#notes')!.click());
+    await visit('operations', 'list');
+    expect(selected()).toBe('notes');
+    await visit('calls', 'notes');
+    await visit('operations', 'list');
+    expect(selected()).toBe('list');
+});
+
+test('a lost save and reread leave the initial view unknown until Ground can confirm it', async () => {
+    const container = await openSpace('board');
+    const click = (selector: string) => flushSync(() => container.querySelector<HTMLButtonElement>(selector)!.click());
+    const request = vi.spyOn(http.getClient(), 'request').mockRejectedValue(new Error('Offline'));
+    onTestFinished(() => request.mockRestore());
+    click('[aria-controls=initial-view]');
+    click('#initial-view button');
+    await expect.poll(() => container.querySelector('[role=alert]')?.textContent).toBe(en.unconfirmed);
+    expect(request.mock.calls[0][0]).toMatchObject({
+        method: 'put',
+        url: '/spaces/operations/initial-view',
+        data: { view: 'board' },
+    });
+    expect(request.mock.lastCall?.[0].method).toBe('get');
+    expect(container.querySelector('[role=tab][aria-description]')).toBeNull();
+    expect(container.querySelector('#initial-view')?.textContent).not.toContain('Notes');
+    expect(container.querySelector('[role=tab][aria-selected=true]')?.id).toBe('board');
+    click('#notes');
+    click('[aria-controls=initial-view]');
+    expect(container.querySelector('#initial-view button')?.textContent).toContain('Notes');
 });

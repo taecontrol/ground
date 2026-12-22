@@ -15,6 +15,7 @@ const swaps = 'motion-safe:transition-opacity group-data-held/inside:delay-300';
 
 interface Props {
     href: string;
+    prefetch?: boolean;
     current: boolean;
     place: number;
     icon: ReactNode;
@@ -22,13 +23,13 @@ interface Props {
     children: ReactNode;
 }
 
-export function RailLink({ href, current, place, icon, className, children }: Props) {
+export function RailLink({ href, prefetch, current, place, icon, className, children }: Props) {
     const hint = useRunsAsApp() && place < 10 ? keyHint(String(place)) : null;
 
     return (
         <Link
             href={href}
-            prefetch
+            prefetch={prefetch}
             className={cn(railRow, current && 'bg-selected text-blue hover:bg-selected', className)}
             aria-current={current ? 'page' : undefined}
             aria-keyshortcuts={hint?.spoken}

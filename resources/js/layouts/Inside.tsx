@@ -109,6 +109,7 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                     <RailLink
                         key={href}
                         href={href}
+                        prefetch
                         current={current}
                         place={index + 1}
                         className="-mt-3 min-h-[42px] font-semibold max-md:hidden"

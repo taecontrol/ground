@@ -68,6 +68,8 @@ A **reply** is a brief answer to the request as the member saw it. It clears the
 
 **Activity** shows recent changes across Spaces, including who finished work and when.
 
+**Initial view**: the tab a person sees when they enter a Space. Each person can choose Notes, Board or List for each Space.
+
 **Board**: the view of a Space's cards in columns, one per state. The same cards also show as a list.
 
 **External reference**: an optional value on a card, such as an issue URL, unique in its Space, that lets an agent keep a copy of work from another tracker up to date.

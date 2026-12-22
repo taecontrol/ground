@@ -122,6 +122,25 @@ impl Space {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]
+#[serde(rename_all = "snake_case")]
+pub enum SpaceView {
+    Notes,
+    Board,
+    List,
+}
+
+#[model]
+pub struct SpaceViewChoice {
+    pub id: i64,
+    pub space_id: Uuid,
+    pub person_id: i64,
+    pub view: SpaceView,
+    pub client: Client,
+    pub created_at: Timestamp,
+    pub updated_at: Timestamp,
+}
+
 #[model]
 pub struct SpacePurge {
     pub id: i64,
