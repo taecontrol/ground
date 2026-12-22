@@ -13,8 +13,10 @@ export function Filter({ variant, label, options, value, onChange }: Props) {
     return (
         <label
             className={cn(
-                'relative flex min-h-11 max-w-full items-center gap-1.5 rounded-button px-2 text-[15px] font-medium hover:bg-tint has-focus-visible:outline-2 has-focus-visible:outline-blue max-md:text-[14px] max-[365px]:gap-1 max-[365px]:px-1.5 md:has-focus-visible:outline-offset-2',
-                variant === 'outline' && 'min-w-0 justify-between border border-rule @min-[720px]:px-3',
+                'relative flex max-w-full items-center gap-1.5 rounded-button px-2 text-[15px] font-medium hover:bg-tint has-focus-visible:outline-2 has-focus-visible:outline-blue max-md:text-[14px] max-[365px]:gap-1 max-[365px]:px-1.5 md:has-focus-visible:outline-offset-2',
+                variant === 'outline'
+                    ? 'min-h-11 min-w-0 justify-between border border-rule @min-[720px]:px-3'
+                    : 'min-h-[34px] touch-target:min-h-11',
                 value ? 'bg-tint text-blue' : 'text-sub',
             )}
         >
