@@ -10,6 +10,7 @@ services:
             OPENROUTER_API_KEY: ${OPENROUTER_API_KEY:-}
             LOCAL_EMBEDDINGS_URL: ${LOCAL_EMBEDDINGS_URL:-}
             LOCAL_EMBEDDINGS_MODEL: ${LOCAL_EMBEDDINGS_MODEL:-}
+            LOCAL_EMBEDDINGS_MIN_SIMILARITY: ${LOCAL_EMBEDDINGS_MIN_SIMILARITY:-0.65}
             DATABASE_URL: postgres://ground:ground@postgres/ground
         ports:
             - 127.0.0.1:8000:8000

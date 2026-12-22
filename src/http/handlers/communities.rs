@@ -10,12 +10,15 @@ use crate::actions;
 use crate::actions::membership::OwnStanding;
 use crate::actions::sessions::{self, Through};
 use crate::models::Person;
-use crate::services::Passkeys;
+use crate::services::{Passkeys, embeddings::Embeddings};
 
 pub async fn create(request: Request) -> laravel::Result<Page> {
     let status = actions::setup::status(request.cookie(actions::setup::COOKIE).as_deref()).await?;
 
-    Ok(inertia::render("Setup", props! { status => status }))
+    Ok(inertia::render(
+        "Setup",
+        props! { status => status, search_provider => Embeddings::search_provider() },
+    ))
 }
 
 pub async fn store(
@@ -45,5 +48,8 @@ pub async fn store(
 pub async fn show(session: Session, Authenticated(person): Authenticated<Person>) -> laravel::Result<Page> {
     let standing = access::execute(Evidence::of(&person, &session), OwnStanding).await?;
 
-    Ok(inertia::render("About", props! { is_admin => standing.is_admin }))
+    Ok(inertia::render(
+        "About",
+        props! { is_admin => standing.is_admin, search_provider => Embeddings::search_provider() },
+    ))
 }

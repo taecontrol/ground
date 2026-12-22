@@ -31,6 +31,7 @@ pub async fn index(
     Valid(input): Valid<Search>,
 ) -> laravel::Result<Response> {
     let search = FindNotes {
+        meaning: None,
         query: input.q.unwrap_or_default(),
         space: input.space,
         tag: input.tag,
@@ -40,7 +41,7 @@ pub async fn index(
         to: input.to,
         reference: input.reference,
     };
-    let found = access::execute(Evidence::of(&person, &session), search).await?;
+    let found = search.run(Evidence::of(&person, &session)).await?;
 
     Ok(Json(found).with_header("cache-control", "private, no-store"))
 }

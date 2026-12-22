@@ -92,18 +92,9 @@ pub fn agent_setup() -> Value {
 
 pub(crate) enum Output {
     Ready(Value),
+    Search(Box<search_notes::Pending>),
     File(read_note::FilePage),
     Upload(attach_file::PendingUpload),
-}
-
-impl Output {
-    pub(crate) async fn finish(self) -> laravel::Result<Value> {
-        match self {
-            Self::Ready(body) => Ok(body),
-            Self::File(page) => page.read().await,
-            Self::Upload(pending) => pending.finish().await,
-        }
-    }
 }
 
 impl Operation {
@@ -321,7 +312,7 @@ impl Operation {
             Self::ListAssignees => cards::list(permit, args, result).await,
             Self::AttachFile => return attach_file::run(permit, args, result).await,
             Self::CreateNote => create_note::run(permit, args, result).await,
-            Self::SearchNotes => search_notes::run(permit, args, result).await,
+            Self::SearchNotes => return search_notes::run(permit, args, result).await,
             Self::BriefSpace => brief_space::run(permit, args, result).await,
             Self::ListInbox => list_inbox::run(permit, args, result).await,
         }

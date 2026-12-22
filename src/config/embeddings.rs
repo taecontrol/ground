@@ -18,4 +18,20 @@ pub struct EmbeddingSettings {
     pub local_url: Option<String>,
     #[env("LOCAL_EMBEDDINGS_MODEL")]
     pub local_model: Option<String>,
+    #[env("LOCAL_EMBEDDINGS_MIN_SIMILARITY", default = "0.65")]
+    pub local_min_similarity: String,
+}
+
+impl EmbeddingSettings {
+    pub fn minimum_similarity(&self) -> f64 {
+        if self.provider == "local" {
+            self.local_min_similarity
+                .parse::<f64>()
+                .ok()
+                .filter(|value| *value > 0.0 && *value <= 1.0)
+                .unwrap_or(0.65)
+        } else {
+            0.32
+        }
+    }
 }

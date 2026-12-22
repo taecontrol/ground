@@ -8,11 +8,12 @@ use pulldown_cmark::{Event, Options, Parser, TagEnd};
 use serde::Serialize;
 use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
-use crate::access::{NoteOperation, NotePermit, Operation, Permit, Rule, SpaceRule};
+use crate::access::{self, Evidence, NoteOperation, NotePermit, Operation, Permit, Rule, SpaceRule};
 use crate::actions::{citations, notes, notes::cards::Assignee};
 use crate::models::{Community, Note, Space, State};
 
 pub(super) mod agent;
+pub mod semantic;
 
 const MAX_LEXEME_BYTES: usize = 2000;
 const MAX_TSVECTOR_BYTES: usize = 900_000;
@@ -20,6 +21,8 @@ const MAX_TSVECTOR_TOKENS: usize = 200_000;
 
 #[derive(Serialize)]
 pub struct FindNotes {
+    #[serde(skip)]
+    pub(crate) meaning: Option<semantic::Query>,
     pub query: String,
     pub space: Option<Uuid>,
     pub tag: Option<String>,
@@ -48,6 +51,7 @@ struct SearchSpace {
 
 #[derive(db::FromRow)]
 struct Candidate {
+    text_version: i32,
     number: i64,
     space_id: Uuid,
     state: Option<i32>,
@@ -84,6 +88,17 @@ fn search_spaces(spaces: Vec<Space>) -> BTreeMap<Uuid, SearchSpace> {
 
 fn current_notes() -> db::Builder {
     db::table("notes").filter(col("trashed_at").is_null())
+}
+
+struct Prepare<'a>(&'a FindNotes);
+
+impl Operation for Prepare<'_> {
+    type Output = bool;
+    const RULE: Rule = Rule::Anyone;
+
+    async fn perform(self, permit: Permit<Self>) -> laravel::Result<bool> {
+        self.0.has_index(permit.readable_spaces()).await
+    }
 }
 
 impl Operation for FindNotes {
@@ -127,6 +142,30 @@ impl Operation for FindNotes {
 }
 
 impl FindNotes {
+    pub(crate) async fn run(mut self, evidence: Evidence) -> laravel::Result<Results> {
+        if self.by_meaning() && access::execute(evidence.clone(), Prepare(&self)).await? {
+            self.meaning = semantic::Query::embed(&self.query).await;
+        }
+        access::execute(evidence, self).await
+    }
+
+    fn by_meaning(&self) -> bool {
+        crate::services::embeddings::Embeddings::index_key().is_some()
+            && Terms::new(&self.query).is_some_and(|t| t.number.is_none() && !t.words.is_empty())
+    }
+
+    async fn has_index(&self, spaces: db::Builder) -> laravel::Result<bool> {
+        let Some(model) = crate::services::embeddings::Embeddings::index_key() else {
+            return Ok(false);
+        };
+        current_notes()
+            .filter(col("space_id").is_in(spaces))
+            .filter(col("space_id").eq_if_some(self.space))
+            .filter(col("embedding_model").eq(model))
+            .exists()
+            .await
+    }
+
     async fn hits(
         &self,
         visible: db::Builder,
@@ -142,7 +181,7 @@ impl FindNotes {
         }
 
         let vector_query = (!terms.words.is_empty()).then(|| tsquery(&terms.words));
-        let mut rows = visible
+        let candidates = visible
             .filter(col("number").eq_if_some(terms.number))
             .filter(col("space_id").eq_if_some(self.space))
             .filter(col("assignee").eq_if_some(self.assignee))
@@ -150,20 +189,29 @@ impl FindNotes {
             .filter(self.tag.as_deref().map(|tag| col("tags").json_contains(tag)))
             .filter(self.from.map(|from| col("due").ge(from)))
             .filter(self.to.map(|to| col("due").le(to)))
-            .filter((self.state.is_some() || category.is_some()).then(|| col("state").is_not_null()))
-            .filter(vector_query.map(|query| db::raw!("(search_vector IS NULL OR search_vector @@ {query}::tsquery)")))
+            .filter((self.state.is_some() || category.is_some()).then(|| col("state").is_not_null()));
+        let matches = match &self.meaning {
+            Some(query) => query.matches(candidates.clone()).await?,
+            None => Default::default(),
+        };
+        let mut rows = candidates
+            .filter(vector_query.map(|query| {
+                let words = db::raw!("(search_vector IS NULL OR search_vector @@ {query}::tsquery)");
+                words | col("number").is_in(matches.keys().copied().collect::<Vec<_>>())
+            }))
             .order_by(col("text_at").desc())
             .order_by(col("number").desc())
-            .select(["number", "space_id", "state", "title", "body", "tags"])
+            .select(["number", "space_id", "state", "title", "body", "tags", "text_version"])
             .cursor::<Candidate>();
         while let Some(note) = rows.try_next().await? {
             let Some(space) = spaces.get(&note.space_id) else {
                 continue;
             };
             let state = space.states.iter().find(|state| Some(state.id) == note.state);
+            let similar = matches.get(&note.number).filter(|m| m.version == note.text_version);
             if self.includes(state)
                 && category.is_none_or(|wanted| state.is_some_and(|s| s.category() == wanted))
-                && let Some(hit) = terms.hit(note, state.is_some_and(|s| s.is_finished()))
+                && let Some(hit) = terms.hit(note, state.is_some_and(|s| s.is_finished()), similar)
             {
                 hits.push(hit);
             }
@@ -218,7 +266,7 @@ impl Terms {
         Some(terms)
     }
 
-    fn hit(&self, note: Candidate, finished: bool) -> Option<Hit> {
+    fn hit(&self, note: Candidate, finished: bool, similar: Option<&semantic::Match>) -> Option<Hit> {
         let body = plain(&note.body);
         let mut missing: Vec<_> = self.words.iter().map(String::as_str).collect();
         let mut first = None;
@@ -254,7 +302,8 @@ impl Terms {
             }
         }
         if !missing.is_empty() {
-            return None;
+            first = Some(similar?.offset(&note.title, &body));
+            tags.clear();
         }
         Some(Hit {
             number: note.number,

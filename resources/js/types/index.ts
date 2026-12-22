@@ -12,6 +12,7 @@ export interface SharedProps {
     community: string | null;
     person: SignedInPerson | null;
     app_url: string;
+    search_provider?: 'openrouter' | 'local' | null;
     spaces?: ListedSpace[] | null;
     waiting?: number | null;
     provisional?: true;

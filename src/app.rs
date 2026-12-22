@@ -16,6 +16,7 @@ pub fn configure() -> ApplicationBuilder {
         .with_migrations(migrations())
         .with_services(|app| {
             app.instance(crate::services::embeddings::http_client());
+            app.instance(crate::actions::search::semantic::Queries::default());
         })
         .with_schema(laravel::db::schema!("database/schema"))
         .with_auth(|auth, _| {
