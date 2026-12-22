@@ -50,7 +50,7 @@ export function NewCard({ label, draft, people, change, cancel, submit }: Props)
     return (
         <form
             aria-label={label}
-            className="rounded-button border border-edge bg-raised px-3 pt-[9px] pb-2.5 text-[14px] focus-within:border-blue max-md:pb-[5px]"
+            className="rounded-button border border-edge bg-raised px-3 pt-[9px] pb-2.5 text-[14px] max-md:pb-[5px] md:focus-within:border-blue"
             onKeyDown={(event) => {
                 if (event.key === 'Escape' && !event.nativeEvent.isComposing) cancel();
             }}

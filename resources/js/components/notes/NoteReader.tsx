@@ -6,6 +6,7 @@ import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuAction, MenuDivider } from '@/components/ui/Menu';
 import { fill, useLocale } from '@/i18n/locale';
 import type { Problem } from '@/lib/api';
+import { cn } from '@/lib/cn';
 import type { SavedNote, ShownNote } from '@/types';
 import { Byline, EditLine, GuideMark } from './Attribution';
 import { NoteCard } from './NoteCard';
@@ -18,6 +19,9 @@ import { InTrashMark, TrashedBand, type Purging } from './Trash';
 import { add, fits } from './uploads';
 
 export { NoteHistory } from './NoteHistory';
+
+const editorField =
+    'max-md:-mx-2 max-md:rounded-small max-md:px-2 max-md:has-[:is(textarea,[contenteditable=true]):focus]:outline-2 max-md:has-[:is(textarea,[contenteditable=true]):focus]:outline-blue';
 
 interface Props {
     space: string;
@@ -222,7 +226,7 @@ export function NoteReader({
             <div
                 ref={header}
                 tabIndex={-1}
-                className="relative z-2 flex min-h-16 flex-none flex-wrap items-center gap-x-2 border-b border-rule px-6 py-2 text-[14px] text-sub focus-visible:-outline-offset-3 @max-[580px]:min-h-14 @max-[580px]:gap-x-1 @max-[580px]:px-3 @max-[580px]:py-1"
+                className="relative z-2 flex min-h-16 flex-none flex-wrap items-center gap-x-2 border-b border-rule px-6 py-2 text-[14px] text-sub focus-visible:-outline-offset-3 max-md:in-[:root:not([data-input=keyboard])]:outline-none @max-[580px]:min-h-14 @max-[580px]:gap-x-1 @max-[580px]:px-3 @max-[580px]:py-1"
             >
                 <IconButton
                     icon="back"
@@ -329,7 +333,12 @@ export function NoteReader({
                     <div className="mx-auto w-full max-w-[826px] px-11 pt-7 pb-24 @max-[680px]:px-6 @max-[580px]:px-5 @max-[580px]:pt-5">
                         {joinPrompt}
                         {origin && <Byline origin={origin} />}
-                        <div className="mt-2 mb-2 text-[31px] leading-[1.18] font-bold tracking-[-0.025em] wrap-anywhere @max-[580px]:text-[25px]">
+                        <div
+                            className={cn(
+                                editorField,
+                                'my-2 text-[31px] leading-[1.18] font-bold tracking-[-0.025em] wrap-anywhere @max-[580px]:text-[25px]',
+                            )}
+                        >
                             {writable ? titleInput : <h2>{note?.title || copy.untitled}</h2>}
                         </div>
                         {basis && (
@@ -372,7 +381,7 @@ export function NoteReader({
                         <span role="status" className="sr-only">
                             {fresh && heard ? fill(copy.editedBy, { name: heard.by.name }) : ''}
                         </span>
-                        {bodyInput}
+                        <div className={editorField}>{bodyInput}</div>
                         {menus}
                         {number !== null && (
                             <FilesSection

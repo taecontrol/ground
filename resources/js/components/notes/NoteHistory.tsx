@@ -175,7 +175,7 @@ export function NoteHistory({ note, onClose, cards }: Props) {
                 )}
             >
                 {label}
-                <span className="mt-1.5 flex min-h-11 items-center justify-between gap-1 rounded-button border border-edge px-3 py-2 text-ink hover:bg-tint has-focus-visible:outline-3 has-focus-visible:outline-focus max-xs:px-2">
+                <span className="mt-1.5 flex min-h-11 items-center justify-between gap-1 rounded-button border border-edge px-3 py-2 text-ink hover:bg-tint has-focus-visible:outline-2 has-focus-visible:outline-focus max-xs:px-2 md:has-focus-visible:outline-3">
                     <span>
                         {item === current && <span className="max-[998px]:hidden">{copy.currentVersion} · </span>}
                         {stamp(item)}

@@ -246,7 +246,9 @@ function Requests({ person, initial, children }: Props) {
     if (!data)
         return (
             <>
-                <header className="px-6 py-5">{title}</header>
+                <header className="px-6 py-5 max-md:flex max-md:min-h-12 max-md:items-center max-md:px-5 max-md:py-0">
+                    {title}
+                </header>
                 {data === null ? (
                     <div className="mx-5">
                         <Message problem>
@@ -392,7 +394,7 @@ function Requests({ person, initial, children }: Props) {
                         'min-[1090px]:w-[clamp(420px,42%,510px)] min-[1090px]:flex-none min-[1090px]:border-r min-[1090px]:border-rule',
                 )}
             >
-                <header className="flex min-h-16 items-center border-b border-rule px-6 max-md:min-h-14 max-md:px-5">
+                <header className="flex min-h-16 items-center border-b border-rule px-6 max-md:min-h-12 max-md:px-5">
                     {reading ? (
                         <Button
                             ref={backButton}

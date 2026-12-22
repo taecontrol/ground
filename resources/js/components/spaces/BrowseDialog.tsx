@@ -51,8 +51,8 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
         <Dialog title={copy.browseSpaces} align="start" width="list" onClose={close}>
             <div
                 className={cn(
-                    'mx-(--inset) mb-4 flex flex-none items-center gap-2.5 rounded-field border border-sub px-3.5 text-sub',
-                    'focus-within:outline-[3px] focus-within:outline-offset-2 focus-within:outline-blue',
+                    'mx-(--inset) mb-4 flex flex-none items-center gap-2.5 rounded-field border border-sub px-3.5 text-sub max-xs:gap-2 max-xs:px-2.5',
+                    'focus-within:outline-2 focus-within:outline-blue max-md:focus-within:border-transparent md:focus-within:outline-3 md:focus-within:outline-offset-2',
                 )}
             >
                 <Icon name="find" />

@@ -171,11 +171,16 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                 {(wide || !selected) && (
                     <header
                         className={cn(
-                            'flex flex-wrap items-center gap-2 px-5 py-4',
+                            'flex flex-wrap items-center gap-2 px-5 py-4 max-md:pt-2.5 max-md:pb-1.5',
                             wide && 'border-b border-rule px-[clamp(22px,2.5vw,38px)] py-5',
                         )}
                     >
-                        <h1 className={cn('mr-auto flex items-baseline gap-2', !wide && admin && 'w-full')}>
+                        <h1
+                            className={cn(
+                                'mr-auto flex items-baseline gap-2 max-md:text-[24px]',
+                                !wide && admin && 'w-full',
+                            )}
+                        >
                             {title}
                             <span className="text-[18px] font-medium text-sub tabular-nums">{members.length}</span>
                         </h1>
@@ -234,7 +239,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                     aria-label={searchLabel}
                                     value={query}
                                     className={cn(
-                                        'w-full min-w-0 rounded-button border border-rule px-10 py-2 text-[16px] caret-blue placeholder:text-sub focus:border-blue [&::-webkit-search-cancel-button]:hidden',
+                                        'w-full min-w-0 rounded-button border border-rule px-10 py-2 text-[16px] caret-blue placeholder:text-sub max-md:focus:border-transparent max-md:focus:outline-blue md:focus:border-blue [&::-webkit-search-cancel-button]:hidden',
                                         wide ? 'bg-surface' : 'bg-tint',
                                     )}
                                     onChange={(event) => {

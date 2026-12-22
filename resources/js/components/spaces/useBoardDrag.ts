@@ -207,13 +207,15 @@ export function useBoardDrag<T extends { kind: 'card' | 'column'; state: number 
         }
     }
 
-    const page = useEffectEvent((direction: Direction) => {
+    const page = useEffectEvent((direction: Direction, immediate = false) => {
         const board = area.current;
         const held = pickup.current;
         if (!board || held?.restingScroll === undefined) return;
         const edge = board.getBoundingClientRect().left;
         const columns = columnsAtRest(board, held);
-        const next = columns[frontColumn(board, held) + direction];
+        const front = frontColumn(board, held);
+        if (immediate && direction > 0 && drag?.destination !== ids[front]) return;
+        const next = columns[front + direction];
         if (!next) return;
         const start = held.restingScroll + next.left - edge - parseFloat(getComputedStyle(board).scrollPaddingLeft);
         held.restingScroll = Math.max(0, Math.min(start, board.scrollWidth - board.clientWidth));
@@ -226,7 +228,7 @@ export function useBoardDrag<T extends { kind: 'card' | 'column'; state: number 
         const board = area.current;
         if (!board || !scroll) return;
         if (pickup.current?.pointer === 'touch') {
-            page(scroll);
+            page(scroll, true);
             const pages = setInterval(() => page(scroll), PAGE_MS);
             return () => clearInterval(pages);
         }

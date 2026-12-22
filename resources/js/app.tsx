@@ -33,6 +33,25 @@ if (typeof document !== 'undefined') {
     watchInstallPrompt();
     endNotificationsOnceSignedOut();
     watchPhoneGestures();
+    document.addEventListener(
+        'pointerdown',
+        (event) => {
+            document.documentElement.dataset.input = event.pointerType;
+        },
+        true,
+    );
+    document.addEventListener(
+        'keydown',
+        (event) => {
+            if (
+                !event.isComposing &&
+                event.key !== 'Unidentified' &&
+                document.documentElement.dataset.input !== 'keyboard'
+            )
+                document.documentElement.dataset.input = 'keyboard';
+        },
+        true,
+    );
     const address = (url: string) => url.split('#')[0];
     let shown = window.location.pathname + window.location.search;
 
