@@ -240,9 +240,15 @@ test('a card that finishes saving in one Space leaves the card being written in 
     click('#board');
     click('[aria-label="New card in To do"]');
     enter(title(), 'Confirm freight cost');
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    onTestFinished(() => {
+        vi.useRealTimers();
+    });
     answer.resolve({ status: 201, data: '{"number":14}', headers: {} });
     await new Promise((resolve) => setTimeout(resolve, 200));
 
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(request.mock.calls.map(([config]) => config.method)).toEqual(['post']);
     expect(title()?.value).toBe('Confirm freight cost');
     flushSync(() => title().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
 });

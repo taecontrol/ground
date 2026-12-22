@@ -1,4 +1,4 @@
-import { Head, router, usePage, usePoll } from '@inertiajs/react';
+import { Head, router, usePage } from '@inertiajs/react';
 import {
     createContext,
     createElement,
@@ -170,7 +170,11 @@ export default function Space() {
         if (next !== tab) setView(viewOf(next));
     }
 
-    const poll = usePoll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' });
+    const [polling, setPolling] = useState(true);
+    useEffect(() => {
+        if (!polling) return;
+        return router.poll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' }).destroy;
+    }, [polling]);
     const { detail: history, show: showHistory, hide: hideHistory } = useDetail('history', note !== null);
     const [restored, setRestored] = useState<SavedNote | null>(null);
     useEffect(() => {
@@ -482,7 +486,7 @@ export default function Space() {
                                     space={space}
                                     cards={cards}
                                     openNote={openNote}
-                                    poll={poll}
+                                    poll={{ polling, start: () => setPolling(true), stop: () => setPolling(false) }}
                                 />
                             </>
                         ) : notes.length > 0 || reading ? (
