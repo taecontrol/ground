@@ -671,3 +671,25 @@ test('the initial view applies on entry, while a temporary visit to Notes surviv
     await visit('operations', 'list');
     expect(selected()).toBe('list');
 });
+
+test('a lost save and reread leave the initial view unknown until Ground can confirm it', async () => {
+    const container = await openSpace('board');
+    const click = (selector: string) => flushSync(() => container.querySelector<HTMLButtonElement>(selector)!.click());
+    const request = vi.spyOn(http.getClient(), 'request').mockRejectedValue(new Error('Offline'));
+    onTestFinished(() => request.mockRestore());
+    click('[aria-controls=initial-view]');
+    click('#initial-view button');
+    await expect.poll(() => container.querySelector('[role=alert]')?.textContent).toBe(en.unconfirmed);
+    expect(request.mock.calls[0][0]).toMatchObject({
+        method: 'put',
+        url: '/spaces/operations/initial-view',
+        data: { view: 'board' },
+    });
+    expect(request.mock.lastCall?.[0].method).toBe('get');
+    expect(container.querySelector('[role=tab][aria-description]')).toBeNull();
+    expect(container.querySelector('#initial-view')?.textContent).not.toContain('Notes');
+    expect(container.querySelector('[role=tab][aria-selected=true]')?.id).toBe('board');
+    click('#notes');
+    click('[aria-controls=initial-view]');
+    expect(container.querySelector('#initial-view button')?.textContent).toContain('Notes');
+});

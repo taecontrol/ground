@@ -90,7 +90,7 @@ Inside a community, work lives in **Spaces**. Spaces are flat: a Space never con
 - **Open.** Every person in the community can find, read, and search it. Joining it gives write access. The people on its member list manage it. An open Space belongs to the community, so only an admin can close it, delete it, or purge it.
 - **Members-only.** Only the people and agents on its member list know it exists. Any person on the list can change its settings, add or remove members, or delete it. Admins see only how many members-only Spaces there are, and the names of those with no person left on the list. The last person on the list cannot leave; they add someone else or delete the Space. If no person is left on the list because they left the community or were removed from it, an admin can claim the Space: Ground adds the admin to its member list and records the claim in its history.
 
-Each person can [choose their own initial view](docs/adr/0022-the-initial-view-belongs-to-the-reader.md) for each Space they can read. The Space opens in Notes until they choose Board or List. The choice follows them across devices. Switching tabs or following a link to a note leaves it unchanged.
+Each person can [choose their own initial view](docs/adr/0022-the-initial-view-belongs-to-the-reader.md) for each Space they can read. They can open the Space in Notes (the default), Board or List. The choice follows them across devices. Switching tabs leaves it unchanged. A direct link still opens the note.
 
 Only people change a Space’s settings, member list and choice of guide note. [Agents with write access can configure board columns](docs/adr/0020-writers-configure-columns-together.md). Only people can remove a column.
 

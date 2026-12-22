@@ -1,5 +1,5 @@
 import { router } from '@inertiajs/react';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { Menu } from '@/components/ui/Menu';
@@ -19,8 +19,13 @@ export function SpaceTabs({ space, selected, onSelect }: Props) {
     const [saving, setSaving] = useState<SpaceTab | null>(null);
     const [problem, setProblem] = useState<'initialViewFailed' | 'unconfirmed' | null>(null);
     const control = useRef<HTMLDivElement>(null);
-    const pinned = saving ?? space.initial_view;
-    const status = fill(copy.currentInitialView, { view: copy[pinned] });
+    const confirmed = problem === 'unconfirmed' ? null : space.initial_view;
+    const pinned = saving ?? confirmed;
+    const status = pinned ? fill(copy.currentInitialView, { view: copy[pinned] }) : null;
+
+    useEffect(() => {
+        setProblem((previous) => (previous === 'unconfirmed' ? null : previous));
+    }, [space]);
 
     async function save(close: () => void) {
         if (saving) return;
@@ -33,7 +38,7 @@ export function SpaceTabs({ space, selected, onSelect }: Props) {
         if (!control.current) return;
         setSaving(null);
         if (fresh?.space?.initial_view === selected) close();
-        else setProblem(fresh ? 'initialViewFailed' : 'unconfirmed');
+        else setProblem(fresh?.space ? 'initialViewFailed' : 'unconfirmed');
     }
 
     return (
@@ -49,18 +54,23 @@ export function SpaceTabs({ space, selected, onSelect }: Props) {
                 ]}
                 selected={selected}
                 onSelect={onSelect}
-                pinned={{ id: pinned, label: copy.initialView }}
+                pinned={pinned ? { id: pinned, label: copy.initialView } : undefined}
                 action={
-                    <Menu id="initial-view" key={selected} segment label={copy.initialView + '. ' + status}>
+                    <Menu
+                        id="initial-view"
+                        key={selected}
+                        segment
+                        label={status ? copy.initialView + '. ' + status : copy.initialView}
+                    >
                         {(_, close) => (
                             <>
-                                <p className="px-3 py-2 text-[14px] text-sub">{status}</p>
+                                {status && <p className="px-3 py-2 text-[14px] text-sub">{status}</p>}
                                 {problem && (
                                     <p role="alert" className="px-3 pb-2 text-[14px] text-red">
                                         {copy[problem]}
                                     </p>
                                 )}
-                                {space.initial_view !== selected && (
+                                {confirmed !== selected && (
                                     <Button
                                         variant="soft"
                                         className="min-h-10 justify-start gap-2 px-3 touch-target:my-0 touch-target:min-h-11"
