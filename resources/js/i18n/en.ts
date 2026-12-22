@@ -105,6 +105,10 @@ export const en = {
     back: 'Back',
     keyTitle: 'Create your passkey',
     split: 'Your device or password manager will ask you to confirm. You’ll sign in without a password.',
+    openRouterSearch:
+        'For search, OpenRouter receives note titles and text from all Spaces, even members-only ones. It also receives agent queries and your searches as you type.',
+    localSearch:
+        'A local search service receives note titles and text from all Spaces, even members-only ones. It also receives agent queries and your searches as you type.',
     operatorAccess:
         'The person who runs the server can read everything stored in this community and recover anyone’s account.',
     register: 'Create account and sign in',

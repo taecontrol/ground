@@ -1,6 +1,6 @@
-use super::{FindNotes, current_notes, search_spaces};
+use super::{FindNotes, current_notes, search_spaces, semantic};
 use crate::access::credentials::AgentPermit;
-use crate::actions::catalog::{invalid, paginate, positive_integer, spaces_schema};
+use crate::actions::catalog::{Output, continuation, invalid, paginate, positive_integer, spaces_schema};
 use crate::actions::notes::cards;
 use crate::support::secrets;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
@@ -9,7 +9,7 @@ use laravel::str::Uuid;
 use laravel::time::civil::Date;
 use serde_json::{Value, json};
 
-const DESCRIPTION: &str = "Find readable notes and cards by query or filters. Words match prefixes in titles, text and tags regardless of case or accents. Try {\"query\":\"billing\"} or {\"query\":\"#142\"}. Filters combine. Use space with a state ID, or category across Spaces. Newest text edits come first. Open a hit by number with read_note. Repeat the arguments with next_cursor as cursor until null. Collect Spaces by ID, including those with no matches. Restart on stale_cursor.";
+const DESCRIPTION: &str = "Find readable notes and cards by query or filters. Words match prefixes in titles, text and tags regardless of case or accents. When enabled, search also finds notes by meaning. Try {\"query\":\"billing\"} or {\"query\":\"#142\"}. Filters combine. Use space with a state ID, or category across Spaces. Newest text edits come first. Open a hit by number with read_note. Repeat the arguments with next_cursor as cursor until null. Collect Spaces by ID, including those with no matches. Restart on stale_cursor.";
 
 pub(in crate::actions) fn input(schema: &mut Value) {
     let fields = &mut schema["properties"];
@@ -39,11 +39,52 @@ pub(in crate::actions) fn tool() -> Value {
     })
 }
 
-pub(in crate::actions) async fn run(permit: AgentPermit, args: &Value, result: Value) -> laravel::Result<Value> {
+pub(crate) struct Pending {
+    search: FindNotes,
+    args: Value,
+    category: Option<String>,
+    result: Value,
+}
+
+impl Pending {
+    pub(crate) async fn embed(&mut self) {
+        self.search.meaning = semantic::Query::embed(&self.search.query).await;
+    }
+
+    pub(crate) async fn read(self, permit: AgentPermit) -> laravel::Result<Value> {
+        results(permit, &self.args, self.result, self.search, self.category.as_deref()).await
+    }
+}
+
+pub(in crate::actions) async fn run(permit: AgentPermit, args: &Value, result: Value) -> laravel::Result<Output> {
     let (search, category) = match filters(args) {
         Ok(filters) => filters,
-        Err(field) => return Ok(invalid(result, field)),
+        Err(field) => return Ok(Output::Ready(invalid(result, field))),
     };
+    if args
+        .get("cursor")
+        .is_some_and(|v| v.as_str().and_then(continuation).is_none())
+    {
+        return Ok(Output::Ready(invalid(result, "cursor")));
+    }
+    if search.by_meaning() && search.has_index(permit.readable_spaces()).await? {
+        return Ok(Output::Search(Box::new(Pending {
+            search,
+            args: args.clone(),
+            category: category.map(str::to_owned),
+            result,
+        })));
+    }
+    results(permit, args, result, search, category).await.map(Output::Ready)
+}
+
+async fn results(
+    permit: AgentPermit,
+    args: &Value,
+    result: Value,
+    search: FindNotes,
+    category: Option<&str>,
+) -> laravel::Result<Value> {
     let spaces = search_spaces(permit.search_spaces(search.space).await?);
     let visible = current_notes().filter(col("space_id").is_in(spaces.keys().copied().collect::<Vec<_>>()));
     let hits = search.hits(visible, &spaces, category).await?;
@@ -122,6 +163,7 @@ fn filters(args: &Value) -> Result<(FindNotes, Option<&str>), &'static str> {
     }
     let reference = cards::reference(text("external_reference", 2048)?).map_err(|_| "external_reference")?;
     let search = FindNotes {
+        meaning: None,
         query: query.to_owned(),
         space,
         tag: text("tag", 60)?.map(str::to_owned),

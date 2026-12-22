@@ -257,3 +257,124 @@ async fn search_and_citations_handle_stale_vectors_long_tokens_and_tsvector_over
 
     Ok(())
 }
+
+fn semantic() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("SEMANTIC_SEARCH_ENABLED", "true"),
+            ("AI_EMBEDDINGS_PROVIDER", "local"),
+            ("LOCAL_EMBEDDINGS_URL", "http://127.0.0.1:11434/v1/embeddings"),
+            ("LOCAL_EMBEDDINGS_MODEL", "multilingual"),
+            ("LOCAL_EMBEDDINGS_MIN_SIMILARITY", "0.8"),
+        ])
+        .create()
+}
+
+#[laravel::test(app = semantic)]
+async fn meaning_respects_visibility_filters_and_the_current_text(app: Application) -> laravel::Result<()> {
+    use laravel::http::client;
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let reader = support::sign_in(&app, &support::person("Leo Ruiz", "leo@acme.example", false).await?).await;
+    let open = space(&app, &owner, "Billing", "open").await;
+    let hidden = space(&app, &owner, "Partners", "members_only").await;
+    let first = create(
+        &app,
+        &owner,
+        &open,
+        "Billing",
+        "We [bill](https://example.org/hidden) monthly.",
+        "policy",
+    )
+    .await;
+    let both = create(&app, &owner, &open, "Cómo cobramos", "Mensualmente.", "payments").await;
+    let private = create(&app, &owner, &hidden, "Pricing", "Monthly fees.", "private").await;
+    let vector = json!({"data":[{"index":0,"embedding":[1.0,0.0]}]});
+    let http = client::fake().with(
+        "*",
+        client::sequence()
+            .push(vector.clone())
+            .push(vector.clone())
+            .push(vector.clone())
+            .push(vector)
+            .push(json!({"data":[{"index":0,"embedding":[0.75,0.6614]}]}))
+            .push(client::failed_connection()),
+    );
+    app::actions::search::semantic::index_pending().await?;
+    let indexed: Option<i64> = laravel::db::query!(
+        "SELECT count(*) FROM notes WHERE embedding_vectors IS NOT NULL AND embedding_attempt IS NULL"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(indexed, Some(3));
+    let query = json!({"q":"¿Cómo cobramos?"});
+    assert_eq!(numbers(&search(&app, &reader, &query).await), [both, first]);
+    assert_eq!(numbers(&search(&app, &owner, &query).await), [private, both, first]);
+    assert_eq!(
+        numbers(&search(&app, &reader, &json!({"q":"¿Cómo cobramos?","tag":"policy"})).await),
+        [first]
+    );
+    assert!(numbers(&search(&app, &reader, &json!({"q":"prices","space":hidden})).await).is_empty());
+    assert_eq!(
+        numbers(&search(&app, &reader, &json!({"q":format!("#{first}")})).await),
+        [first]
+    );
+    assert!(numbers(&search(&app, &reader, &json!({"q":"gardening"})).await).is_empty());
+    assert_eq!(numbers(&search(&app, &reader, &json!({"q":"bill"})).await), [first]);
+    http.assert_sent_count(6);
+    http.assert_sent(|request| request.data()["input"] == json!(["Billing\nWe bill monthly."]));
+    app.put(format!("/notes/{first}")).with_cookies_from(&owner)
+        .json(json!({"opening":Uuid::new_v4(),"request":Uuid::new_v4(),"seen_text":1,"title":"Gardening","body":"Plants","tags":[]})).await.assert_ok();
+    assert_eq!(numbers(&search(&app, &reader, &query).await), [both]);
+    Ok(())
+}
+
+#[laravel::test(app = semantic)]
+async fn a_failed_note_does_not_block_other_notes_or_revive_a_trashed_index(app: Application) -> laravel::Result<()> {
+    use app::actions::search::semantic::index_pending;
+    use laravel::http::client;
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let open = space(&app, &owner, "Billing", "open").await;
+    let retry = create(&app, &owner, &open, "Terms", "Monthly", "policy").await;
+    let long = create(
+        &app,
+        &owner,
+        &open,
+        "Policy",
+        &format!("{} Billing schedule", "物".repeat(682)),
+        "payments",
+    )
+    .await;
+    let vector = json!({"data":[{"index":0,"embedding":[1.0,0.0]}]});
+    let http = client::fake().with(
+        "*",
+        client::sequence()
+            .push(client::failed_connection())
+            .push(json!({"data":[{"index":0,"embedding":[0.0,1.0]},{"index":1,"embedding":[1.0,0.0]}]}))
+            .push(vector.clone())
+            .push(vector),
+    );
+    index_pending().await?;
+    index_pending().await?;
+    let query = json!({"q":"facturación"});
+    let found = search(&app, &owner, &query).await;
+    assert_eq!(numbers(&found), [long]);
+    assert!(
+        found["hits"][0]["excerpt"]
+            .as_str()
+            .unwrap()
+            .contains("Billing schedule")
+    );
+    app.delete(format!("/notes/{long}"))
+        .with_cookies_from(&owner)
+        .await
+        .assert_successful();
+    app.travel(6.minutes());
+    index_pending().await?;
+    app.put(format!("/spaces/{open}/trash/{long}"))
+        .with_cookies_from(&owner)
+        .await
+        .assert_successful();
+    assert_eq!(numbers(&search(&app, &owner, &query).await), [retry]);
+    http.assert_sent_count(4);
+    Ok(())
+}

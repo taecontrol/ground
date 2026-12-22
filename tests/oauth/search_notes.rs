@@ -214,3 +214,60 @@ async fn category_search_follows_each_spaces_columns_even_when_ids_and_names_mat
     assert_eq!(review["category"], "in_progress");
     Ok(())
 }
+
+fn with_embeddings() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("SEMANTIC_SEARCH_ENABLED", "true"),
+            ("OPENROUTER_API_KEY", "test-key"),
+            ("AI_EMBEDDINGS_PROVIDER", "openrouter"),
+        ])
+        .create()
+}
+
+#[laravel::test(app = with_embeddings)]
+async fn semantic_hits_are_filtered_before_paging_on_both_transports(app: Application) -> laravel::Result<()> {
+    use laravel::http::client;
+    let owner = support::sign_in(&app, &support::community().await?).await;
+    let agent = create_agent(&app, &owner).await;
+    let client = register(&app).await;
+    let mcp = connect(&app, &owner, &client, agent).await;
+    let code = approve(&app, &owner, &prompt(&app, &owner, &client, "api").await, agent).await;
+    let api = exchange(&app, &client, &code, "api", VERIFIER).await.json()["access_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let billing = space(&app, &owner, "members_only").await;
+    let other = space(&app, &owner, "open").await;
+    grant(&app, &owner, &billing, agent).await;
+    let http = client::fake().with("*", json!({"data":[{"index":0,"embedding":vec![0.4;1536]}]}));
+    let mut expected = vec![];
+    for _ in 0..18 {
+        expected.push(create(&app, &owner, &billing, &"🧾".repeat(200), &"📚".repeat(160)).await);
+    }
+    create(&app, &owner, &other, "Unlisted", "Prices").await;
+    app::actions::search::semantic::index_pending().await?;
+    let args = json!({"query":"facturación"});
+    let first = search(&app, &mcp, args.clone()).await;
+    assert_eq!(first["total"], 18);
+    assert!(first["next_cursor"].is_string());
+    assert_eq!(app.post(PATH).token(&api).json(args).await.json(), first);
+    let next = search(&app, &mcp, json!({"query":"facturación","cursor":first["next_cursor"]})).await;
+    let numbers = [&first, &next]
+        .into_iter()
+        .flat_map(|page| page["hits"].as_array().unwrap())
+        .map(|h| h["number"].as_i64().unwrap())
+        .collect::<Vec<_>>();
+    expected.reverse();
+    assert_eq!(numbers, expected);
+    assert_eq!(
+        search(&app, &mcp, json!({"query":"facturación","category":"finished"})).await["total"],
+        0
+    );
+    assert_eq!(
+        search(&app, &mcp, json!({"query":"costs","space":other})).await["total"],
+        0
+    );
+    http.assert_sent_count(20);
+    Ok(())
+}

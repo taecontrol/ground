@@ -26,22 +26,61 @@ enum Reply {
     Mcp(Value, catalog::Output),
 }
 
+struct Connection<'a> {
+    token: Option<String>,
+    base: &'a str,
+    path: &'a str,
+}
+
+impl Connection<'_> {
+    async fn admit(&self) -> laravel::Result<Result<AgentPermit, Response>> {
+        let Self { token, base, path } = self;
+        let admission = match token {
+            Some(token) => credentials::admit(token, &format!("{base}/{path}")).await?,
+            None => Admission::Invalid,
+        };
+        Ok(match admission {
+            Admission::Invalid => Err(Response::new(StatusCode::UNAUTHORIZED).with_header(
+                "www-authenticate",
+                format!(r#"Bearer resource_metadata="{base}/.well-known/oauth-protected-resource/{path}""#),
+            )),
+            Admission::Suspended => Err(Json(json!({"error":"agent_suspended"})).with_status(StatusCode::FORBIDDEN)),
+            Admission::Granted(permit) => Ok(permit),
+        })
+    }
+}
+
 impl Reply {
-    async fn send(self) -> laravel::Result<Response> {
-        let response = match self {
-            Self::Direct(response) => response,
-            Self::Api(output) => {
-                let body = output.finish().await?;
-                let status = catalog::status(&body);
-                Json(body).with_status(status)
-            }
-            Self::Mcp(id, output) => {
-                let body = output.finish().await?;
-                let result = json!({"isError":!body["error"].is_null(),"content":[{"type":"text","text":body.to_string()}],"structuredContent":body});
-                Json(json!({"jsonrpc":"2.0","id":id,"result":result})).into_response()
+    async fn send(self, connection: &Connection<'_>) -> laravel::Result<Response> {
+        let (id, output) = match self {
+            Self::Direct(response) => return Ok(response),
+            Self::Api(output) => (None, output),
+            Self::Mcp(id, output) => (Some(id), output),
+        };
+        let body = match output {
+            catalog::Output::Ready(body) => body,
+            catalog::Output::File(page) => page.read().await?,
+            catalog::Output::Upload(pending) => pending.finish().await?,
+            catalog::Output::Search(mut search) => {
+                search.embed().await;
+                let result = db::transaction(async |_| match connection.admit().await? {
+                    Ok(permit) => Ok(Ok(search.read(permit).await?)),
+                    Err(response) => Ok(Err(response)),
+                })
+                .await?;
+                match result {
+                    Ok(body) => body,
+                    Err(response) => return Ok(response),
+                }
             }
         };
-        Ok(response.with_header("cache-control", "no-store"))
+        if let Some(id) = id {
+            let result = json!({"isError":!body["error"].is_null(),"content":[{"type":"text","text":body.to_string()}],"structuredContent":body});
+            Ok(Json(json!({"jsonrpc":"2.0","id":id,"result":result})).into_response())
+        } else {
+            let status = catalog::status(&body);
+            Ok(Json(body).with_status(status))
+        }
     }
 }
 
@@ -140,26 +179,20 @@ async fn protected<F: Future<Output = laravel::Result<Reply>> + Send>(
     if request.header("origin").is_some_and(|origin| origin != base) {
         return Ok(Response::new(StatusCode::FORBIDDEN));
     }
-    db::transaction(async |_| {
-        let admission = match request.bearer_token() {
-            Some(token) if request.headers().get_all("authorization").iter().count() == 1 => {
-                credentials::admit(token, &format!("{base}/{path}")).await?
-            }
-            _ => Admission::Invalid,
-        };
-        let response = match admission {
-            Admission::Invalid => Response::new(StatusCode::UNAUTHORIZED).with_header(
-                "www-authenticate",
-                format!("Bearer resource_metadata=\"{base}/.well-known/oauth-protected-resource/{path}\""),
-            ),
-            Admission::Suspended => Json(json!({"error":"agent_suspended"})).with_status(StatusCode::FORBIDDEN),
-            Admission::Granted(permit) => return respond(request, permit).await,
-        };
-        Ok(Reply::Direct(response))
+    let connection = Connection {
+        token: request
+            .bearer_token()
+            .filter(|_| request.headers().get_all("authorization").iter().count() == 1)
+            .map(str::to_owned),
+        base: &base,
+        path,
+    };
+    let reply = db::transaction(async |_| match connection.admit().await? {
+        Ok(permit) => respond(request, permit).await,
+        Err(response) => Ok(Reply::Direct(response)),
     })
-    .await?
-    .send()
-    .await
+    .await?;
+    Ok(reply.send(&connection).await?.with_header("cache-control", "no-store"))
 }
 
 async fn rpc(request: Request, permit: AgentPermit) -> laravel::Result<Reply> {

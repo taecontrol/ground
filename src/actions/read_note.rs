@@ -66,7 +66,7 @@ pub(crate) struct FilePage {
 }
 
 impl FilePage {
-    pub(super) async fn read(self) -> laravel::Result<Value> {
+    pub(crate) async fn read(self) -> laravel::Result<Value> {
         let bytes = storage::disk(Attachment::DISK)?
             .get_with_limit(&Attachment::path(self.id), INLINE_BYTES)
             .await?;

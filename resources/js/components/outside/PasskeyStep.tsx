@@ -4,7 +4,7 @@ import { Email } from '@/components/ui/Email';
 import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
 import { StepCount } from '@/components/ui/StepCount';
-import { useLocale } from '@/i18n/locale';
+import { accessNotice, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import type { SharedProps } from '@/types';
 import { BackLink } from './BackLink';
@@ -32,7 +32,7 @@ interface Props {
 
 export function PasskeyStep({ number, total, community, name, email, register, back }: Props) {
     const { copy } = useLocale();
-    const { app_url } = usePage<SharedProps>().props;
+    const { app_url, search_provider } = usePage<SharedProps>().props;
     const [problem, setProblem] = useState<RegistrationProblem | null>(null);
 
     async function create() {
@@ -73,7 +73,7 @@ export function PasskeyStep({ number, total, community, name, email, register, b
             >
                 <div className="flex gap-3.5">
                     <Icon name="eye" className="mt-0.5 size-[22px]" />
-                    <p className="text-sky max-md:tracking-[0.01em]">{copy.operatorAccess}</p>
+                    <p className="text-sky max-md:tracking-[0.01em]">{accessNotice(copy, search_provider)}</p>
                 </div>
                 <div className="mt-[22px] flex gap-3.5 max-md:mt-4 short:max-md:mt-2">
                     <Icon name="device" className="mt-0.5 size-[22px]" />
