@@ -101,7 +101,7 @@ function Choice<T extends Option>({
                 {choose ? (
                     <Menu
                         id={id}
-                        floating={!!addState}
+                        floating={addState ? 'bottom-start' : undefined}
                         footer={
                             addState && adding
                                 ? (close) => (

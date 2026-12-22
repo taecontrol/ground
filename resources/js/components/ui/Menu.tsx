@@ -1,6 +1,6 @@
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { actionSize, pressable, segmentSize } from '@/components/ui/Button';
+import { actionSize, pressable } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { cn } from '@/lib/cn';
 import { useCloseRequest } from '@/lib/closeRequest';
@@ -13,8 +13,7 @@ interface Props {
     opens?: string;
     trigger?: ReactNode;
     wide?: boolean;
-    floating?: boolean;
-    segment?: boolean;
+    floating?: 'bottom-start' | 'bottom-end';
     footer?: (choose: Choose) => ReactNode;
     onOpenChange?: (open: boolean) => void;
     children: (choose: Choose, close: () => void) => ReactNode;
@@ -42,8 +41,7 @@ export function Menu({
     opens,
     trigger: shown,
     wide = false,
-    segment = false,
-    floating = segment,
+    floating,
     footer,
     onOpenChange,
     children,
@@ -79,7 +77,7 @@ export function Menu({
                 };
                 void computePosition(button, box, {
                     strategy: 'fixed',
-                    placement: segment ? 'bottom' : 'bottom-start',
+                    placement: floating,
                     middleware: [
                         offset(GAP),
                         flip({ padding, crossAxis: false }),
@@ -107,7 +105,7 @@ export function Menu({
         if (!fitsAbove && height > below) {
             pane?.scrollBy({ top: height - below });
         }
-    }, [open, floating, segment]);
+    }, [open, floating]);
 
     useEffect(() => {
         if (!open) {
@@ -137,11 +135,19 @@ export function Menu({
         action();
     };
 
-    function step(by: number) {
-        const items = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role=menuitem]') ?? []);
+    function step(key: string) {
+        const items = Array.from(
+            menu.current?.querySelectorAll<HTMLElement>('[role=menuitem], [role=menuitemradio]') ?? [],
+        );
         const at = items.indexOf(document.activeElement as HTMLElement);
-        const next = at < 0 ? (by > 0 ? 0 : items.length - 1) : (at + by + items.length) % items.length;
-        items[next]?.focus();
+        const last = items.length - 1;
+        const next = {
+            Home: 0,
+            End: last,
+            ArrowDown: at === last ? 0 : at + 1,
+            ArrowUp: at <= 0 ? last : at - 1,
+        }[key];
+        if (next !== undefined) items[next]?.focus();
     }
 
     return (
@@ -151,15 +157,17 @@ export function Menu({
             onKeyDown={(event) => {
                 if (event.key === 'Escape' && open) {
                     event.stopPropagation();
-                    setOpen(false);
-                    trigger.current?.focus({ preventScroll: true });
+                    close();
                 }
-                if (segment || event.target instanceof HTMLInputElement) return;
-                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                if (event.target instanceof HTMLInputElement) return;
+                if (
+                    event.key === 'ArrowDown' ||
+                    event.key === 'ArrowUp' ||
+                    (open && (event.key === 'Home' || event.key === 'End'))
+                ) {
                     event.preventDefault();
                     setOpen(true);
-                    const by = event.key === 'ArrowDown' ? 1 : -1;
-                    window.requestAnimationFrame(() => step(by));
+                    window.requestAnimationFrame(() => step(event.key));
                 }
             }}
         >
@@ -167,32 +175,18 @@ export function Menu({
                 ref={trigger}
                 type="button"
                 data-opens={opens}
-                aria-haspopup={segment ? undefined : 'menu'}
+                aria-haspopup="menu"
                 aria-expanded={open}
                 aria-controls={id}
                 aria-label={label}
                 className={cn(
                     pressable,
                     'text-sub hover:bg-tint aria-expanded:bg-sky aria-expanded:text-blue',
-                    segment
-                        ? [
-                              segmentSize,
-                              'group/segment relative w-8 rounded-l-none rounded-r-small bg-surface text-blue before:absolute before:left-0 before:h-4 before:border-l before:border-rule hover:bg-sky',
-                          ]
-                        : shown
-                          ? [actionSize, 'gap-1.5 px-2.5 text-[14px] font-medium']
-                          : 'size-10 max-md:size-11',
+                    shown ? [actionSize, 'gap-1.5 px-2.5 text-[14px] font-medium'] : 'size-10 max-md:size-11',
                 )}
                 onClick={() => setOpen(!open)}
             >
-                {segment ? (
-                    <Icon
-                        name="expand"
-                        className="size-[18px] group-aria-expanded/segment:rotate-180 motion-safe:transition-transform"
-                    />
-                ) : (
-                    (shown ?? <Icon name="more" className="size-6" />)
-                )}
+                {shown ?? <Icon name="more" className="size-6" />}
             </button>
             <div
                 ref={popup}
@@ -205,23 +199,17 @@ export function Menu({
                     floating
                         ? 'fixed top-0 left-0 z-20 flex flex-col overflow-y-auto'
                         : ['absolute right-0 z-2', upward ? 'bottom-full mb-1' : 'top-full mt-1'],
-                    segment
-                        ? 'w-[246px] rounded-field'
-                        : floating
-                          ? 'w-[max(276px,17.25rem)]'
-                          : wide
-                            ? 'max-h-[min(420px,60dvh)] w-[360px] overflow-y-auto'
-                            : 'w-[252px]',
+                    floating === 'bottom-start'
+                        ? 'w-[max(276px,17.25rem)]'
+                        : wide
+                          ? 'max-h-[min(420px,60dvh)] w-[360px] overflow-y-auto'
+                          : 'w-[252px]',
                     'shadow-[0_8px_26px_#152a501c,0_2px_4px_#182b4710]',
                     open && 'motion-safe:animate-[open_150ms_both]',
                 )}
             >
                 {floating ? (
-                    <div
-                        role={segment ? 'group' : 'menu'}
-                        aria-label={label}
-                        className={cn('flex flex-col', !segment && 'min-h-12')}
-                    >
+                    <div role="menu" aria-label={label} className="flex min-h-12 flex-col">
                         {children(choose, close)}
                     </div>
                 ) : (
@@ -255,6 +243,31 @@ export function MenuAction({ icon, onClick, danger = false, children }: ActionPr
         >
             <Icon name={icon} className={danger ? undefined : 'text-sub'} />
             {children}
+        </button>
+    );
+}
+
+interface ChoiceProps {
+    icon: IconName;
+    checked: boolean;
+    disabled: boolean;
+    onClick: () => void;
+    children: ReactNode;
+}
+
+export function MenuChoice({ icon, checked, disabled, onClick, children }: ChoiceProps) {
+    return (
+        <button
+            type="button"
+            role="menuitemradio"
+            aria-checked={checked}
+            aria-disabled={disabled}
+            className={cn(action, 'py-2 aria-disabled:cursor-wait', checked && 'bg-sky text-deep hover:bg-sky')}
+            onClick={disabled ? undefined : onClick}
+        >
+            <Icon name={icon} className={checked ? undefined : 'text-sub'} />
+            {children}
+            {checked && <Icon name="check" className="ml-auto" />}
         </button>
     );
 }

@@ -741,24 +741,28 @@ test('the initial view applies on entry, while a temporary visit to Notes surviv
     expect(selected()).toBe('list');
 });
 
-test('a lost save and reread leave the initial view unknown until Ground can confirm it', async () => {
+test('the Space menu changes the next visit independently of the active tab and allows retry after a lost save', async () => {
     const container = await openSpace('board');
-    const click = (selector: string) => flushSync(() => container.querySelector<HTMLButtonElement>(selector)!.click());
     const request = vi.spyOn(http.getClient(), 'request').mockRejectedValue(new Error('Offline'));
     onTestFinished(() => request.mockRestore());
-    click('[aria-controls=initial-view]');
-    click('#initial-view button');
+    const items = () => Array.from(container.querySelectorAll<HTMLButtonElement>('#space-menu [role=menuitemradio]'));
+    const checked = () => items().filter((item) => item.getAttribute('aria-checked') === 'true');
+    flushSync(() => container.querySelector<HTMLButtonElement>('[aria-controls=space-menu]')!.click());
+    expect(items().map((item) => item.textContent)).toEqual([en.notes, en.board, en.list]);
+    expect(checked()).toEqual([items()[0]]);
+    flushSync(() => items()[2].click());
+    expect(checked()).toEqual([items()[2]]);
     await expect.poll(() => container.querySelector('[role=alert]')?.textContent).toBe(en.unconfirmed);
     expect(request.mock.calls[0][0]).toMatchObject({
         method: 'put',
         url: '/spaces/operations/initial-view',
-        data: { view: 'board' },
+        data: { view: 'list' },
     });
     expect(request.mock.lastCall?.[0].method).toBe('get');
-    expect(container.querySelector('[role=tab][aria-description]')).toBeNull();
-    expect(container.querySelector('#initial-view')?.textContent).not.toContain('Notes');
+    expect(checked()).toHaveLength(0);
     expect(container.querySelector('[role=tab][aria-selected=true]')?.id).toBe('board');
-    click('#notes');
-    click('[aria-controls=initial-view]');
-    expect(container.querySelector('#initial-view button')?.textContent).toContain('Notes');
+    flushSync(() => items()[0].click());
+    await expect.poll(() => request.mock.calls.filter(([config]) => config.method === 'put').length).toBe(2);
+    expect(request.mock.calls[2][0].data).toEqual({ view: 'notes' });
+    await expect.poll(() => checked().length).toBe(0);
 });
