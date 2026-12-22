@@ -83,8 +83,19 @@
 }
 
 @custom-variant touch-target (@media (width < 821px) or (any-pointer: coarse));
+@custom-variant wco (@media (display-mode: window-controls-overlay));
 @custom-variant short (@container (height < 760px));
 @custom-variant shallow (@container (height < 510px) and (width >= 540px));
+
+@utility app-drag {
+    -webkit-app-region: drag;
+    app-region: drag;
+}
+
+@utility app-no-drag {
+    -webkit-app-region: no-drag;
+    app-region: no-drag;
+}
 
 @utility bg-dots {
     background: radial-gradient(circle, light-dark(#adbfdb, #405272) 0.85px, transparent 1.15px) center / 16px 16px;
@@ -92,6 +103,7 @@
 
 @layer base {
     :root {
+        --inset-top: max(env(safe-area-inset-top), env(titlebar-area-height, 0px));
         color-scheme: light dark;
         color: var(--color-ink);
         background: var(--color-canvas);
@@ -121,6 +133,26 @@
         height: 100dvh;
         display: flex;
         flex-direction: column;
+    }
+
+    @media (display-mode: window-controls-overlay) {
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0;
+            left: env(titlebar-area-x, 0);
+            width: env(titlebar-area-width, 100%);
+            height: env(titlebar-area-height, 0);
+            -webkit-app-region: drag;
+            app-region: drag;
+        }
+
+        button,
+        a,
+        dialog {
+            -webkit-app-region: no-drag;
+            app-region: no-drag;
+        }
     }
 
     button {

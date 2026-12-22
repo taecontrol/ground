@@ -180,6 +180,36 @@ test('a card being written survives leaving the Space and coming back', async ()
 
     expect(field()).not.toBe(written);
     expect(field()?.value).toBe('Count the paper');
+
+    container.remove();
+    const again = await openSpace('board');
+    const kept = again.querySelector<HTMLInputElement>('[data-column="1"] input')!;
+    expect(kept.value).toBe('Count the paper');
+    flushSync(() => kept.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    await expect.poll(() => again.querySelector('[data-column="1"] input')).toBeNull();
+});
+
+test('the key for a new note also works on a note that was just created', async () => {
+    const media = window.matchMedia.bind(window);
+    const app = vi.spyOn(window, 'matchMedia').mockImplementation((query) => {
+        const answer = media(query);
+        return query.includes('display-mode') ? Object.defineProperty(answer, 'matches', { value: true }) : answer;
+    });
+    onTestFinished(() => app.mockRestore());
+    await openSpace('board');
+    await new Promise<void>((resolve) =>
+        router.push({
+            url: '/notes/14',
+            preserveState: true,
+            props: (props) => ({ ...props, creating: 'first' }),
+            onFinish: () => resolve(),
+        }),
+    );
+    const mac = /Mac/.test(navigator.platform);
+    const press = new KeyboardEvent('keydown', { key: 'n', ctrlKey: !mac, metaKey: mac, cancelable: true });
+    document.dispatchEvent(press);
+    expect(press.defaultPrevented).toBe(true);
+    await expect.poll(() => window.location.search).toBe('?new');
 });
 
 test('a card that finishes saving in one Space leaves the card being written in another', async () => {
@@ -207,6 +237,7 @@ test('a card that finishes saving in one Space leaves the card being written in 
     await new Promise((resolve) => setTimeout(resolve, 200));
 
     expect(title()?.value).toBe('Confirm freight cost');
+    flushSync(() => title().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
 });
 
 test('a new note adds a step, so going back shows the Space', async () => {
@@ -406,6 +437,7 @@ test('a board draft moves between columns and retries an unanswered create with 
         await expect.poll(() => creates().length).toBeGreaterThan(attempts);
         await expect.poll(() => title()?.value).toBe('Restock labels');
         for (const [config] of creates()) expect(config.data).toEqual(original);
+        flushSync(() => title().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     } finally {
         request.mockRestore();
     }

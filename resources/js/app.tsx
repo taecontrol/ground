@@ -3,6 +3,7 @@ import { createInertiaApp, router } from '@inertiajs/react';
 import { LocaleProvider } from '@/i18n/locale';
 import { watchDetails } from '@/lib/detail';
 import { watchInstallPrompt } from '@/lib/install';
+import { receiveLaunches } from '@/lib/launches';
 import { openKeptScreen } from '@/lib/offline';
 import { discardSetupDraft } from '@/lib/setupDraft';
 import { watchPhoneGestures } from '@/lib/travel';
@@ -23,6 +24,7 @@ void createInertiaApp<SharedProps>({
 }).then(() => {
     if (typeof document !== 'undefined') {
         document.querySelector('script[data-page]')?.remove();
+        receiveLaunches();
     }
 });
 

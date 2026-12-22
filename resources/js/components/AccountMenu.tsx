@@ -114,7 +114,7 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
             <div
                 id="account-menu"
                 className={cn(
-                    'absolute bottom-full left-0 z-2 max-h-[calc(100dvh-90px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[282px] max-w-[calc(100vw-20px)] overflow-y-auto rounded-[19px] border border-edge bg-raised p-1.5',
+                    'absolute bottom-full left-0 z-2 max-h-[calc(100dvh-90px-var(--inset-top)-env(safe-area-inset-bottom))] w-[282px] max-w-[calc(100vw-20px)] overflow-y-auto rounded-[19px] border border-edge bg-raised p-1.5',
                     'shadow-[0_8px_26px_#152a501c,0_2px_4px_#182b4710]',
                     'max-md:top-[calc(100%+6px)] max-md:right-0 max-md:bottom-auto max-md:left-auto',
                     open && 'motion-safe:animate-[open_150ms_both]',
