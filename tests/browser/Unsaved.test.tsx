@@ -82,7 +82,11 @@ test('text left by a closed page is offered, and leaves the device once saved', 
     request.mockImplementation(() => answer(200, savedNote));
     button('Save and open').click();
     await expect.poll(() => container.querySelectorAll('dialog li').length).toBe(1);
-    expect(request.mock.calls[1][0]).toMatchObject({ method: 'put', url: '/notes/7', data: { seen_text: 1, ...text } });
+    expect(request.mock.calls[1][0]).toMatchObject({
+        method: 'put',
+        url: '/notes/7',
+        data: { person: ANA, seen_text: 1, ...text },
+    });
     expect(stored().join()).not.toContain('Two boxes of A4');
     expect(stored().join()).toContain('Agreed for Monday');
 
@@ -180,17 +184,18 @@ test('a full device keeps one copy of the text it hands over', async () => {
     expect(records()).toEqual([]);
 });
 
-test('two replies to one request stay apart, and the device keeps only what the person wrote', async () => {
+const row = {
+    number: 9,
+    start_revision: 1,
+    revision: 1,
+    message: 'Offer Acme 300 units?',
+    proposal: '300 units at 66',
+    sender: { id: 3 },
+} as InboxRow;
+
+async function returnToTwoReplies() {
     await returnAs(2);
     const seen = { revision: 1, text_version: 1, card_version: 1 };
-    const row = {
-        number: 9,
-        start_revision: 1,
-        revision: 1,
-        message: 'Offer Acme 300 units?',
-        proposal: '300 units at 66',
-        sender: { id: 3 },
-    } as InboxRow;
     const shown = { number: 9, can_write: true, text_version: 1, card: { version: 1 } } as never;
     leave('one', ANA, { replies: [{ ...reply, text: 'Confirmed', seen }] });
     leave('two', ANA, { replies: [{ ...reply, text: 'Wait for finance', seen }] });
@@ -203,24 +208,69 @@ test('two replies to one request stay apart, and the device keeps only what the 
     }
     render(<Request />);
     const live = editor!.draft;
-    const other = live === 'Confirmed' ? 'Wait for finance' : 'Confirmed';
     const { press, buttons, container } = show();
     press('See it');
     await expect.poll(() => buttons('Open request').length).toBe(2);
-    const texts = [...container.querySelectorAll('dialog li p')].map((text) => text.textContent);
-    press('Open request', texts.indexOf(other));
-    await expect.poll(() => editor!.draft).toBe(other);
-    editor!.edit(`${other} team`);
-    await expect.poll(() => editor!.draft).toBe(`${other} team`);
+    return {
+        live,
+        other: live === 'Confirmed' ? 'Wait for finance' : 'Confirmed',
+        editor: () => editor!,
+        openInstead: (text: string) => {
+            const texts = [...container.querySelectorAll('dialog li p')].map((shown) => shown.textContent);
+            press('Open request', texts.indexOf(text));
+        },
+    };
+}
 
-    const replies = stored().flatMap((record) => JSON.parse(record!).replies as { text: string }[]);
-    expect(replies.map(({ text }) => text).sort()).toEqual([live, `${other} team`].sort());
+const storedReplies = () =>
+    stored().flatMap((record) => (JSON.parse(record!).replies as { text: string }[]).map(({ text }) => text));
 
-    editor!.edit('');
-    await expect.poll(() => editor!.draft).toBe('');
-    editor!.edit('Agreed');
+test('two replies to one request stay apart, and the device keeps only what the person wrote', async () => {
+    const { live, other, editor, openInstead } = await returnToTwoReplies();
+    openInstead(other);
+    await expect.poll(() => editor().draft).toBe(other);
+    editor().edit(`${other} team`);
+    await expect.poll(() => editor().draft).toBe(`${other} team`);
+    expect(storedReplies().sort()).toEqual([live, `${other} team`].sort());
+
+    editor().edit('');
+    await expect.poll(() => editor().draft).toBe('');
+    expect(storedReplies()).toEqual([live]);
+    editor().edit('Agreed');
     expect(stored().join()).toContain('Agreed');
     expect(stored().join()).not.toContain('300 units');
+});
+
+test.for([204, 403])('the answer %i to a reply leaves the other one, now open, in place', async (status) => {
+    const { live, other, editor, openInstead } = await returnToTwoReplies();
+    const answered = Promise.withResolvers<void>();
+    request.mockImplementation(({ url }) =>
+        answered.promise.then(() => answer(url === '/inbox/9/reply' ? status : 204)),
+    );
+    void editor().send();
+    openInstead(other);
+    await expect.poll(() => editor().draft).toBe(other);
+    expect(storedReplies()).toContain(live);
+
+    answered.resolve();
+    await expect.poll(() => editor().busy).toBeFalsy();
+    await expect.poll(storedReplies).toEqual(status === 204 ? [other] : [other, live]);
+    expect(editor().draft).toBe(other);
+});
+
+test('the text a page of someone else still holds leaves the device', async () => {
+    await returnAs(2);
+    const held = Promise.withResolvers<void>();
+    onTestFinished(() => held.resolve());
+    await new Promise<void>((resolve) => {
+        void navigator.locks.request('ground.unsaved.theirs', () => {
+            resolve();
+            return held.promise;
+        });
+    });
+    leave('theirs', 2, { notes: [note] });
+    await keepUnsavedOf(ANA);
+    expect(records()).toEqual([]);
 });
 
 test('signing out deletes the text of this page and of the closed ones', async () => {

@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { send } from '@/lib/api';
-import { keepsUnsaved, writeUnsaved } from '@/lib/unsaved';
+import { keepsUnsaved, writer, writeUnsaved } from '@/lib/unsaved';
 import type { NoteWriter, SavedNote, ShownNote } from '@/types';
 
 export interface Text {
@@ -296,15 +296,11 @@ async function deliver(opening: string, sending: { request: string; text: Text }
     }
     patch(opening, { sending, saving: session.saving === 'retrying' ? 'retrying' : 'pending' });
     const { request, text } = sending;
+    const data = { person: writer(), opening, request, ...text };
     const reply =
         session.number === null
-            ? await send<SavedNote>('post', `/spaces/${session.space}/notes`, { opening, request, ...text })
-            : await send<SavedNote>('put', `/notes/${session.number}`, {
-                  opening,
-                  request,
-                  seen_text: session.seen,
-                  ...text,
-              });
+            ? await send<SavedNote>('post', `/spaces/${session.space}/notes`, data)
+            : await send<SavedNote>('put', `/notes/${session.number}`, { ...data, seen_text: session.seen });
     if (reply.ok && reply.body) {
         newest(reply.body);
     }

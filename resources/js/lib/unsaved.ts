@@ -46,6 +46,10 @@ export function writeUnsaved(leaving = false): boolean {
     return true;
 }
 
+export function writer(): number | null {
+    return owner;
+}
+
 export function hasUnsaved(): boolean {
     return gather(true) !== null || records().length > 0;
 }
@@ -78,7 +82,7 @@ function takeRecord(key: string): Promise<void> {
             const record = localStorage.getItem(key);
             const kept = parse(record);
             localStorage.removeItem(key);
-            if (record === null || kept?.person !== owner) return;
+            if (record === null || !kept) return;
             for (const [kind, source] of sources) {
                 const items = kept[kind];
                 if (Array.isArray(items)) source.find(items);
@@ -112,10 +116,9 @@ export async function keepUnsavedOf(person: number) {
             window.location.reload();
         });
     }
-    await Promise.all(
-        records()
-            .filter((key) => key !== own)
-            .map(takeRecord),
-    );
+    const others = records().filter((key) => key !== own);
+    const mine = others.filter((key) => parse(localStorage.getItem(key))?.person === person);
+    others.filter((key) => !mine.includes(key)).forEach((key) => localStorage.removeItem(key));
+    await Promise.all(mine.map(takeRecord));
     writeUnsaved();
 }

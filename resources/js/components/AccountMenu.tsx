@@ -67,7 +67,10 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
         return new Promise<void>((resolve) =>
             router.post('/sign-out', undefined, {
                 onSuccess: forgetUnsaved,
-                onNetworkError: () => window.location.assign('/'),
+                onNetworkError: () => {
+                    forgetUnsaved();
+                    window.location.assign('/');
+                },
                 onFinish: () => resolve(),
             }),
         );

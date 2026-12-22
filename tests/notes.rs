@@ -188,6 +188,43 @@ async fn a_refused_create_spends_no_number(app: Application) -> laravel::Result<
 }
 
 #[laravel::test]
+async fn text_written_by_someone_else_is_not_saved_under_the_person_now_signed_in(
+    app: Application,
+) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    join(&app, &acme.li, &acme.billing).await;
+    let (number, _) = create(&app, &acme.marta, &acme.billing, "Paper", "A4").await;
+    let note_of = async |writer: i64| {
+        let text = json!({"person":writer,"opening":Uuid::new_v4(),"request":Uuid::new_v4(),"title":"Paper","body":"A5","tags":[]});
+        let mut edited = text.clone();
+        edited["seen_text"] = json!(1);
+        let created = app
+            .post(format!("/spaces/{}/notes", acme.billing))
+            .with_cookies_from(&acme.li)
+            .json(text)
+            .await;
+        let saved = app
+            .put(format!("/notes/{number}"))
+            .with_cookies_from(&acme.li)
+            .json(edited)
+            .await;
+        [created, saved]
+    };
+
+    for refused in note_of(acme.li_id + 1000).await {
+        refused.assert_unauthorized();
+    }
+    assert_eq!(note(number).await?.body, "A4");
+    assert_eq!(counter().await?, 1);
+    for saved in note_of(acme.li_id).await {
+        saved.assert_ok();
+    }
+    assert_eq!(note(number).await?.body, "A5");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_create_can_be_retried_even_after_leaving_the_space(app: Application) -> laravel::Result<()> {
     let acme = acme(&app).await?;
     let sent = json!({ "opening": Uuid::new_v4(), "request": Uuid::new_v4(), "title": "Terms", "body": "Monthly.", "tags": [] });

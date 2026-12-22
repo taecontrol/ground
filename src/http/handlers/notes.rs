@@ -5,7 +5,7 @@ use laravel::session::Session;
 use laravel::str::Uuid;
 use laravel::validation::Validate;
 
-use crate::access::{self, Evidence};
+use crate::access::{self, Evidence, Refusal};
 use crate::actions::notes::{CreateNote, NoteText, SaveNote, Saved, ShowNote};
 use crate::actions::trash::TrashNote;
 use crate::http::handlers::spaces;
@@ -14,6 +14,7 @@ use crate::models::Person;
 #[laravel::input]
 #[validate(authenticated)]
 pub struct NewNote {
+    pub person: Option<i64>,
     pub card: Option<serde_json::Value>,
     pub opening: Uuid,
     pub request: Uuid,
@@ -25,6 +26,7 @@ pub struct NewNote {
 #[laravel::input]
 #[validate(authenticated)]
 pub struct Draft {
+    pub person: Option<i64>,
     pub opening: Uuid,
     pub request: Uuid,
     #[validate(min_value(1))]
@@ -37,12 +39,20 @@ pub struct Draft {
     pub tags: Vec<String>,
 }
 
+fn written_by(writer: Option<i64>, person: &Person) -> laravel::Result<()> {
+    match writer {
+        Some(writer) if writer != person.member_id => Err(Refusal::SignedOut.into()),
+        _ => Ok(()),
+    }
+}
+
 pub async fn store(
     session: Session,
     Authenticated(person): Authenticated<Person>,
     Params(space): Params<Uuid>,
     Valid(input): Valid<NewNote>,
 ) -> laravel::Result<Json<Saved>> {
+    written_by(input.person, &person)?;
     let text = NoteText {
         title: input.title,
         body: input.body,
@@ -80,6 +90,7 @@ pub async fn update(
     Params(number): Params<i64>,
     Valid(input): Valid<Draft>,
 ) -> laravel::Result<Json<Saved>> {
+    written_by(input.person, &person)?;
     let save = SaveNote {
         number,
         opening: input.opening,
