@@ -2,20 +2,30 @@ import { useLayoutEffect, useRef } from 'react';
 import { prefersMotion } from '@/lib/motion';
 
 const selector = 'article[data-card]:not([hidden])';
+const timing = { id: 'board-move', duration: 200, easing: 'cubic-bezier(.25,.45,.25,1)' };
 
 interface Snapshot {
     positions: Map<string, DOMRect>;
     left: number;
-    top: number;
-    floating?: string;
-    shadow?: string;
+    landing?: { card: string; box: DOMRect; copy: HTMLElement } | null;
 }
 
-function revealRow(board: HTMLElement, row: HTMLElement) {
+function land(board: HTMLElement, card: HTMLElement, { box, copy }: NonNullable<Snapshot['landing']>) {
     const bounds = board.getBoundingClientRect();
-    const box = row.getBoundingClientRect();
-    if (box.bottom < bounds.top) board.scrollTop += box.top - bounds.top;
-    if (box.top > bounds.bottom) board.scrollTop += box.bottom - bounds.bottom;
+    const slot = card.getBoundingClientRect();
+    copy.removeAttribute('data-card');
+    copy.inert = true;
+    copy.style.position = 'absolute';
+    copy.style.left = `${slot.left - bounds.left + board.scrollLeft}px`;
+    copy.style.top = `${slot.top - bounds.top}px`;
+    copy.style.width = `${slot.width}px`;
+    board.append(copy);
+    const flight = copy.animate(
+        [{ translate: `${box.left - slot.left}px ${box.top - slot.top}px` }, { translate: '0 0', boxShadow: 'none' }],
+        timing,
+    );
+    flight.onfinish = flight.oncancel = () => copy.remove();
+    card.animate([{ opacity: 0 }, { opacity: 0 }], timing);
 }
 
 export function useCardMotion() {
@@ -27,67 +37,47 @@ export function useCardMotion() {
         const snapshot = before.current;
         if (!board || !snapshot) return;
         before.current = null;
-        const track = board.firstElementChild as HTMLElement;
-        const { floating, positions, left, top, shadow } = snapshot;
-        if (floating) {
-            track.style.minHeight = '';
-            const row = board.querySelector<HTMLElement>(`[data-card="${floating}"]`);
-            if (row) revealRow(board, row);
+        const { landing, positions, left } = snapshot;
+        const landed = landing && board.querySelector<HTMLElement>(`[data-card="${landing.card}"]:not([hidden])`);
+        const list = landed?.closest<HTMLElement>('[data-cards]');
+        if (landed && list) {
+            const bounds = list.getBoundingClientRect();
+            const box = landed.getBoundingClientRect();
+            if (box.top < bounds.top) list.scrollTop += box.top - bounds.top - 8;
+            else if (box.bottom > bounds.bottom) list.scrollTop += box.bottom - bounds.bottom + 8;
         }
-        if (!positions.size) return;
+        if (!prefersMotion()) return;
         for (const animation of board.getAnimations({ subtree: true })) {
-            if (animation.id === 'board-move') animation.cancel();
+            if (animation.id === timing.id) animation.cancel();
         }
-        const shift = board.scrollTop - top;
-        const timing = {
-            id: 'board-move',
-            duration: shift ? 360 : 200,
-            easing: 'cubic-bezier(.25,.45,.25,1)',
-        };
         for (const card of board.querySelectorAll<HTMLElement>(selector)) {
             const from = positions.get(card.dataset.card!);
-            if (!from) continue;
+            if (card === landed || !from) continue;
             const to = card.getBoundingClientRect();
             const x = from.left - to.left + board.scrollLeft - left;
             const y = from.top - to.top;
             if (Math.abs(x) < 0.5 && Math.abs(y) < 0.5) continue;
-            const landing = card.dataset.card === floating;
-            card.animate(
-                [
-                    { translate: `${x}px ${y}px`, ...(landing && { boxShadow: shadow, zIndex: 1 }) },
-                    { translate: '0 0', ...(landing && { boxShadow: 'none', zIndex: 1 }) },
-                ],
-                timing,
-            );
+            card.animate([{ translate: `${x}px ${y}px` }, { translate: '0 0' }], timing);
         }
-        if (shift) {
-            for (const row of track.querySelectorAll('section > :not([data-card])')) {
-                row.animate([{ translate: `0 ${shift}px` }, { translate: '0 0' }], timing);
-            }
-        }
+        if (landed) land(board, landed, landing);
     });
 
     function captureCards(layer: HTMLElement | null) {
         const board = area.current;
         if (!board) return;
-        const track = board.firstElementChild as HTMLElement;
         const floating = layer?.querySelector<HTMLElement>(selector);
         const positions = new Map<string, DOMRect>();
-        if (prefersMotion()) {
-            for (const card of board.querySelectorAll<HTMLElement>(selector)) {
-                positions.set(card.dataset.card!, card.getBoundingClientRect());
-            }
-            if (floating) positions.set(floating.dataset.card!, floating.getBoundingClientRect());
+        for (const card of board.querySelectorAll<HTMLElement>(selector)) {
+            positions.set(card.dataset.card!, card.getBoundingClientRect());
         }
-        const top = board.scrollTop;
-        if (!layer && top > 0) track.style.minHeight = top + board.clientHeight + 'px';
-        if (layer && !floating) track.style.minHeight = '';
         before.current = {
             positions,
-            top,
             left: board.scrollLeft,
-            floating: floating?.dataset.card,
-            shadow: floating ? getComputedStyle(floating).boxShadow : undefined,
+            landing: floating && {
+                card: floating.dataset.card!,
+                box: floating.getBoundingClientRect(),
+                copy: floating.cloneNode(true) as HTMLElement,
+            },
         };
     }
 

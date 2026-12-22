@@ -1,5 +1,5 @@
 import { router, usePage } from '@inertiajs/react';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { CardAssignee } from '@/components/notes/CardAssignee';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
@@ -29,6 +29,13 @@ interface Props {
     poll: { polling: boolean; stop: () => void; start: () => void };
 }
 
+interface StackProps {
+    place: string;
+    busy: boolean;
+    still: boolean;
+    children: ReactNode;
+}
+
 type CardMove = { kind: 'card'; title: string; number: number; version: number; state: number };
 type ColumnMove = { kind: 'column'; state: number; seen: number[] };
 type Move = CardMove | ColumnMove;
@@ -43,8 +50,29 @@ type Conflict = {
     destination: number;
 };
 
-const columnSize = 'min-w-80 flex-1 rounded-field p-2 max-md:min-w-[77vw]';
+const columnSize = 'w-80 shrink-0 grow snap-start snap-always rounded-field max-md:w-[min(82vw,20rem)]';
 const liftedShadow = 'shadow-[0_10px_28px_#17203526,0_2px_6px_#17203514]';
+
+function CardStack({ place, busy, still, children }: StackProps) {
+    const list = useRef<HTMLDivElement>(null);
+    useKeptPlace(list, place);
+    return (
+        <div
+            ref={list}
+            data-cards=""
+            className={cn(
+                'grid min-h-0 flex-1 auto-rows-max grid-cols-[minmax(0,1fr)] gap-2 p-2',
+                'overflow-x-hidden overflow-y-auto overscroll-y-contain [@media(height<640px)]:overscroll-y-auto',
+                '[scrollbar-width:thin] [scrollbar-color:var(--color-edge)_transparent]',
+                still && '[overflow-anchor:none]',
+            )}
+        >
+            <div className="contents" inert={busy}>
+                {children}
+            </div>
+        </div>
+    );
+}
 
 function reordered(ids: number[], from: number, to: number) {
     const order = ids.slice();
@@ -64,7 +92,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
     const root = useRef<HTMLDivElement>(null);
     const ids = states.map((state) => state.id);
     const lostColumn = draft && !ids.includes(draft.state);
-    const { drag, layer, bindings, start } = useBoardDrag<Move>(
+    const { drag, layer, bindings, handle } = useBoardDrag<Move>(
         ids,
         (item, destination) => move(item, destination, 'drag'),
         (item) => focus(item.state, item.kind === 'card' ? item.number : undefined, 'drag'),
@@ -308,7 +336,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
         );
     }
 
-    function renderColumn(state: CardState) {
+    function renderColumn(state: CardState, floating = false) {
         const id = state.id;
         const rows = columns.get(id)!;
         const touchSource = lifted?.card.value.state === id ? [renderCard(lifted, 'source')] : [];
@@ -326,18 +354,20 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                 aria-labelledby={`column-${id}`}
                 className={cn(
                     columnSize,
-                    'flex flex-col gap-2 bg-tint',
-                    moving && ['h-full overflow-hidden', liftedShadow],
+                    'flex min-h-0 flex-col bg-tint',
+                    drag?.item.kind === 'card' && drag.destination === id && 'outline-1 -outline-offset-1 outline-blue',
+                    moving && !floating && 'bg-sky outline-1 -outline-offset-1 outline-blue outline-dashed *:invisible',
+                    floating && ['h-full w-full max-md:w-full', liftedShadow],
                 )}
             >
-                <header className="flex flex-wrap items-center">
+                <header inert={pending} className="flex flex-wrap items-center px-2 pt-2">
                     <h2
                         id={`column-${id}`}
                         className={cn(
                             'flex min-h-9 min-w-0 flex-1 items-center gap-2 px-2 font-semibold max-md:min-h-11',
-                            editable && 'cursor-grab select-none',
+                            editable && 'cursor-grab',
                         )}
-                        onPointerDown={(e) => editable && e.pointerType !== 'touch' && start(e, column)}
+                        {...(editable && handle(column))}
                     >
                         <CardStateIcon state={state} />
                         <span className="wrap-anywhere">{state[locale]}</span>
@@ -363,8 +393,8 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                                     icon="grip"
                                     label={fill(copy.moveColumn, { state: state[locale] })}
                                     aria-expanded={controls}
-                                    className="size-[34px] cursor-grab touch-none hover:bg-hover aria-expanded:bg-hover max-md:size-11"
-                                    onPointerDown={(e) => start(e, column)}
+                                    className="size-[34px] cursor-grab hover:bg-hover aria-expanded:bg-hover max-md:size-11"
+                                    {...handle(column)}
                                     onClick={() => setAction(controls ? null : column)}
                                 />
                             )}
@@ -401,26 +431,11 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                         </div>
                     )}
                 </header>
-                {composing &&
-                    (draft.status === 'saving' ? (
-                        <article aria-busy="true" className="rounded-button border border-rule bg-raised p-3.5">
-                            {cardContent(draft.title.trim(), draft.assignee, draft.due, false)}
-                        </article>
-                    ) : (
-                        <NewCard
-                            label={label}
-                            draft={draft}
-                            people={space.assignees}
-                            change={setDraft}
-                            cancel={() => closeDraft(id)}
-                            submit={() => void create(draft)}
-                        />
-                    ))}
                 {finished && rows.length > 0 && (
                     <Button
                         variant="link"
                         className={cn(
-                            'ml-1 self-start',
+                            'mt-2 ml-3 self-start',
                             hidden &&
                                 drag?.item.kind === 'card' &&
                                 drag.destination === id &&
@@ -432,7 +447,24 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                         {hidden ? fill(copy.showFinished, { n: String(rows.length) }) : copy.hideFinished}
                     </Button>
                 )}
-                {!hidden && rows.map(renderRow).concat(touchSource)}
+                <CardStack place={inSpace(space.id, `board/${id}`)} busy={pending} still={drag?.item.kind === 'card'}>
+                    {composing &&
+                        (draft.status === 'saving' ? (
+                            <article aria-busy="true" className="rounded-button border border-rule bg-raised p-3.5">
+                                {cardContent(draft.title.trim(), draft.assignee, draft.due, false)}
+                            </article>
+                        ) : (
+                            <NewCard
+                                label={label}
+                                draft={draft}
+                                people={space.assignees}
+                                change={setDraft}
+                                cancel={() => closeDraft(id)}
+                                submit={() => void create(draft)}
+                            />
+                        ))}
+                    {!hidden && rows.map(renderRow).concat(touchSource)}
+                </CardStack>
             </section>
         );
     }
@@ -477,10 +509,9 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                     type="button"
                     className={cn(
                         'block w-full rounded-button p-3.5 text-left hover:text-blue',
-                        editable && 'cursor-grab select-none [-webkit-touch-callout:none]',
+                        editable && 'cursor-grab',
                     )}
-                    onTouchStart={(e) => editable && start(e, card)}
-                    onPointerDown={(e) => editable && e.pointerType !== 'touch' && start(e, card)}
+                    {...(editable && handle(card))}
                     onClick={() => openNote(row.number)}
                 >
                     {cardContent(title, assignee, due, !row.assignee_has_access)}
@@ -489,9 +520,9 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                     <IconButton
                         icon="more"
                         data-move=""
-                        className="absolute top-1 right-1 size-10 touch-none max-md:size-11"
+                        className="absolute top-1 right-1 size-10 max-md:size-11"
                         label={fill(copy.moveCard, { title })}
-                        onPointerDown={(e) => start(e, card)}
+                        {...handle(card)}
                         onClick={() => setAction(card)}
                     />
                 )}
@@ -542,37 +573,25 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
             )}
             <div
                 {...bindings}
-                inert={pending}
                 className={cn(
-                    'mx-6 mb-4 flex min-h-0 flex-1 items-start gap-4 overflow-auto overscroll-contain max-md:mx-0 max-md:px-3',
-                    drag?.item.kind === 'card' && '[overflow-anchor:none]',
+                    'relative mx-6 mb-4 flex min-h-0 flex-1 overflow-x-auto overflow-y-hidden overscroll-x-contain',
+                    'scroll-pl-5 select-none [-webkit-touch-callout:none] max-md:mx-0 max-md:px-3',
+                    (!drag || drag.pointer === 'touch') && 'pointer-coarse:snap-x pointer-coarse:snap-mandatory',
+                    '[scrollbar-width:thin] [scrollbar-color:var(--color-edge)_transparent]',
                 )}
             >
                 <div
                     className={cn(
-                        'flex min-h-full w-full shrink-0 gap-4',
-                        drag && 'cursor-grabbing select-none [&_*]:pointer-events-none',
+                        'flex min-h-0 w-max min-w-full gap-4 max-md:gap-2',
+                        drag && 'cursor-grabbing [&_*]:pointer-events-none',
                     )}
                 >
-                    {order.map((id) =>
-                        liftedColumn?.id === id ? (
-                            <div
-                                key={id}
-                                aria-hidden
-                                className={cn(
-                                    columnSize,
-                                    'bg-sky outline-1 -outline-offset-1 outline-blue outline-dashed',
-                                )}
-                            />
-                        ) : (
-                            renderColumn(states.find((state) => state.id === id)!)
-                        ),
-                    )}
+                    {order.map((id) => renderColumn(states.find((state) => state.id === id)!))}
                 </div>
             </div>
             <div ref={layer} aria-hidden inert hidden={!drag} className="pointer-events-none fixed top-0 left-0 z-10">
                 {lifted && renderCard(lifted, 'floating')}
-                {liftedColumn && renderColumn(liftedColumn)}
+                {liftedColumn && renderColumn(liftedColumn, true)}
             </div>
             {((action?.kind === 'card' && ids.length > 1) || action?.kind === 'conflict') && editable && (
                 <Dialog title={action.title} onClose={close} align="start">

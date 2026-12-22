@@ -283,8 +283,8 @@ test('a new card above the viewport keeps the card being read in place', async (
     expect(card.getBoundingClientRect().top).toBe(top);
 });
 
-function touchCard(container: HTMLElement) {
-    const card = container.querySelector('section [data-card="12"] button span')!;
+function touchCard(container: HTMLElement, selector = 'section [data-card="12"] button span') {
+    const card = container.querySelector(selector)!;
     const { right, top } = card.getBoundingClientRect();
     return (type: string, x = right - 12) => {
         const point = new Touch({ identifier: 1, target: card, clientX: x, clientY: top + 8 });
@@ -318,10 +318,11 @@ test('a swipe allows scrolling, but holding a card takes over the gesture until 
     } as never);
     onTestFinished(() => request.mockRestore());
     const board = container.querySelector('[data-column="1"]')!.parentElement!.parentElement!;
-    board.scrollLeft = 150;
-    board.scrollTop = board.scrollHeight;
-    const bottom = board.scrollTop;
+    const list = container.querySelector('[data-column="1"] [data-cards]')!;
+    list.scrollTop = list.scrollHeight;
+    const bottom = list.scrollTop;
     expect(bottom).toBeGreaterThan(0);
+    expect(board.scrollHeight).toBe(board.clientHeight);
     const touch = touchCard(container);
     const destination = container.querySelector('[data-column="2"]')!.getBoundingClientRect().left + 12;
     const lifted = () => container.querySelector('[inert]:not([hidden]) article');
@@ -333,11 +334,11 @@ test('a swipe allows scrolling, but holding a card takes over the gesture until 
     expect(touch('touchmove', destination)).toBe(true);
     touch('touchcancel');
     expect(lifted()).toBeNull();
+    expect(list.scrollTop).toBe(bottom);
     expect(request).not.toHaveBeenCalled();
     touch('touchstart');
     await expect.poll(lifted).toBeTruthy();
     expect(touch('touchmove', destination)).toBe(true);
-    expect(board.scrollTop).toBe(bottom);
     touch('touchend', destination);
     expect(request).toHaveBeenCalledTimes(1);
     expect(request.mock.lastCall?.[0]).toMatchObject({
@@ -346,11 +347,73 @@ test('a swipe allows scrolling, but holding a card takes over the gesture until 
         data: { seen_card: 1, change: { kind: 'state', state: 2 } },
     });
     await expect.poll(() => document.activeElement).toBe(container.querySelector('[data-column="2"] [data-move]'));
-    expect(board.scrollLeft).toBe(150);
     await Promise.all(board.getAnimations({ subtree: true }).map((animation) => animation.finished));
+    await expect
+        .poll(() => container.querySelector('[data-column="2"]')!.getBoundingClientRect().right)
+        .toBeLessThan(391);
     const landed = container.querySelector('[data-column="2"] article')!.getBoundingClientRect();
     expect(landed.bottom).toBeGreaterThan(board.getBoundingClientRect().top);
     expect(landed.top).toBeLessThan(board.getBoundingClientRect().bottom);
+});
+
+test('holding a column title turns the board one column at a time and drops the column where it stops', async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    await page.viewport(390, 844);
+    const third = { id: 4, en: 'In review', es: 'En revisión', category: 'in_progress' as const };
+    const container = await openSpace('board', [note], [...states, third]);
+    container.id = 'app';
+    const request = vi.spyOn(http.getClient(), 'request').mockRejectedValue(new Error('Offline'));
+    onTestFinished(() => request.mockRestore());
+    const order = () =>
+        Array.from(container.querySelectorAll('[data-column]:not([inert] *)'), (column) =>
+            column.getAttribute('data-column'),
+        );
+    const touch = touchCard(container, '[data-column="1"] h2 span');
+    touch('touchstart', 100);
+    await expect.poll(() => container.querySelector('[inert]:not([hidden]) section')).toBeTruthy();
+    touch('touchmove', 200);
+    expect(order()).toEqual(['2', '1', '4']);
+    touch('touchend', 200);
+    expect(request.mock.lastCall?.[0]).toMatchObject({
+        method: 'put',
+        url: '/spaces/operations/columns',
+        data: { seen: [1, 2, 4], order: [2, 1, 4] },
+    });
+});
+
+test('a column cut by the edge keeps what is held in place and still receives a card', async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    const second = { ...note, number: 14, card: { ...note.card, value: { ...note.card.value, state: 2 } } };
+    const container = await openSpace('board', [note, second], [...states, { ...states[1], id: 4 }]);
+    container.id = 'app';
+    const request = vi.spyOn(http.getClient(), 'request').mockRejectedValue(new Error('Offline'));
+    onTestFinished(() => request.mockRestore());
+    const lifted = () => container.querySelector('[inert]:not([hidden]) :is(article, section)');
+    for (const width of [390, 640]) {
+        await page.viewport(width, 844);
+        container.querySelector('[data-column="1"]')!.parentElement!.parentElement!.scrollLeft = 0;
+        for (const title of ['section [data-card="14"] button span', '[data-column="2"] h2 span']) {
+            const touch = touchCard(container, title);
+            const x = container.querySelector('[data-column="2"]')!.getBoundingClientRect().left + 20;
+            touch('touchstart', x);
+            await expect.poll(lifted).toBeTruthy();
+            touch('touchend', x);
+            expect(lifted()).toBeNull();
+            expect(request).not.toHaveBeenCalled();
+        }
+    }
+    const touch = touchCard(container);
+    const { left, width } = container.querySelector('[data-column="2"]')!.getBoundingClientRect();
+    touch('touchstart', 100);
+    await expect.poll(lifted).toBeTruthy();
+    touch('touchmove', left + width / 2);
+    touch('touchend', left + width / 2);
+    expect(request.mock.lastCall?.[0]).toMatchObject({
+        url: '/notes/12/card',
+        data: { change: { kind: 'state', state: 2 } },
+    });
 });
 
 test('a refresh that moves a held card releases the board for the next gesture', async () => {

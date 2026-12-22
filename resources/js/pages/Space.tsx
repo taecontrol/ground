@@ -437,7 +437,7 @@ export default function Space() {
                     <MovedNotice number={moved} onUndo={() => undo(moved)} />
                 </div>
             )}
-            <div className="flex min-h-0 flex-1 max-md:min-h-80">
+            <div className="flex min-h-80 flex-1">
                 <div className={cn('flex min-h-0 min-w-0 flex-col', reading ? 'contents' : '@container flex-1')}>
                     {!reading && (
                         <div className="flex flex-none flex-wrap items-center gap-x-4 px-7 py-3 max-md:px-4 @max-[900px]:gap-x-2 @max-[900px]:py-2 @max-[22rem]:gap-x-1 @max-[22rem]:px-2">

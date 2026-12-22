@@ -6,7 +6,7 @@ const KEEPS = 'data-keeps-place';
 
 const SPACES = 'spaces/';
 
-export function inSpace(id: string, view: 'notes' | 'board' | 'list'): string {
+export function inSpace(id: string, view: 'notes' | 'board' | `board/${number}` | 'list'): string {
     return `${SPACES}${id}/${view}`;
 }
 
