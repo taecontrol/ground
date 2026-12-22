@@ -1,4 +1,10 @@
-use laravel::config::Section;
+use laravel::config::ai::Ai;
+use laravel::config::{self, Env, Section};
+
+#[config::section]
+fn ai(_env: &Env) -> Ai {
+    Ai::default()
+}
 
 #[derive(Clone, Section)]
 pub struct EmbeddingSettings {
