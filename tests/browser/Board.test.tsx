@@ -2,6 +2,7 @@ import { App, http, router } from '@inertiajs/react';
 import { act } from 'react';
 import { flushSync } from 'react-dom';
 import { expect, onTestFinished, test, vi } from 'vite-plus/test';
+import { page } from 'vite-plus/test/browser';
 import { en } from '@/i18n/en';
 import type { Assignee, CardState, NoteRow, ShownSpace } from '@/types';
 import { enter, render } from './render';
@@ -223,6 +224,106 @@ test('a new note adds a step, so going back shows the Space', async () => {
     expect(window.location.href).toBe(space);
 });
 
+test('a new card above the viewport keeps the card being read in place', async () => {
+    const notes = Array.from({ length: 25 }, (_, i) => ({ ...note, number: 36 - i }));
+    const container = await openSpace('board', notes);
+    container.id = 'app';
+    const card = container.querySelector('[data-card="20"]')!;
+    card.scrollIntoView({ block: 'center' });
+    const top = card.getBoundingClientRect().top;
+    router.replace({
+        preserveState: true,
+        props: (props) => ({ ...props, notes: [{ ...note, number: 37 }, ...notes] }),
+    });
+    await expect.poll(() => container.querySelector('[data-card="37"]')).toBeTruthy();
+    expect(card.getBoundingClientRect().top).toBe(top);
+});
+
+function touchCard(container: HTMLElement) {
+    const card = container.querySelector('section [data-card="12"] button span')!;
+    const { right, top } = card.getBoundingClientRect();
+    return (type: string, x = right - 12) => {
+        const point = new Touch({ identifier: 1, target: card, clientX: x, clientY: top + 8 });
+        const event = new TouchEvent(type, {
+            bubbles: true,
+            cancelable: true,
+            touches: type === 'touchend' || type === 'touchcancel' ? [] : [point],
+            changedTouches: [point],
+        });
+        flushSync(() => card.dispatchEvent(event));
+        return event.defaultPrevented;
+    };
+}
+
+test('a swipe allows scrolling, but holding a card takes over the gesture until drop or cancellation', async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    await page.viewport(390, 844);
+    const above = Array.from({ length: 16 }, (_, i) => ({ ...note, number: 28 - i }));
+    const container = await openSpace('board', [...above, note]);
+    container.id = 'app';
+    const request = vi.spyOn(http.getClient(), 'request').mockResolvedValueOnce({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        data: JSON.stringify({
+            states,
+            current: { version: 2, value: { ...note.card.value, state: 2 } },
+            superseded: false,
+            conflict: null,
+        }),
+    } as never);
+    onTestFinished(() => request.mockRestore());
+    const board = container.querySelector('[data-column="1"]')!.parentElement!.parentElement!;
+    board.scrollLeft = 150;
+    board.scrollTop = board.scrollHeight;
+    const bottom = board.scrollTop;
+    expect(bottom).toBeGreaterThan(0);
+    const touch = touchCard(container);
+    const destination = container.querySelector('[data-column="2"]')!.getBoundingClientRect().left + 12;
+    const lifted = () => container.querySelector('[inert]:not([hidden]) article');
+    touch('touchstart');
+    expect(touch('touchmove', destination)).toBe(false);
+    touch('touchend', destination);
+    touch('touchstart');
+    await expect.poll(lifted).toBeTruthy();
+    expect(touch('touchmove', destination)).toBe(true);
+    touch('touchcancel');
+    expect(lifted()).toBeNull();
+    expect(request).not.toHaveBeenCalled();
+    touch('touchstart');
+    await expect.poll(lifted).toBeTruthy();
+    expect(touch('touchmove', destination)).toBe(true);
+    expect(board.scrollTop).toBe(bottom);
+    touch('touchend', destination);
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.lastCall?.[0]).toMatchObject({
+        method: 'put',
+        url: '/notes/12/card',
+        data: { seen_card: 1, change: { kind: 'state', state: 2 } },
+    });
+    await expect.poll(() => document.activeElement).toBe(container.querySelector('[data-column="2"] [data-move]'));
+    expect(board.scrollLeft).toBe(150);
+    await Promise.all(board.getAnimations({ subtree: true }).map((animation) => animation.finished));
+    const landed = container.querySelector('[data-column="2"] article')!.getBoundingClientRect();
+    expect(landed.bottom).toBeGreaterThan(board.getBoundingClientRect().top);
+    expect(landed.top).toBeLessThan(board.getBoundingClientRect().bottom);
+});
+
+test('a refresh that moves a held card releases the board for the next gesture', async () => {
+    const container = await openSpace('board');
+    const lifted = () => container.querySelector('[inert]:not([hidden]) article');
+    touchCard(container)('touchstart');
+    await expect.poll(lifted).toBeTruthy();
+    const moved = { ...note, card: { version: 2, value: { ...note.card.value, state: 2 } } };
+    router.replace({ preserveState: true, props: (props) => ({ ...props, notes: [moved] }) });
+    await expect.poll(lifted).toBeNull();
+    expect(container.querySelector('[data-column="2"] [data-card="12"]')).toBeTruthy();
+    const touch = touchCard(container);
+    touch('touchstart');
+    await expect.poll(lifted).toBeTruthy();
+    touch('touchcancel');
+});
+
 test('the board shows moves before the server answers and restores the previous view on failure', async () => {
     const container = await openSpace('board');
     const click = (selector: string) => flushSync(() => container.querySelector<HTMLButtonElement>(selector)!.click());
@@ -394,6 +495,7 @@ test('successful board card and column moves update in place without a full relo
         ['Active', 'Inventory'],
     ]);
     await expect.poll(() => container.querySelector('[aria-busy="true"]')).toBeNull();
+    await expect.poll(() => document.activeElement).toBe(container.querySelector('[data-column="2"] [data-move]'));
     expect(request.mock.calls.filter(([config]) => config.method === 'get')).toHaveLength(0);
 
     request.mockResolvedValueOnce({
