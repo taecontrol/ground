@@ -112,8 +112,8 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                         current={current}
                         place={index + 1}
                         className="-mt-3 min-h-[42px] font-semibold max-md:hidden"
+                        icon={<Icon name={icon} className={cn(!current && 'text-sub')} />}
                     >
-                        <Icon name={icon} className={cn(!current && 'text-sub')} />
                         {label}
                     </RailLink>
                 ))}

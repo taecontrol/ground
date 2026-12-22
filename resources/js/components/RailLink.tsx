@@ -11,43 +11,45 @@ export const railRow = cn(
     'hover:bg-tint focus-visible:-outline-offset-2 max-md:min-h-11',
 );
 
+const swaps = 'motion-safe:transition-opacity group-data-held/inside:delay-300';
+
 interface Props {
     href: string;
     current: boolean;
     place: number;
+    icon: ReactNode;
     className?: string;
     children: ReactNode;
 }
 
-export function RailLink({ href, current, place, className, children }: Props) {
+export function RailLink({ href, current, place, icon, className, children }: Props) {
     const hint = useRunsAsApp() && place < 10 ? keyHint(String(place)) : null;
 
     return (
         <Link
             href={href}
             prefetch
-            className={cn(
-                railRow,
-                'group/row relative',
-                current && 'bg-selected text-blue hover:bg-selected',
-                className,
-            )}
+            className={cn(railRow, current && 'bg-selected text-blue hover:bg-selected', className)}
             aria-current={current ? 'page' : undefined}
             aria-keyshortcuts={hint?.spoken}
+            title={hint?.shown}
         >
+            <span className="relative inline-flex">
+                <span className={cn('inline-flex', hint && [swaps, 'group-data-held/inside:opacity-0'])}>{icon}</span>
+                {hint && (
+                    <kbd
+                        aria-hidden="true"
+                        className={cn(
+                            'absolute inset-0 grid place-items-center font-mono text-[15px] font-semibold text-ink opacity-0',
+                            swaps,
+                            'group-data-held/inside:opacity-100',
+                        )}
+                    >
+                        {place}
+                    </kbd>
+                )}
+            </span>
             {children}
-            {hint && (
-                <kbd
-                    aria-hidden="true"
-                    className={cn(
-                        'pointer-events-none absolute right-1.5 rounded-small border border-edge bg-raised px-1.5 py-0.5 font-mono text-[12px] leading-[1.35] font-medium text-sub',
-                        'opacity-0 transition-opacity group-hover/row:opacity-100 group-focus-visible/row:opacity-100',
-                        'group-data-held/inside:opacity-100 group-data-held/inside:delay-300',
-                    )}
-                >
-                    {hint.shown}
-                </kbd>
-            )}
         </Link>
     );
 }

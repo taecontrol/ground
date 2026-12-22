@@ -70,17 +70,52 @@ test.each([
     expect(visit).not.toHaveBeenCalled();
 });
 
-test('a link that reaches the open app shows its page, and the icon only brings the app back', () => {
+test('holding the key shows each number in place of the icon, so the name stays readable', async () => {
+    const container = open('app');
+    const row = container.querySelector('aside a[href="/spaces/billing"]')!;
+    const [name, number] = [row.lastElementChild!, row.querySelector('kbd')!].map((each) => {
+        const range = document.createRange();
+        range.selectNodeContents(each);
+        return range.getBoundingClientRect();
+    });
+    expect(getComputedStyle(row.querySelector('kbd')!).opacity).toBe('0');
+    press({ key: /Mac/.test(navigator.platform) ? 'Meta' : 'Control' });
+    await expect.poll(() => getComputedStyle(row.querySelector('kbd')!).opacity).toBe('1');
+    expect(number.right).toBeLessThanOrEqual(name.left);
+});
+
+function receiver() {
     const { launchQueue } = window as unknown as {
         launchQueue: { setConsumer(receive: (launch: { targetURL: string }) => void): void };
     };
     const consumer = vi.spyOn(launchQueue, 'setConsumer').mockImplementation(() => {});
     onTestFinished(() => consumer.mockRestore());
     receiveLaunches();
-    const [[launch]] = consumer.mock.calls;
+    return consumer.mock.calls[0][0];
+}
+
+test('a link that reaches the open app shows its page, and the icon only brings the app back', () => {
+    const launch = receiver();
 
     launch({ targetURL: `${window.location.origin}/` });
     expect(visit).not.toHaveBeenCalled();
     launch({ targetURL: `${window.location.origin}/notes/12` });
     expect(visit).toHaveBeenCalledWith('/notes/12');
+});
+
+test('a link waits until the person finishes what they are writing in a dialog', async () => {
+    const launch = receiver();
+    const dialog = document.body.appendChild(document.createElement('dialog'));
+    onTestFinished(() => dialog.remove());
+    const field = dialog.appendChild(document.createElement('input'));
+    dialog.showModal();
+    launch({ targetURL: `${window.location.origin}/notes/12` });
+    expect(visit).toHaveBeenCalledWith('/notes/12');
+
+    visit.mockClear();
+    field.value = 'Member onboarding';
+    launch({ targetURL: `${window.location.origin}/notes/13` });
+    expect(visit).not.toHaveBeenCalled();
+    dialog.close();
+    await expect.poll(() => visit.mock.calls).toEqual([['/notes/13']]);
 });

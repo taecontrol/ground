@@ -11,7 +11,7 @@ import {
     useState,
 } from 'react';
 import { CardFilters, CardList, type Filters } from '@/components/spaces/CardList';
-import type { CardDraft } from '@/components/spaces/NewCard';
+import { useCardDraft } from '@/components/spaces/cardDrafts';
 import { Board } from '@/components/spaces/Board';
 import { Tabs } from '@/components/ui/Tabs';
 import { ReferenceErrors, Refusals } from '@/components/notes/CardReference';
@@ -104,28 +104,23 @@ type View =
     | { space: string; tab: 'board'; expanded: number[] }
     | { space: string; tab: 'list'; filters: Filters }
     | null;
-type Drafts = Record<string, CardDraft | null>;
 const SpaceView = createContext<{
     view: View;
     setView: (view: View) => void;
-    drafts: Drafts;
-    setDraft: (space: string, draft: CardDraft | null) => void;
 } | null>(null);
 
 Space.layout = function SpaceLayout({ children }: { children: ReactNode }) {
     const [view, setView] = useState<View>(null);
-    const [drafts, setDrafts] = useState<Drafts>({});
-    const setDraft = (space: string, draft: CardDraft | null) => setDrafts((all) => ({ ...all, [space]: draft }));
     const { person, space } = usePage<Props>().props;
     return (
-        <SpaceView value={{ view, setView, drafts, setDraft }}>
+        <SpaceView value={{ view, setView }}>
             <ReferenceErrors key={person?.id + ':' + space.id}>{children}</ReferenceErrors>
         </SpaceView>
     );
 };
 
 export default function Space() {
-    const { space, panel, community, notes, note, creating } = usePage<Props>().props;
+    const { space, panel, community, person, notes, note, creating } = usePage<Props>().props;
     const { copy } = useLocale();
     const [problem, setProblem] = useState<Problem | null>(() => {
         const word = takeWord();
@@ -142,7 +137,8 @@ export default function Space() {
         showSpace(base, null);
         setProblem('unanswered');
     });
-    const { view, setView, drafts, setDraft } = useContext(SpaceView)!;
+    const { view, setView } = useContext(SpaceView)!;
+    const [draft, setDraft] = useCardDraft(person?.id, space.id);
     const current = view?.space === space.id ? view : null;
     const tab = current?.tab ?? 'notes';
     const filters = current?.tab === 'list' ? current.filters : {};
@@ -303,7 +299,7 @@ export default function Space() {
         });
     }
 
-    useAppShortcut(({ key }) => (member && !creating && key.toLowerCase() === 'n' ? newNote : undefined));
+    useAppShortcut(({ key }) => (member && key.toLowerCase() === 'n' ? newNote : undefined));
 
     function openNote(number: number) {
         if (number !== note?.number) {
@@ -344,7 +340,7 @@ export default function Space() {
             <Icon name="add" />
             {copy.newNote}
             {installed && (
-                <kbd aria-hidden="true" className="font-mono text-[12px] font-medium opacity-80 max-md:hidden">
+                <kbd aria-hidden="true" className="font-mono text-[12px] font-medium max-md:hidden">
                     {newNoteKeys.shown}
                 </kbd>
             )}
@@ -472,8 +468,8 @@ export default function Space() {
                             <>
                                 {notice}
                                 <Board
-                                    draft={drafts[space.id] ?? null}
-                                    setDraft={(card) => setDraft(space.id, card)}
+                                    draft={draft}
+                                    setDraft={setDraft}
                                     expanded={current.expanded}
                                     setExpanded={(expanded) => setView({ ...current, expanded })}
                                     key={space.id + String(member)}

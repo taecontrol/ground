@@ -41,10 +41,12 @@ export function SpacesNav({ place }: { place: number }) {
                                 current={current}
                                 place={place + index}
                                 className={cn('items-start', current && 'font-semibold')}
+                                icon={
+                                    <span className={cn('mt-[2px] inline-flex', !current && 'text-sub')}>
+                                        <Access compact visibility={space.visibility} />
+                                    </span>
+                                }
                             >
-                                <span className={cn('mt-[2px] inline-flex', !current && 'text-sub')}>
-                                    <Access compact visibility={space.visibility} />
-                                </span>
                                 <span className="min-w-0">
                                     {space.name}
                                     {twin && space.purpose && (
