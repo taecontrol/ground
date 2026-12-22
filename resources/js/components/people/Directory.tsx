@@ -22,7 +22,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
     const title = copy.members;
     const searchLabel = copy.searchMembers;
     const [chosenId, choose] = useState<number | null>(null);
-    const { detail, show, hide } = useDetail('member');
+    const { detail, show, hide, drop } = useDetail('member');
     const [action, open] = useState<Action | null>(null);
     const [pending, setPending] = useState<{ rename?: { id: number; name: string } } | null>(null);
     const busy = pending !== null;
@@ -133,8 +133,8 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
     }, [wide, active, query]);
     const lost = !wide && detail !== null && !selected;
     useEffect(() => {
-        if (lost) hide();
-    }, [lost, hide]);
+        if (lost) drop();
+    }, [lost, drop]);
 
     const reading = wide ? undefined : selected?.id;
     const readBefore = useRef(reading);

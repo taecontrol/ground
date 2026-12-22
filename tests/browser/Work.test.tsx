@@ -52,6 +52,38 @@ test('Work starts with me and my agents, then intersects Space and assignee', as
     await vi.waitFor(() => expect(titles()).toHaveLength(4));
 });
 
+test('an address opens the card of anyone the person can see', async () => {
+    vi.mocked(send).mockImplementation(async (_, path) => ({
+        ok: true,
+        status: 200,
+        body: path === '/work/cards' ? { person: 1, spaces, rows } : { body: 'Terms', citations: [] },
+    }));
+    window.history.pushState(window.history.state ?? {}, '', '/work?card=8');
+    const { container, opened } = renderPage(<WorkList person={1} />, '/work?card=8');
+    await opened;
+    await vi.waitFor(() => expect(container.querySelector('dialog')?.textContent).toContain('Contract'));
+    expect(window.location.search).toBe('?card=8');
+});
+
+test('an address with a card that is gone shows the list without going back', async () => {
+    vi.mocked(send).mockResolvedValue({ ok: true, status: 200, body: { person: 1, spaces, rows } });
+    const back = vi.spyOn(window.history, 'back');
+    onTestFinished(() => back.mockRestore());
+    window.history.pushState(window.history.state ?? {}, '', '/work');
+    const { container, opened } = renderPage(<WorkList person={1} />, '/work');
+    await opened;
+    await vi.waitFor(() => expect(container.querySelectorAll('li')).toHaveLength(3));
+    container.querySelector<HTMLButtonElement>('li button')!.click();
+    await vi.waitFor(() => expect(container.querySelector('dialog')).toBeTruthy());
+
+    vi.mocked(send).mockResolvedValue({ ok: true, status: 200, body: { person: 1, spaces, rows: rows.slice(0, 2) } });
+    document.dispatchEvent(new Event('visibilitychange'));
+
+    await vi.waitFor(() => expect(container.querySelector('dialog')).toBeNull());
+    expect(window.location.pathname + window.location.search).toBe('/work');
+    expect(back).not.toHaveBeenCalled();
+});
+
 test('after removal a refreshed list drops the Space, its selected note and its filter choices', async () => {
     let removed = false;
     vi.mocked(send).mockImplementation(async (_, path) => ({

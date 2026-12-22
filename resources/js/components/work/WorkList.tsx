@@ -92,7 +92,7 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
         assignee: string;
         source?: Pick<WorkRow, 'space' | 'assignee'>;
     }>({ assignee: 'mine' });
-    const { detail, show, hide } = useDetail('card');
+    const { detail, show, hide, drop } = useDetail('card');
     const filters = useRef<HTMLDivElement>(null);
     const rows = data?.rows ?? [];
     const spaces = (data?.spaces ?? []).toSorted((a, b) => a.name.localeCompare(b.name, locale));
@@ -124,11 +124,11 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
         return !assignee || String(row.assignee.id) === assignee;
     });
     const groups = Map.groupBy(matching, (row) => row.space);
-    const selected = matching.find((row) => String(row.number) === detail);
+    const selected = rows.find((row) => String(row.number) === detail);
     const lost = !!data && detail !== null && !selected;
     useEffect(() => {
-        if (lost) hide();
-    }, [lost, hide]);
+        if (lost) drop();
+    }, [lost, drop]);
     return (
         <div ref={place} className="@container flex min-h-0 flex-1 flex-col overflow-auto">
             <div className="mx-auto flex w-full max-w-[1080px] flex-1 flex-col px-4 pt-5 pb-5 md:px-8 md:pt-7">

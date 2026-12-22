@@ -149,6 +149,24 @@ test('a list opens where the person left it until they return to their Spaces', 
     expect(list().scrollTop).toBe(0);
 });
 
+test('a long list of Spaces scrolls on its own and never moves the page', () => {
+    const spaces = Array.from({ length: 30 }, (_, index) => ({
+        id: `space-${index}`,
+        name: `Space ${index + 1}`,
+        purpose: null,
+        visibility: 'open',
+    }));
+    const { container } = renderPage(
+        <div className="flex h-[400px] flex-col">
+            <OwnSpaces />
+        </div>,
+        '/spaces/mine',
+        { spaces },
+    );
+    expect(container.querySelector('[data-keeps-place]')!.scrollHeight).toBeGreaterThan(1000);
+    expect(document.documentElement.scrollHeight).toBe(window.innerHeight);
+});
+
 test('tapping the place you are in returns its list to the top', async () => {
     window.history.replaceState(null, '', '/work');
     onTestFinished(() => window.history.replaceState(null, '', '/'));

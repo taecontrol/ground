@@ -36,6 +36,10 @@ function showDetail(name: string, value: string | number) {
     else router.push({ url, ...stay });
 }
 
+function dropDetail() {
+    if (!leaving) router.replace({ url: window.location.pathname, ...stay });
+}
+
 export function leaveDetail(): boolean {
     const { pathname, search } = window.location;
     if (pathname !== held || !search) return false;
@@ -44,7 +48,7 @@ export function leaveDetail(): boolean {
         leaving = true;
         window.history.back();
     } else {
-        router.replace({ url: pathname, ...stay });
+        dropDetail();
     }
     return true;
 }
@@ -64,5 +68,6 @@ export function useDetail(name: string, on = true) {
         detail: on ? new URLSearchParams(search).get(name) : null,
         show: (value: string | number) => showDetail(name, value),
         hide: leaveDetail,
+        drop: dropDetail,
     };
 }

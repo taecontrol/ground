@@ -102,20 +102,21 @@ type View =
     | { space: string; tab: 'board'; expanded: number[] }
     | { space: string; tab: 'list'; filters: Filters }
     | null;
-type Draft = { space: string; card: CardDraft } | null;
+type Drafts = Record<string, CardDraft | null>;
 const SpaceView = createContext<{
     view: View;
     setView: (view: View) => void;
-    draft: Draft;
-    setDraft: (draft: Draft) => void;
+    drafts: Drafts;
+    setDraft: (space: string, draft: CardDraft | null) => void;
 } | null>(null);
 
 Space.layout = function SpaceLayout({ children }: { children: ReactNode }) {
     const [view, setView] = useState<View>(null);
-    const [draft, setDraft] = useState<Draft>(null);
+    const [drafts, setDrafts] = useState<Drafts>({});
+    const setDraft = (space: string, draft: CardDraft | null) => setDrafts((all) => ({ ...all, [space]: draft }));
     const { person, space } = usePage<Props>().props;
     return (
-        <SpaceView value={{ view, setView, draft, setDraft }}>
+        <SpaceView value={{ view, setView, drafts, setDraft }}>
             <ReferenceErrors key={person?.id + ':' + space.id}>{children}</ReferenceErrors>
         </SpaceView>
     );
@@ -139,7 +140,7 @@ export default function Space() {
         showSpace(base, null);
         setProblem('unanswered');
     });
-    const { view, setView, draft, setDraft } = useContext(SpaceView)!;
+    const { view, setView, drafts, setDraft } = useContext(SpaceView)!;
     const current = view?.space === space.id ? view : null;
     const tab = current?.tab ?? 'notes';
     const filters = current?.tab === 'list' ? current.filters : {};
@@ -454,8 +455,8 @@ export default function Space() {
                             <>
                                 {notice}
                                 <Board
-                                    draft={draft?.space === space.id ? draft.card : null}
-                                    setDraft={(card) => setDraft(card && { space: space.id, card })}
+                                    draft={drafts[space.id] ?? null}
+                                    setDraft={(card) => setDraft(space.id, card)}
                                     expanded={current.expanded}
                                     setExpanded={(expanded) => setView({ ...current, expanded })}
                                     key={space.id + String(member)}

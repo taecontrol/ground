@@ -185,7 +185,7 @@ export function Inbox(props: Props) {
 function Requests({ person, initial, children }: Props) {
     const { copy, locale } = useLocale();
     const { data, selected, open, select, act, busy, problem, retry, dismiss } = useInbox(person, initial);
-    const { detail, show, hide } = useDetail('note');
+    const { detail, show, hide, drop } = useDetail('note');
     const [status, announce] = useState('');
     const split = useWide();
     const [editorModule, setEditorModule] = useState<EditorModule | null>();
@@ -211,7 +211,7 @@ function Requests({ person, initial, children }: Props) {
     const openAsked = useEffectEvent(() => {
         const asked = data && [...data.rows, ...data.snoozed].find((row) => String(row.number) === detail);
         if (asked && asked !== selected) select(asked.number, asked.until !== null);
-        else if (data && !asked) hide();
+        else if (data && !asked) drop();
     });
     const loaded = !!data;
     useLayoutEffect(() => {
