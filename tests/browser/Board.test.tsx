@@ -174,12 +174,15 @@ test('a card being written survives leaving the Space and coming back', async ()
     await expect.poll(field).toBeTruthy();
     enter(field()!, 'Count the paper');
 
-    router.push({ url: location.pathname, props: (props) => props });
+    const written = field();
+    await new Promise<void>((resolve) => router.push({ url: '/notes/12', onFinish: () => resolve() }));
 
-    await expect.poll(() => field()?.value).toBe('Count the paper');
+    expect(field()).not.toBe(written);
+    expect(field()?.value).toBe('Count the paper');
 });
 
 test('a new note adds a step, so going back shows the Space', async () => {
+    window.history.pushState(window.history.state, '', '/spaces/operations');
     const container = await openSpace('board');
     const space = window.location.href;
     const steps = window.history.length;
