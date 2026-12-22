@@ -32,6 +32,7 @@ interface Props {
 type CardMove = { kind: 'card'; title: string; number: number; version: number; state: number };
 type ColumnMove = { kind: 'column'; state: number; seen: number[] };
 type Move = CardMove | ColumnMove;
+type MoveSource = 'drag' | 'control';
 type Saving = { kind: 'saving'; item: Move; destination: number };
 type Conflict = {
     kind: 'conflict';
@@ -63,8 +64,10 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
     const root = useRef<HTMLDivElement>(null);
     const ids = states.map((state) => state.id);
     const lostColumn = draft && !ids.includes(draft.state);
-    const { drag, layer, bindings, start } = useBoardDrag<Move>(ids, move, (item) =>
-        focus(item.state, item.kind === 'card' ? item.number : undefined),
+    const { drag, layer, bindings, start } = useBoardDrag<Move>(
+        ids,
+        (item, destination) => move(item, destination, 'drag'),
+        (item) => focus(item.state, item.kind === 'card' ? item.number : undefined, 'drag'),
     );
     useKeptPlace(bindings.ref, inSpace(space.id, 'board'));
     const preview = drag ?? (action?.kind === 'saving' ? action : null);
@@ -84,13 +87,14 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
     }
     const name = (id: number) => states.find((s) => s.id === id)?.[locale] ?? '';
 
-    function focus(id: number, number?: number) {
+    function focus(id: number, number?: number, source: MoveSource = 'control') {
         window.requestAnimationFrame(() => {
             const target = number && root.current?.querySelector<HTMLElement>(`[data-card="${number}"] [data-move]`);
             const header = root.current?.querySelector<HTMLElement>(`[data-column="${id}"] header button`);
             const control = target || header;
             control?.focus({ preventScroll: true });
-            control?.closest('article,header')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+            if (source === 'control')
+                control?.closest('article,header')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         });
     }
 
@@ -114,7 +118,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
         });
     }
 
-    async function move(item: Move, destination: number) {
+    async function move(item: Move, destination: number, source: MoveSource = 'control') {
         if (pending || !editable || item.state === destination || !ids.includes(destination)) return;
         const column = item.kind === 'column';
         const stateName = name(destination);
@@ -180,9 +184,11 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
         } else {
             fresh = await reread();
         }
-        poll.start();
+        flushSync(() => {
+            poll.start();
+            setAction(null);
+        });
         if (!root.current) return;
-        setAction(null);
         if (fresh && !column && result?.conflict) {
             const { value, version } = result.current;
             const latest = result.states.find((s) => s.id === value?.state);
@@ -214,7 +220,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                                   : undefined) ?? stateName,
                       }),
             );
-        focus(column || problem ? item.state : destination, column ? undefined : item.number);
+        focus(column || problem ? item.state : destination, column ? undefined : item.number, source);
     }
 
     function startCard(state: number) {
@@ -288,9 +294,24 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
         }
     }
 
+    function renderRow(row: CardRow) {
+        if (drag?.item.kind !== 'card' || drag.item.number !== row.number) return renderCard(row);
+        return (
+            <div
+                key="placeholder"
+                aria-hidden
+                className="rounded-button border border-dashed border-blue bg-sky"
+                ref={(node) => {
+                    if (node) node.style.height = drag.box.height + 'px';
+                }}
+            />
+        );
+    }
+
     function renderColumn(state: CardState) {
         const id = state.id;
         const rows = columns.get(id)!;
+        const touchSource = lifted?.card.value.state === id ? [renderCard(lifted, 'source')] : [];
         const composing = editable && draft?.state === id;
         const label = fill(copy.newCardIn, { state: state[locale] });
         const finished = state.category === 'finished';
@@ -411,22 +432,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                         {hidden ? fill(copy.showFinished, { n: String(rows.length) }) : copy.hideFinished}
                     </Button>
                 )}
-                {!hidden &&
-                    rows.map((row) => {
-                        if (drag?.item.kind === 'card' && drag.item.number === row.number) {
-                            return (
-                                <div
-                                    key={row.number}
-                                    aria-hidden
-                                    className="rounded-button border border-dashed border-blue bg-sky"
-                                    ref={(node) => {
-                                        if (node) node.style.height = drag.box.height + 'px';
-                                    }}
-                                />
-                            );
-                        }
-                        return renderCard(row);
-                    })}
+                {!hidden && rows.map(renderRow).concat(touchSource)}
             </section>
         );
     }
@@ -447,7 +453,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
         );
     }
 
-    function renderCard(row: CardRow, floating = false) {
+    function renderCard(row: CardRow, view: 'board' | 'source' | 'floating' = 'board') {
         const { state, assignee, due } = row.card.value;
         const title = row.title.trim() || copy.untitled;
         const card: CardMove = {
@@ -461,17 +467,19 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
             <article
                 key={row.number}
                 data-card={row.number}
+                hidden={view === 'source'}
                 className={cn(
                     'relative rounded-button border border-rule bg-raised hover:border-blue',
-                    floating && ['border-transparent', liftedShadow],
+                    view === 'floating' && ['border-transparent', liftedShadow],
                 )}
             >
                 <button
                     type="button"
                     className={cn(
                         'block w-full rounded-button p-3.5 text-left hover:text-blue',
-                        editable && 'cursor-grab select-none',
+                        editable && 'cursor-grab select-none [-webkit-touch-callout:none]',
                     )}
+                    onTouchStart={(e) => editable && start(e, card)}
                     onPointerDown={(e) => editable && e.pointerType !== 'touch' && start(e, card)}
                     onClick={() => openNote(row.number)}
                 >
@@ -535,7 +543,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
             <div
                 {...bindings}
                 inert={pending}
-                className="mx-6 mb-4 flex min-h-0 flex-1 items-start gap-4 overflow-auto overscroll-contain max-md:mx-3"
+                className="mx-6 mb-4 flex min-h-0 flex-1 items-start gap-4 overflow-auto overscroll-contain [overflow-anchor:none] max-md:mx-0 max-md:px-3"
             >
                 <div
                     className={cn(
@@ -560,7 +568,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                 </div>
             </div>
             <div ref={layer} aria-hidden inert hidden={!drag} className="pointer-events-none fixed top-0 left-0 z-10">
-                {lifted && renderCard(lifted, true)}
+                {lifted && renderCard(lifted, 'floating')}
                 {liftedColumn && renderColumn(liftedColumn)}
             </div>
             {((action?.kind === 'card' && ids.length > 1) || action?.kind === 'conflict') && editable && (
