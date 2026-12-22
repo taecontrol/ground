@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AgentBadge, shortTime, fullTime } from '@/components/notes/Attribution';
 import { CardAssignee, assigneeLabel } from '@/components/notes/CardAssignee';
 import { CategoryIcon } from '@/components/notes/CardStateIcon';
@@ -27,117 +27,98 @@ function elapsed(at: string, format: Intl.RelativeTimeFormat, now: string) {
 const columns =
     'grid grid-cols-[minmax(0,1.95fr)_minmax(0,1.13fr)_minmax(0,1.07fr)_minmax(0,1.05fr)_6.1rem_14px] items-center gap-x-3 px-3.5';
 
-function WorkItem({ row, open, format }: { row: WorkRow; open: () => void; format: Intl.RelativeTimeFormat }) {
+function WorkItem({
+    row,
+    open,
+    format,
+    startsGroup,
+}: {
+    row: WorkRow;
+    startsGroup: boolean;
+    open: () => void;
+    format: Intl.RelativeTimeFormat;
+}) {
     const { copy, locale } = useLocale();
     const titleId = `work-card-${row.number}`;
     const progress = row.category === 'in_progress';
     const category = progress ? copy.workInProgress : copy.workPending;
     return (
         <GridRow
+            heading={
+                startsGroup && (
+                    <h3
+                        className={cn(
+                            'flex items-center gap-1.5 px-3 pt-4 text-[14px] font-semibold [&>svg]:size-[18px]',
+                            progress ? 'text-blue' : 'text-sub',
+                        )}
+                    >
+                        <CategoryIcon category={row.category} />
+                        {category}
+                    </h3>
+                )
+            }
             onClick={open}
             aria-haspopup="dialog"
             aria-labelledby={titleId}
             aria-describedby={`${titleId}-assignee ${titleId}-state ${titleId}-assignment ${titleId}-age`}
             className={columns}
         >
-            <span
-                id={titleId}
-                className="min-w-0 text-[16px] font-semibold wrap-anywhere @max-[720px]:w-full @max-[720px]:leading-snug"
-            >
+            <span id={titleId} className="min-w-0 text-[16px] font-semibold wrap-anywhere @max-[720px]:leading-snug">
                 {row.title || copy.untitled}
             </span>
-            <span id={`${titleId}-assignee`} className="flex min-w-0 items-center gap-1.5 font-medium wrap-anywhere">
-                <span className="sr-only">{copy.cardAssignee} </span>
-                <CardAssignee assignee={row.assignee} lostAccess={false} view="list" />
-            </span>
-            <span
-                id={`${titleId}-state`}
-                className="flex min-w-0 items-start gap-1.5 @max-[720px]:contents [&>svg]:size-[18px] @max-[720px]:[&>svg]:hidden"
-            >
-                <CategoryIcon category={row.category} />
-                <span className="grid min-w-0 gap-0.5 wrap-anywhere @max-[720px]:contents">
-                    <span className={cn('font-medium @max-[720px]:sr-only', progress ? 'text-blue' : 'text-sub')}>
-                        {category}
-                    </span>
-                    {category !== row[locale] && (
-                        <span className="min-w-0 text-sub @min-[720px]:text-[13px]">
-                            <span aria-hidden="true" className="mr-2 @min-[720px]:hidden">
-                                ·
-                            </span>
-                            {row[locale]}
-                        </span>
-                    )}
-                </span>
-            </span>
-            <span id={`${titleId}-assignment`} className="grid min-w-0 gap-0.5 text-sub @max-[720px]:hidden">
-                <span className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 wrap-anywhere">
-                    <span className="sr-only">{copy.workAssignedBy}</span>
-                    <span>{row.by.name}</span>
-                    <AgentBadge writer={row.by} />
-                </span>
-                <time
-                    className="text-[13px] tabular-nums"
-                    dateTime={row.assigned}
-                    title={fullTime(row.assigned, locale)}
+            <span className="contents @max-[720px]:flex @max-[720px]:flex-wrap @max-[720px]:items-center @max-[720px]:gap-x-[19px] @max-[720px]:gap-y-1 @max-[720px]:overflow-clip">
+                <span
+                    id={`${titleId}-assignee`}
+                    className="flex min-w-0 items-center gap-1.5 font-medium wrap-anywhere"
                 >
-                    {shortTime(row.assigned, locale)}
-                </time>
-            </span>
-            <span
-                id={`${titleId}-age`}
-                className="grid min-w-0 gap-0.5 text-sub tabular-nums @max-[720px]:ml-auto @max-[720px]:text-[13px]"
-            >
-                <span className="sr-only">{copy.lastChange}</span>
-                <time dateTime={row.changed} title={fullTime(row.changed, locale)}>
-                    {elapsed(row.changed, format, copy.justNow)}
-                </time>
+                    <span className="sr-only">{copy.cardAssignee} </span>
+                    <CardAssignee assignee={row.assignee} lostAccess={false} view="list" />
+                </span>
+                <span
+                    id={`${titleId}-state`}
+                    className="flex min-w-0 items-start gap-1.5 @max-[720px]:contents [&>svg]:size-[18px] @max-[720px]:[&>svg]:hidden"
+                >
+                    <CategoryIcon category={row.category} />
+                    <span className="grid min-w-0 gap-0.5 wrap-anywhere @max-[720px]:contents">
+                        <span className={cn('font-medium @max-[720px]:sr-only', progress ? 'text-blue' : 'text-sub')}>
+                            {category}
+                        </span>
+                        {category !== row[locale] && (
+                            <span className="relative min-w-0 text-sub @min-[720px]:text-[13px]">
+                                <span aria-hidden="true" className="absolute -left-3 @min-[720px]:hidden">
+                                    ·
+                                </span>
+                                {row[locale]}
+                            </span>
+                        )}
+                    </span>
+                </span>
+                <span id={`${titleId}-assignment`} className="grid min-w-0 gap-0.5 text-sub @max-[720px]:hidden">
+                    <span className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 wrap-anywhere">
+                        <span className="sr-only">{copy.workAssignedBy}</span>
+                        <span>{row.by.name}</span>
+                        <AgentBadge writer={row.by} />
+                    </span>
+                    <time
+                        className="text-[13px] tabular-nums"
+                        dateTime={row.assigned}
+                        title={fullTime(row.assigned, locale)}
+                    >
+                        {shortTime(row.assigned, locale)}
+                    </time>
+                </span>
+                <span
+                    id={`${titleId}-age`}
+                    className="grid min-w-0 gap-0.5 text-sub tabular-nums @max-[720px]:ml-auto @max-[720px]:text-[13px]"
+                >
+                    <span className="sr-only">{copy.lastChange}</span>
+                    <time dateTime={row.changed} title={fullTime(row.changed, locale)}>
+                        {elapsed(row.changed, format, copy.justNow)}
+                    </time>
+                </span>
             </span>
         </GridRow>
     );
-}
-
-function SpaceCards({
-    cards,
-    compact,
-    format,
-    show,
-}: {
-    cards: WorkRow[];
-    compact: boolean;
-    format: Intl.RelativeTimeFormat;
-    show: (number: number) => void;
-}) {
-    const { copy } = useLocale();
-    function list(rows: WorkRow[]) {
-        return (
-            <ul>
-                {rows.map((row) => (
-                    <WorkItem key={row.number} row={row} format={format} open={() => show(row.number)} />
-                ))}
-            </ul>
-        );
-    }
-    if (!compact) return list(cards);
-    const groups = Map.groupBy(cards, (row) => row.category);
-    return (['in_progress', 'pending'] as const).map((category) => {
-        const rows = groups.get(category);
-        if (!rows) return null;
-        const progress = category === 'in_progress';
-        return (
-            <Fragment key={category}>
-                <h3
-                    className={cn(
-                        'flex items-center gap-1.5 px-3 pt-4 text-[14px] font-semibold [&>svg]:size-[18px]',
-                        progress ? 'text-blue' : 'text-sub',
-                    )}
-                >
-                    <CategoryIcon category={category} />
-                    {progress ? copy.workInProgress : copy.workPending}
-                </h3>
-                {list(rows)}
-            </Fragment>
-        );
-    });
 }
 
 export function WorkList({ person, initial }: { person: number; initial?: Work }) {
@@ -145,7 +126,7 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
     const format = useMemo(() => new Intl.RelativeTimeFormat(locale, { style: 'narrow' }), [locale]);
     const { data, retry } = useWork(person, initial);
     const place = useRef<HTMLDivElement>(null);
-    const [compact, setCompact] = useState(false);
+    const [compact, setCompact] = useState<boolean>();
     useLayoutEffect(() => {
         const pane = place.current!;
         const measure = () => setCompact(pane.clientWidth < 720);
@@ -154,7 +135,7 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
         observer.observe(pane);
         return () => observer.disconnect();
     }, []);
-    useKeptPlace(place, data ? 'work' : null);
+    useKeptPlace(place, data && compact !== undefined ? 'work' : null);
     const [space, setSpace] = useState('');
     const [{ assignee, source }, setFilter] = useState<{
         assignee: string;
@@ -255,6 +236,12 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
                             {spaces.map((item) => {
                                 const cards = groups.get(item.id);
                                 if (!cards) return null;
+                                const ordered = compact
+                                    ? [
+                                          ...cards.filter((row) => row.category === 'in_progress'),
+                                          ...cards.filter((row) => row.category === 'pending'),
+                                      ]
+                                    : cards;
                                 return (
                                     <section key={item.id} aria-labelledby={`work-space-${item.id}`}>
                                         <h2
@@ -264,7 +251,19 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
                                             <Access compact visibility={item.visibility} />
                                             <span className="min-w-0">{spaceOptions.get(item.id)}</span>
                                         </h2>
-                                        <SpaceCards cards={cards} compact={compact} format={format} show={show} />
+                                        <ul>
+                                            {ordered.map((row, index) => (
+                                                <WorkItem
+                                                    key={row.number}
+                                                    row={row}
+                                                    format={format}
+                                                    open={() => show(row.number)}
+                                                    startsGroup={
+                                                        !!compact && ordered[index - 1]?.category !== row.category
+                                                    }
+                                                />
+                                            ))}
+                                        </ul>
                                     </section>
                                 );
                             })}

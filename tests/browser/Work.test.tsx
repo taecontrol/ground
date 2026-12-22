@@ -58,7 +58,8 @@ test('narrow Work groups each Space by progress and keeps assignment details in 
     const { innerWidth, innerHeight } = window;
     onTestFinished(() => page.viewport(innerWidth, innerHeight));
     await page.viewport(390, 844);
-    const mixed = rows.map((row) => (row.number === 6 ? { ...row, category: 'in_progress', en: 'Review' } : row));
+    const inReview = rows.map((row) => (row.number === 6 ? { ...row, category: 'in_progress', en: 'Review' } : row));
+    let mixed = inReview;
     vi.mocked(send).mockImplementation(async (_, path) => ({
         ok: true,
         status: 200,
@@ -75,18 +76,64 @@ test('narrow Work groups each Space by progress and keeps assignment details in 
     expect(quote.innerText).toContain('Review');
     expect(quote.innerText).toContain('Atlas');
     expect(quote.innerText).not.toContain('Ana');
+    quote.focus();
     quote.click();
     await vi.waitFor(() => expect(container.querySelector('dialog')?.innerText).toContain('Assigned by Ana'));
     expect(Array.from(container.querySelectorAll<HTMLTimeElement>('dialog time'), (el) => el.dateTime)).toEqual([
         card.assigned,
         card.changed,
     ]);
+    mixed = rows;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(titles()).toEqual(['Order', 'Quote']));
     window.history.back();
     await vi.waitFor(() => expect(container.querySelector('dialog')).toBeNull());
+    expect(document.activeElement).toBe(quote);
+    mixed = inReview;
+    document.dispatchEvent(new Event('visibilitychange'));
+    await vi.waitFor(() => expect(titles()).toEqual(['Quote', 'Order']));
+    expect(document.activeElement).toBe(quote);
     await page.viewport(1200, 844);
     await vi.waitFor(() => expect(headings()).toEqual(['Billing', 'Sales']));
     expect(titles()).toEqual(['Order', 'Quote']);
     expect(sales.querySelectorAll('button')[1].innerText).toContain('Ana');
+    expect(document.activeElement).toBe(quote);
+});
+
+test('returning to narrow Work restores the scroll position after grouping', async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    await page.viewport(390, 844);
+    const initial: Work = {
+        person: 1,
+        spaces: [{ id: 'sales', name: 'Sales', visibility: 'open', purpose: null }],
+        rows: Array.from({ length: 12 }, (_, number) => ({
+            ...card,
+            number,
+            title: 'Quote ' + number,
+            category: number % 2 ? 'in_progress' : 'pending',
+            assignee: { ...ana, kind: 'person' },
+            by: { ...ana, kind: 'person' },
+            own_agent: false,
+        })),
+    };
+    const list = (
+        <div className="flex h-96 flex-col">
+            <WorkList person={1} initial={initial} />
+        </div>
+    );
+    const { container, show, opened } = renderPage(list, '/work');
+    await opened;
+    const pane = () => container.querySelector<HTMLElement>('[data-keeps-place]')!;
+    pane().scrollTop = pane().scrollHeight;
+    const bottom = pane().scrollTop;
+    expect(bottom).toBeGreaterThan(0);
+    pane().dispatchEvent(new Event('scroll'));
+    show(null);
+    show(list);
+    expect(pane().scrollTop).toBe(bottom);
+    pane().scrollTop = 0;
+    pane().dispatchEvent(new Event('scroll'));
 });
 
 test('an address opens the card of anyone the person can see', async () => {

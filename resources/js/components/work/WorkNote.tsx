@@ -58,12 +58,16 @@ export function WorkNote({
                     >
                         {copy.openNote}
                     </Link>
-                    <span className="flex w-full flex-wrap items-center gap-x-1 gap-y-1 text-[14px] text-sub @min-[720px]:hidden">
+                    <span className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 overflow-clip text-[14px] text-sub @min-[720px]:hidden">
                         <span>
                             {copy.workAssignedBy} {row.by.name} <AgentBadge writer={row.by} />
                         </span>
-                        <span aria-hidden="true">·</span>
-                        <time dateTime={row.assigned}>{fullTime(row.assigned, locale)}</time>
+                        <time className="relative" dateTime={row.assigned}>
+                            <span aria-hidden="true" className="absolute -left-2">
+                                ·
+                            </span>
+                            {fullTime(row.assigned, locale)}
+                        </time>
                     </span>
                     <span className="w-full text-[14px] text-sub @min-[720px]:hidden">
                         {copy.lastChange} · <time dateTime={row.changed}>{fullTime(row.changed, locale)}</time>

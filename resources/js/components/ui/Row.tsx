@@ -40,16 +40,22 @@ export function ActionRow({ icon, title, children, opensDialog, onClick }: Actio
     );
 }
 
-export function GridRow({ children, className, ...props }: ComponentPropsWithoutRef<'button'>) {
+export function GridRow({
+    heading,
+    children,
+    className,
+    ...props
+}: ComponentPropsWithoutRef<'button'> & { heading?: ReactNode }) {
     return (
         <li className="border-b border-rule">
+            {heading}
             <button
                 type="button"
                 {...props}
                 className={cn(
                     className,
                     'relative w-full py-2 text-left text-[14px] leading-[1.3] hover:bg-tint focus-visible:-outline-offset-2 @min-[720px]:min-h-14',
-                    '@max-[720px]:flex @max-[720px]:flex-wrap @max-[720px]:gap-2 @max-[720px]:px-3 @max-[720px]:py-3.5',
+                    '@max-[720px]:flex @max-[720px]:flex-col @max-[720px]:items-stretch @max-[720px]:gap-2 @max-[720px]:px-3 @max-[720px]:py-3.5',
                 )}
             >
                 {children}
