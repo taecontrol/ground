@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/Button';
 import { PaneEmptyState } from '@/components/ui/EmptyState';
 import { Filter } from '@/components/ui/Filter';
 import { Icon } from '@/components/ui/Icon';
+import { Loading } from '@/components/ui/Loading';
 import { Message } from '@/components/ui/Message';
 import { GridRow } from '@/components/ui/Row';
 import { useLocale } from '@/i18n/locale';
@@ -121,10 +122,10 @@ function WorkItem({
     );
 }
 
-export function WorkList({ person, initial }: { person: number; initial?: Work }) {
+export function WorkList({ person, initial, awaited }: { person: number; initial?: Work; awaited?: boolean }) {
     const { copy, locale } = useLocale();
     const format = useMemo(() => new Intl.RelativeTimeFormat(locale, { style: 'narrow' }), [locale]);
-    const { data, retry } = useWork(person, initial);
+    const { data, retry } = useWork(person, initial, awaited);
     const place = useRef<HTMLDivElement>(null);
     const [compact, setCompact] = useState<boolean>();
     useLayoutEffect(() => {
@@ -181,7 +182,7 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
     return (
         <div ref={place} className="@container flex min-h-0 flex-1 flex-col overflow-auto">
             <div className="mx-auto flex w-full max-w-[1080px] flex-1 flex-col px-4 pt-2.5 pb-5 md:px-8 md:pt-7">
-                <header className="mb-4 flex flex-col gap-3 max-md:mb-2 max-md:gap-1.5 @min-[720px]:mb-5 @min-[720px]:flex-row @min-[720px]:items-center @min-[720px]:justify-between">
+                <header className="mb-4 flex flex-col gap-3 max-md:mb-2 max-md:gap-1.5 @min-[720px]:mb-5 @min-[720px]:min-h-11 @min-[720px]:flex-row @min-[720px]:items-center @min-[720px]:justify-between">
                     <h1 className="max-md:text-[24px]">{copy.work}</h1>
                     {data && (
                         <div
@@ -206,10 +207,7 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
                     )}
                 </header>
                 {data === undefined ? (
-                    <p role="status" className="flex items-center gap-2 px-1 py-5">
-                        <Icon name="spin" className="motion-safe:animate-spin size-4" />
-                        {copy.loadingWork}
-                    </p>
+                    <Loading shape="work" className="max-md:-mt-0.5" />
                 ) : data === null ? (
                     <div className="mt-2 grid max-w-md justify-items-start gap-3">
                         <Message problem className="w-full">

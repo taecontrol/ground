@@ -5,6 +5,7 @@ import { CardAssignee } from '@/components/notes/CardAssignee';
 import type { Preview } from '@/components/search/search';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
+import { Loading } from '@/components/ui/Loading';
 import { Message } from '@/components/ui/Message';
 import { useLocale } from '@/i18n/locale';
 import { send } from '@/lib/api';
@@ -87,11 +88,11 @@ export function WorkNote({
                         </Button>
                     </>
                 ) : note ? (
-                    <Suspense fallback={<p>{copy.searchingNotes}</p>}>
+                    <Suspense fallback={<Loading shape="text" />}>
                         <NoteBody note={note} />
                     </Suspense>
                 ) : (
-                    <p role="status">{copy.searchingNotes}</p>
+                    <Loading shape="text" />
                 )}
             </div>
         </Dialog>

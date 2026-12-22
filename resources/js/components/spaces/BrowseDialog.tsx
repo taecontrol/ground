@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
+import { Loading } from '@/components/ui/Loading';
 import { Message } from '@/components/ui/Message';
 import { RowText } from '@/components/ui/Row';
 import { fill, useLocale } from '@/i18n/locale';
@@ -22,17 +23,17 @@ function plain(text: string) {
         .replace(/\p{Diacritic}/gu, '');
 }
 
-export function BrowseDialog({ browsing }: { browsing: Browsing }) {
+export function BrowseDialog({ browsing }: { browsing?: Browsing }) {
     const { copy } = useLocale();
     const [query, setQuery] = useState('');
     const [word] = useState(takeWord);
     const [problem, setProblem] = useState<Problem | null>(word && 'problem' in word ? word.problem : null);
     const note = word && 'line' in word ? word.line : null;
     const close = useCloseDialogs();
-    const rows = browsing.spaces
+    const rows = (browsing?.spaces ?? [])
         .filter((space) => plain(`${space.name} ${space.purpose ?? ''}`).includes(plain(query)))
         .sort((one, other) => Number(one.on_list) - Number(other.on_list));
-    const unseen = browsing.unseen;
+    const unseen = browsing?.unseen;
     const hidden =
         unseen &&
         (unseen.members_only === 1
@@ -83,6 +84,7 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
                         {copy[problem]}
                     </Message>
                 )}
+                {!browsing && <Loading shape="list" />}
                 <ul className="divide-y divide-rule">
                     {rows.map((space) => (
                         <li key={space.id} className="flex items-center gap-3 py-1 text-[15px] max-md:gap-1">
@@ -136,7 +138,7 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
                         </li>
                     ))}
                 </ul>
-                {rows.length === 0 && (
+                {browsing && rows.length === 0 && (
                     <div
                         className="flex min-h-[190px] flex-col items-center justify-center gap-4 py-6 text-center"
                         role="status"
@@ -156,7 +158,7 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
                     </div>
                 )}
             </div>
-            {(unseen || browsing.has_deleted) && (
+            {(unseen || browsing?.has_deleted) && (
                 <footer
                     className={cn(
                         'flex flex-none flex-wrap items-center justify-between gap-x-3 border-t border-rule bg-tint',
@@ -184,7 +186,7 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
                                 {hidden}
                             </span>
                         ))}
-                    {browsing.has_deleted && (
+                    {browsing?.has_deleted && (
                         <Button
                             variant="ghost"
                             className="ml-auto px-2 font-medium hover:bg-hover"

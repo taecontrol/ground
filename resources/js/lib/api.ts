@@ -101,6 +101,7 @@ export function land(url: string, word: Word | null = null): Promise<boolean> {
     return new Promise((resolve) => {
         let arrived = false;
         router.visit(url, {
+            fresh: true,
             replace: true,
             onSuccess: () => {
                 arrived = true;

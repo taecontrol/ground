@@ -14,6 +14,12 @@ export interface SharedProps {
     app_url: string;
     spaces?: ListedSpace[] | null;
     waiting?: number | null;
+    provisional?: true;
+}
+
+export interface OpeningNote {
+    number: number;
+    title?: string;
 }
 
 export type Visibility = 'open' | 'members_only';

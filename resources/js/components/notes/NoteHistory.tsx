@@ -5,6 +5,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState }
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
+import { Loading } from '@/components/ui/Loading';
 import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { refresh, send } from '@/lib/api';
@@ -350,7 +351,7 @@ export function NoteHistory({ note, onClose, cards }: Props) {
                         label={stamp}
                     />
                 ) : (
-                    <div className="motion-safe:animate-pulse m-7 h-20 rounded-small bg-tint" />
+                    <Loading shape="text" className="h-full p-7 max-md:p-5" />
                 )}
             </div>
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-rule px-5 py-3 max-[998px]:empty:hidden min-[998px]:col-start-2 min-[998px]:row-start-1 min-[998px]:border-t-0 min-[998px]:border-b max-[998px]:[@media(max-height:520px)]:sticky max-[998px]:[@media(max-height:520px)]:bottom-0 max-[998px]:[@media(max-height:520px)]:bg-surface">

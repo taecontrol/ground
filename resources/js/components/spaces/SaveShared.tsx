@@ -53,6 +53,7 @@ export function SaveShared() {
 
     function open(number: number, files: File[], onFinish?: () => void) {
         router.visit(`/notes/${number}`, {
+            fresh: true,
             replace: true,
             onSuccess: () => add(number, files, false),
             onFinish,

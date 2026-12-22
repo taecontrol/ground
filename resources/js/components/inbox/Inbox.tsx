@@ -10,6 +10,7 @@ import { CardStateIcon } from '@/components/notes/CardStateIcon';
 import { MemberAvatar } from '@/components/ui/Avatar';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
+import { Loading } from '@/components/ui/Loading';
 import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
@@ -161,18 +162,16 @@ export function Note({ row, note, today }: { row: InboxRow; note: Reading | null
                 {current?.tags?.length ? <p className="mt-3 text-[14px] text-sub">{current.tags.join(' · ')}</p> : null}
                 {card?.external_reference && <p className="mt-2 text-[14px] text-sub">{card.external_reference}</p>}
                 <div className={cn('mt-5', !card && 'border-t border-rule pt-5')}>
-                    {current && (
-                        <Suspense>
-                            <NoteBody note={current} />
-                        </Suspense>
-                    )}
+                    <Suspense fallback={<Loading shape="text" />}>
+                        {current ? <NoteBody note={current} /> : <Loading shape="text" />}
+                    </Suspense>
                 </div>
             </div>
         </article>
     );
 }
 
-type Props = { person: number; initial?: InboxData; children: ReactNode };
+type Props = { person: number; initial?: InboxData; awaited?: boolean; children: ReactNode };
 
 export function Inbox(props: Props) {
     return (
@@ -182,9 +181,9 @@ export function Inbox(props: Props) {
     );
 }
 
-function Requests({ person, initial, children }: Props) {
+function Requests({ person, initial, awaited, children }: Props) {
     const { copy, locale } = useLocale();
-    const { data, selected, open, select, act, busy, problem, retry, dismiss } = useInbox(person, initial);
+    const { data, selected, open, select, act, busy, problem, retry, dismiss } = useInbox(person, initial, awaited);
     const { detail, show, hide, drop } = useDetail('note');
     const [status, announce] = useState('');
     const split = useWide();
@@ -246,11 +245,11 @@ function Requests({ person, initial, children }: Props) {
     if (!data)
         return (
             <>
-                <header className="px-6 py-5 max-md:flex max-md:min-h-12 max-md:items-center max-md:px-5 max-md:py-0">
+                <header className="flex min-h-16 flex-none items-center border-b border-rule px-6 max-md:min-h-12 max-md:px-5">
                     {title}
                 </header>
                 {data === null ? (
-                    <div className="mx-5">
+                    <div className="mx-5 mt-5">
                         <Message problem>
                             {problem?.message === 'unconfirmed' ? copy.unconfirmed : copy.inboxFailed}
                         </Message>
@@ -259,9 +258,7 @@ function Requests({ person, initial, children }: Props) {
                         </Button>
                     </div>
                 ) : (
-                    <span role="status" className="sr-only">
-                        {copy.loadingInbox}
-                    </span>
+                    <Loading shape="inbox" />
                 )}
             </>
         );

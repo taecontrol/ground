@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { send, refresh } from '@/lib/api';
 import { showWaiting } from '@/lib/notifications';
+import { settleScreen } from '@/lib/openAtOnce';
+import { recall, remember } from '@/lib/seen';
 import type { InboxRow, CardState, ShownNote } from '@/types';
 import { returnDate, failure, writeRequest, type Action, type Failure } from './requests';
 
@@ -38,11 +40,13 @@ interface Selection {
     fetched?: boolean;
 }
 
+const INBOX = '/inbox';
+
 async function read(person: number, { number, later }: Selection, signal: AbortSignal) {
     const params = new URLSearchParams();
     if (number !== undefined) params.set('number', String(number));
     if (later) params.set('later', 'true');
-    const path = '/inbox' + (params.size ? '?' + params : '');
+    const path = INBOX + (params.size ? '?' + params : '');
     const reply = await send<Inbox>('get', path, undefined, {}, signal);
     if ((reply.ok && reply.body?.person !== person) || reply.status === 401) {
         window.location.reload();
@@ -52,17 +56,35 @@ async function read(person: number, { number, later }: Selection, signal: AbortS
     return reply.ok ? reply.body : null;
 }
 
-export function useInbox(person: number, initial?: Inbox) {
+function seen(person: number): Inbox | undefined {
+    const inbox = recall<Inbox>(INBOX);
+    return inbox?.person === person ? inbox : undefined;
+}
+
+export function useInbox(person: number, initial?: Inbox, awaited = false) {
     const seeded = initial && initial.person === person ? initial : undefined;
-    const [data, setData] = useState<Inbox | null | undefined>(seeded);
-    const [query, setQuery] = useState<Selection>(() => (seeded ? { number: seeded.note?.number, fetched: true } : {}));
+    const [data, setData] = useState<Inbox | null | undefined>(() => seeded ?? seen(person));
+    useEffect(() => {
+        if (data) remember(INBOX, data);
+    }, [data]);
+    const [query, setQuery] = useState<Selection>(() =>
+        seeded
+            ? { number: seeded.note?.number, fetched: true }
+            : {
+                  number: data?.rows.find((row) => row.number === data.note?.number)?.number,
+                  fetched: data !== undefined,
+              },
+    );
     const [busy, setBusy] = useState(false);
     const [prev, setPrev] = useState(seeded);
     if (prev !== seeded) {
         setPrev(seeded);
         if (seeded && !busy) {
             setData(seeded);
-            setQuery({ number: seeded.note?.number, fetched: true });
+            const first = seeded.note?.number;
+            setQuery((asked) =>
+                asked.number === undefined || asked.number === first ? { number: first, fetched: true } : { ...asked },
+            );
         }
     }
     const [problem, report] = useState<Failure & { number: number }>();
@@ -77,8 +99,9 @@ export function useInbox(person: number, initial?: Inbox) {
         visible?.[0];
 
     const reload = useCallback(() => {
+        if (awaited) settleScreen();
         setQuery((current) => ({ number: current.number ?? selected?.number, later: current.later }));
-    }, [selected?.number]);
+    }, [selected?.number, awaited]);
 
     const receive = useEffectEvent((fresh: Inbox | null | undefined) => {
         if (fresh === undefined && data && data.note?.number === selected?.number) return;
@@ -127,7 +150,7 @@ export function useInbox(person: number, initial?: Inbox) {
     });
 
     useEffect(() => {
-        if (busy) return;
+        if (busy || awaited) return;
         const controller = new AbortController();
         let timer: number;
         let number = query.number;
@@ -152,7 +175,7 @@ export function useInbox(person: number, initial?: Inbox) {
             controller.abort();
             window.clearTimeout(timer);
         };
-    }, [person, query, busy]);
+    }, [person, query, busy, awaited]);
 
     async function act(action: Action) {
         if (!data || !selected || busy) return;
@@ -161,6 +184,7 @@ export function useInbox(person: number, initial?: Inbox) {
         const next = data.rows[index + 1] ?? data.rows[index - 1];
         const date = typeof action === 'object' ? returnDate(action.until, data.today) : null;
         const target = { number: selected.until ? number : next?.number, later: !!selected.until && !!date };
+        if (awaited) settleScreen();
         setBusy(true);
         report(undefined);
         if (action !== 'clear') {

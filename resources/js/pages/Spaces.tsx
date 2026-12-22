@@ -12,7 +12,7 @@ import type { Browsing, SharedProps, TrashedSpace, Unclaimed } from '@/types';
 interface Props extends SharedProps {
     view: 'browse' | 'new' | 'deleted' | 'unattended';
     is_admin: boolean;
-    browsing: Browsing;
+    browsing?: Browsing;
     trash?: TrashedSpace[];
     purging?: string;
     unclaimed?: Unclaimed;
