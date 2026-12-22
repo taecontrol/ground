@@ -45,7 +45,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             waiting => inertia::lazy(async move || match waiter {
                 Some(evidence) => access::execute(evidence, CountWaiting).await.map(Some),
                 None => Ok(None),
-            }),
+            }).always(),
             spaces => inertia::lazy(async move || match viewer {
                 Some(person) => access::execute(Evidence::of(&person, &session), OwnSpaces).await.map(Some),
                 None => Ok(None),

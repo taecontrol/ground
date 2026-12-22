@@ -3,8 +3,10 @@ import { useEffect, useRef } from 'react';
 import { useLocale } from '@/i18n/locale';
 import type { SharedProps } from '@/types';
 import { send } from './api';
+import { keepWorker } from './offline';
 
 export const ADDRESS = '/account/notifications';
+const LONGEST_WAIT = 30_000;
 
 export interface Device {
     endpoint: string;
@@ -48,8 +50,19 @@ export async function reachOf(): Promise<Reach> {
     return Notification.permission === 'granted' && (await subscription()) ? 'subscribed' : 'ready';
 }
 
-export async function subscribe(key: string): Promise<Device | null> {
+export async function subscribe(key: string, version: string | null): Promise<Device | null> {
     if ((await Notification.requestPermission()) !== 'granted') return null;
+
+    return Promise.race([
+        subscribeWith(key, version),
+        new Promise<never>((_, reject) =>
+            setTimeout(() => reject(new Error('No push service answered')), LONGEST_WAIT),
+        ),
+    ]);
+}
+
+async function subscribeWith(key: string, version: string | null): Promise<Device> {
+    await keepWorker(version);
     const { pushManager } = await navigator.serviceWorker.ready;
     await (await pushManager.getSubscription())?.unsubscribe();
 

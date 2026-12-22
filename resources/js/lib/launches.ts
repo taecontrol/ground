@@ -17,7 +17,14 @@ function rememberWriting({ target }: Event) {
 function open(path: string) {
     const dialog = [...document.querySelectorAll('dialog[open]')].find((shown) => written.has(shown));
     if (dialog) dialog.addEventListener('close', () => open(path), { once: true });
-    else router.visit(path);
+    else {
+        router.visit(path, {
+            onNetworkError: () => {
+                window.location.assign(path);
+                return false;
+            },
+        });
+    }
 }
 
 export function receiveLaunches() {

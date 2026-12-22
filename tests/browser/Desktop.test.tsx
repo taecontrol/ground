@@ -102,7 +102,7 @@ test('a link that reaches the open app shows its page, and the icon only brings 
     launch({ targetURL: `${window.location.origin}/` });
     expect(visit).not.toHaveBeenCalled();
     launch({ targetURL: `${window.location.origin}/notes/12` });
-    expect(visit).toHaveBeenCalledWith('/notes/12');
+    expect(visit.mock.lastCall?.[0]).toBe('/notes/12');
 });
 
 test('a link waits while the Space being created would be lost, on either step', async () => {
@@ -111,7 +111,7 @@ test('a link waits while the Space being created would be lost, on either step',
         browsing: { spaces: [] },
     });
     launch({ targetURL: `${window.location.origin}/notes/12` });
-    expect(visit).toHaveBeenCalledWith('/notes/12');
+    expect(visit.mock.lastCall?.[0]).toBe('/notes/12');
 
     visit.mockClear();
     await page.getByLabelText('Name').fill('Member onboarding');
@@ -120,7 +120,7 @@ test('a link waits while the Space being created would be lost, on either step',
     launch({ targetURL: `${window.location.origin}/notes/13` });
     expect(visit).not.toHaveBeenCalled();
     show(null);
-    await expect.poll(() => visit.mock.calls).toEqual([['/notes/13']]);
+    await expect.poll(() => visit.mock.calls.map(([href]) => href)).toEqual(['/notes/13']);
 });
 
 test('a link opens over a search, which keeps nothing the person wrote', async () => {
@@ -132,5 +132,5 @@ test('a link opens over a search, which keeps nothing the person wrote', async (
     dialog.showModal();
     await page.elementLocator(field).fill('quote');
     launch({ targetURL: `${window.location.origin}/notes/12` });
-    expect(visit).toHaveBeenCalledWith('/notes/12');
+    expect(visit.mock.lastCall?.[0]).toBe('/notes/12');
 });

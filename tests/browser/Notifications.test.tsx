@@ -1,6 +1,6 @@
 import '../../resources/css/app.css';
 import { http, router } from '@inertiajs/react';
-import { beforeEach, expect, test, vi } from 'vite-plus/test';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { Notifications } from '@/components/account/Notifications';
 import { en } from '@/i18n/en';
 import { endNotificationsOnceSignedOut } from '@/lib/notifications';
@@ -90,6 +90,20 @@ test('a device whose browser forgot the subscription does not claim to be on', a
     permission.mockReturnValue('granted');
     const { container } = screen(true);
     await expect.poll(() => container.textContent).toContain(en.turnOn);
+});
+
+test('a push service that never answers leaves the person able to try again', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    onTestFinished(() => void vi.useRealTimers());
+    registration.pushManager.subscribe.mockReturnValueOnce(new Promise(() => {}));
+    const { container, press } = screen();
+    await vi.waitFor(() => expect(container.textContent).toContain(en.turnOn));
+    press(en.turnOn);
+    await vi.waitFor(() => expect(registration.pushManager.subscribe).toHaveBeenCalled());
+    await vi.advanceTimersByTimeAsync(30_000);
+    await vi.waitFor(() => expect(container.querySelector('[role=alert]')).not.toBeNull());
+    expect(container.querySelector('button')!.disabled).toBe(false);
+    expect(request).not.toHaveBeenCalled();
 });
 
 test('turning off stops this device only after Ground confirms it', async () => {

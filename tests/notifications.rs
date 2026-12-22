@@ -209,7 +209,17 @@ async fn a_notification_names_who_asks_and_how_many_notes_wait_but_not_the_note(
     assert_eq!(sent["waiting"], 2);
     assert_eq!(sent["body"], "2 notes wait in your Inbox");
 
-    assert_eq!(prop(&app, &a.li, "/", "waiting").await, 2);
+    let home = app.get("/").with_cookies_from(&a.li).await;
+    let version = home.assert_inertia().page().version.clone();
+    let partial = app
+        .get("/")
+        .with_cookies_from(&a.li)
+        .header("x-inertia", "true")
+        .header("x-inertia-version", &version)
+        .header("x-inertia-partial-component", "Home")
+        .header("x-inertia-partial-data", "spaces")
+        .await;
+    assert_eq!(partial.assert_inertia().page().props["waiting"], 2);
 
     change(&second, a.li_id, a.li_id, 1, "processed").await?;
     assert_eq!(notification(two).await?, None);

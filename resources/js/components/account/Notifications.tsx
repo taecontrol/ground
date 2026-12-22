@@ -18,7 +18,8 @@ export interface NotificationStanding {
 
 export function Notifications() {
     const { copy } = useLocale();
-    const { key, on: registered } = usePage<{ notifications: NotificationStanding }>().props.notifications;
+    const { version, props } = usePage<{ notifications: NotificationStanding }>();
+    const { key, on: registered } = props.notifications;
     const phone = useInstallOffer() === 'phone';
     const [reach, setReach] = useState<Reach | null>(null);
     const [busy, setBusy] = useState(false);
@@ -31,7 +32,7 @@ export function Notifications() {
         const look = () =>
             void reachOf().then(
                 (found) => current && setReach(found),
-                () => current && setReach('unsupported'),
+                () => current && setReach('subscribed'),
             );
         look();
         document.addEventListener('visibilitychange', look);
@@ -45,16 +46,16 @@ export function Notifications() {
         setBusy(true);
         report(null);
         try {
-            const device = wanted ? await subscribe(key) : undefined;
+            const device = wanted ? await subscribe(key, version) : undefined;
             if (device !== null) {
                 const reply = await change(wanted ? 'put' : 'delete', ADDRESS, device, RELOAD);
                 if (reply.problem) report({ wanted, what: reply.problem });
-                else if (!wanted) await unsubscribe();
+                else if (!wanted) void unsubscribe().catch(() => {});
             }
         } catch {
             report({ wanted, what: 'actionFailed' });
         }
-        setReach(await reachOf().catch(() => 'unsupported' as const));
+        setReach(await reachOf().catch(() => 'subscribed' as const));
         setBusy(false);
     }
 
