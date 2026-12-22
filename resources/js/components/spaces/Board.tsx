@@ -13,7 +13,7 @@ import { fill, useLocale } from '@/i18n/locale';
 import { problemOf, refresh, reread, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
 import { dueDate } from '@/lib/dates';
-import { useKeptPlace } from '@/lib/keptPlace';
+import { inSpace, useKeptPlace } from '@/lib/keptPlace';
 import type { Assignee, CardState, NoteRow, ShownSpace, SharedProps } from '@/types';
 import { NewCard, type CardDraft } from './NewCard';
 import { useBoardDrag } from './useBoardDrag';
@@ -66,7 +66,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
     const { drag, layer, bindings, start } = useBoardDrag<Move>(ids, move, (item) =>
         focus(item.state, item.kind === 'card' ? item.number : undefined),
     );
-    useKeptPlace(bindings.ref, `${space.id}/board`);
+    useKeptPlace(bindings.ref, inSpace(space.id, 'board'));
     const preview = drag ?? (action?.kind === 'saving' ? action : null);
     const order =
         preview?.item.kind === 'column' &&

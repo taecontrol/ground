@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Filter } from '@/components/ui/Filter';
 import { useLocale } from '@/i18n/locale';
 import { dueDate } from '@/lib/dates';
-import { useKeptPlace } from '@/lib/keptPlace';
+import { inSpace, useKeptPlace } from '@/lib/keptPlace';
 import type { CardState } from '@/types';
 
 export interface Filters {
@@ -73,7 +73,7 @@ export function CardFilters({ cards, states, filters, setFilters }: Omit<Props, 
 export function CardList({ space, cards, states, filters, openNote }: Omit<Props, 'setFilters'>) {
     const { copy, locale } = useLocale();
     const list = useRef<HTMLDivElement>(null);
-    useKeptPlace(list, `${space}/list`);
+    useKeptPlace(list, inSpace(space, 'list'));
     const rows = cards.filter((row) => {
         const card = row.card.value;
         return (

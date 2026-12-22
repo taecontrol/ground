@@ -1,14 +1,17 @@
 import { Link, usePage } from '@inertiajs/react';
+import { useEffect } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { RowText } from '@/components/ui/Row';
 import { useLocale } from '@/i18n/locale';
+import { forgetPlacesInSpaces } from '@/lib/keptPlace';
 import type { SharedProps } from '@/types';
 import { Access } from './Access';
 
 export function OwnSpaces() {
     const { copy } = useLocale();
     const spaces = usePage<SharedProps>().props.spaces ?? [];
+    useEffect(forgetPlacesInSpaces, []);
 
     return (
         <section className="mx-auto flex w-full max-w-[684px] flex-col px-7 py-5 max-md:px-4 max-md:py-3">

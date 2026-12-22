@@ -4,6 +4,18 @@ import { prefersMotion } from './motion';
 const places = new Map<string, ScrollToOptions>();
 const KEEPS = 'data-keeps-place';
 
+const SPACES = 'spaces/';
+
+export function inSpace(id: string, view: 'notes' | 'board' | 'list'): string {
+    return `${SPACES}${id}/${view}`;
+}
+
+export function forgetPlacesInSpaces() {
+    for (const name of places.keys()) {
+        if (name.startsWith(SPACES)) places.delete(name);
+    }
+}
+
 export function useKeptPlace(pane: RefObject<HTMLElement | null>, name: string | null) {
     useLayoutEffect(() => {
         const kept = pane.current;

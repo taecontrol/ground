@@ -4,7 +4,7 @@ import { pressable } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
-import { useKeptPlace } from '@/lib/keptPlace';
+import { inSpace, useKeptPlace } from '@/lib/keptPlace';
 import type { NoteRow } from '@/types';
 import { AgentBadge, clientName, fullTime, shortTime, GuideMark } from './Attribution';
 import { useFailing } from './saving';
@@ -25,7 +25,7 @@ export function NoteList({ space, rows, active, split, action, notice }: Props) 
     const pane = useRef<HTMLElement>(null);
     const list = useRef<HTMLOListElement>(null);
     const failing = useFailing();
-    useKeptPlace(list, `${space}/notes`);
+    useKeptPlace(list, inSpace(space, 'notes'));
 
     useLayoutEffect(() => {
         if (active !== null) {

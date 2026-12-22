@@ -5,11 +5,17 @@ import { page } from 'vite-plus/test/browser';
 import { Directory } from '@/components/people/Directory';
 import { NoteList } from '@/components/notes/NoteList';
 import { PhoneTabs } from '@/components/PhoneTabs';
+import { OwnSpaces } from '@/components/spaces/OwnSpaces';
 import { Dialog } from '@/components/ui/Dialog';
 import { watchReturns } from '@/lib/closeRequest';
 import { useLostVisit } from '@/lib/lostVisit';
 import type { NoteRow } from '@/types';
 import { render } from './render';
+
+vi.mock('@inertiajs/react', async (original) => ({
+    ...(await original<typeof import('@inertiajs/react')>()),
+    usePage: () => ({ props: { spaces: [] } }),
+}));
 
 const reachedInertia = vi.fn();
 
@@ -107,7 +113,7 @@ function notes(space: string) {
     );
 }
 
-test('a list opens where the person left it, and another Space opens at the top', async () => {
+test('a list opens where the person left it until they return to their Spaces', async () => {
     const { container, show } = render(notes('billing'));
     const list = () => container.querySelector('ol')!;
     list().scrollTo(0, 300);
@@ -118,6 +124,10 @@ test('a list opens where the person left it, and another Space opens at the top'
     expect(list().scrollTop).toBe(0);
     show(notes('billing'));
     expect(list().scrollTop).toBe(300);
+
+    show(<OwnSpaces />);
+    show(notes('billing'));
+    expect(list().scrollTop).toBe(0);
 });
 
 test('tapping the place you are in returns its list to the top', async () => {
