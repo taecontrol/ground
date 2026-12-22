@@ -31,9 +31,10 @@ interface Props {
     onRestore?: (number: number) => void;
     onPurge?: (entry: Purging) => void;
     onOpenNote: (number: number) => void;
+    onBack?: () => void;
     onClose: () => void;
     backLabel: string;
-    onHistory: (number: number, cards?: boolean) => void;
+    onHistory: (cards?: boolean) => void;
     onProblem: (problem: Problem | null) => void;
     restored?: SavedNote;
 }
@@ -51,6 +52,7 @@ export function NoteReader({
     onPurge,
     onOpenNote,
     onClose,
+    onBack = onClose,
     backLabel,
     onHistory,
     onProblem,
@@ -226,7 +228,7 @@ export function NoteReader({
                     icon="back"
                     label={backLabel}
                     hint
-                    onClick={onClose}
+                    onClick={onBack}
                     className="size-10 min-[1090px]:hidden"
                 />
                 <span className="font-semibold text-ink">
@@ -246,7 +248,7 @@ export function NoteReader({
                                     <MenuAction
                                         icon="history"
                                         onClick={choose(async () => {
-                                            if (await flushNote(opening, 'history')) onHistory(number);
+                                            if (await flushNote(opening, 'history')) onHistory();
                                         })}
                                     >
                                         {copy.versionHistory}
@@ -363,7 +365,7 @@ export function NoteReader({
                                 space={space}
                                 note={note}
                                 history={async () => {
-                                    if (await flushNote(opening, 'history')) onHistory(note.number, true);
+                                    if (await flushNote(opening, 'history')) onHistory(true);
                                 }}
                             />
                         )}

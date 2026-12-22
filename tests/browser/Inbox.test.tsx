@@ -4,7 +4,7 @@ import type { Inbox as InboxData } from '@/components/inbox/useInbox';
 import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { useInbox } from '@/components/inbox/useInbox';
 import { send } from '@/lib/api';
-import { render } from './render';
+import { render, renderPage } from './render';
 
 vi.mock('@/lib/api', () => ({ send: vi.fn(), refresh: vi.fn() }));
 
@@ -98,7 +98,7 @@ test('returning a snoozed request on a phone focuses its row when the list reapp
         if (method === 'put') returned = true;
         return { ok: true, status: 200, body: returned ? current : later };
     });
-    const { container } = render(<Inbox person={1}>{null}</Inbox>);
+    const { container } = renderPage(<Inbox person={1}>{null}</Inbox>, '/');
     const button = async (label: string) => {
         const find = () => Array.from(container.querySelectorAll('button')).find((b) => b.textContent.includes(label));
         await vi.waitFor(() => expect(find()).toBeDefined());
@@ -167,7 +167,7 @@ test('a draft belongs to one request and a new proposal needs an explicit confir
             },
         };
     });
-    const { container } = render(<Inbox person={1}>{null}</Inbox>);
+    const { container } = renderPage(<Inbox person={1}>{null}</Inbox>, '/');
     async function click(label: string) {
         const button = () =>
             Array.from(container.querySelectorAll('button')).find((b) => b.textContent.includes(label));
@@ -242,7 +242,7 @@ test('a reply saved just before going offline is confirmed from history when the
             : { person: 1, today: '2027-01-01', rows: posted ? [] : [row], snoozed: [], note: posted ? null : note };
         return { ok: true, status: 200, body };
     });
-    const { container } = render(<Inbox person={1}>{null}</Inbox>);
+    const { container } = renderPage(<Inbox person={1}>{null}</Inbox>, '/');
     await page.getByRole('button', { name: 'Reply to Faro…' }).click();
     await page.getByLabelText('Your reply').fill('Go ahead');
     await page.getByRole('button', { name: 'Send reply' }).click();
@@ -298,7 +298,7 @@ test('the same Inbox row keeps the question when someone else takes the card', a
             },
         };
     });
-    const { container } = render(<Inbox person={ana.id}>{null}</Inbox>);
+    const { container } = renderPage(<Inbox person={ana.id}>{null}</Inbox>, '/');
     const rows = () => container.querySelectorAll('li');
     await vi.waitFor(() => expect(rows()[0]?.textContent).toContain('Assigned to you'));
     expect(rows()).toHaveLength(1);
@@ -321,7 +321,7 @@ test('Escape leaves the title or body, then returns to the list from the phone d
         status: 200,
         body: { person: 1, today: '2027-01-01', rows: [row], snoozed: [], note },
     });
-    const { container } = render(<Inbox person={1}>{null}</Inbox>);
+    const { container } = renderPage(<Inbox person={1}>{null}</Inbox>, '/');
     await page.getByRole('button', { name: /Quote/ }).click();
     await vi.waitFor(() => expect(container.querySelector('article textarea')).toBeTruthy());
     const title = container.querySelector<HTMLTextAreaElement>('article textarea')!;
@@ -367,7 +367,7 @@ test('retrying a lost text save also applies the state chosen while offline, in 
             body: { person: 1, today: '2027-01-01', rows: [{ ...row }], snoozed: [], note: { ...note } },
         };
     });
-    const { container } = render(<Inbox person={1}>{null}</Inbox>);
+    const { container } = renderPage(<Inbox person={1}>{null}</Inbox>, '/');
     const title = () => container.querySelector<HTMLTextAreaElement>('article textarea');
     await vi.waitFor(() => expect(title()?.value).toBe('Quote'));
     title()!.setRangeText('Approved quote', 0, 5);
@@ -414,7 +414,7 @@ test('losing write access leaves a copy of the local draft beside the readable n
             body: { person: 1, today: '2027-01-01', rows: [row], snoozed: [], note: { ...note } },
         };
     });
-    const { container } = render(<Inbox person={1}>{null}</Inbox>);
+    const { container } = renderPage(<Inbox person={1}>{null}</Inbox>, '/');
     await vi.waitFor(() => expect(container.querySelector('article textarea')).toBeTruthy());
     const title = container.querySelector<HTMLTextAreaElement>('article textarea')!;
     title.setRangeText('My unsaved quote', 0, 5);
@@ -462,10 +462,11 @@ test('Inbox renders initial page data without an immediate fetch and refreshes o
             state: note.states[0],
         },
     };
-    const { container } = render(
+    const { container } = renderPage(
         <Inbox person={1} initial={initial}>
             {null}
         </Inbox>,
+        '/',
     );
     expect(container.textContent).toContain('Quote');
     expect(send).not.toHaveBeenCalled();

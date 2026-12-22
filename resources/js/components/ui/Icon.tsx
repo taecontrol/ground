@@ -174,10 +174,10 @@ const paths = {
             <path d="M2 20v-1.5c0-6.6 14-6.6 14 0V20m0-10h6m-3-3v6" />
         </>
     ),
-    sidebar: (
+    layers: (
         <>
-            <rect x="2.5" y="4" width="19" height="16" rx="3" />
-            <path d="M9 4v16" />
+            <path d="m12 3.5 9 5-9 5-9-5 9-5Z" />
+            <path d="m3 14 9 5 9-5" />
         </>
     ),
     clip: (

@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Button, pressable } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
@@ -10,6 +10,8 @@ import { Message } from '@/components/ui/Message';
 import { Profile, MemberDialog, type Member, type Action } from './Profile';
 import { fill, useLocale } from '@/i18n/locale';
 import { change, type Problem } from '@/lib/api';
+import { useDetail } from '@/lib/detail';
+import { useKeptPlace } from '@/lib/keptPlace';
 import type { Listing } from '@/types';
 
 const normalize = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
@@ -19,7 +21,8 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
     const admin = listing.is_admin;
     const title = copy.members;
     const searchLabel = copy.searchMembers;
-    const [selectedId, setSelected] = useState<number | null>(null);
+    const [chosenId, choose] = useState<number | null>(null);
+    const { detail, show, hide, drop } = useDetail('member');
     const [action, open] = useState<Action | null>(null);
     const [pending, setPending] = useState<{ rename?: { id: number; name: string } } | null>(null);
     const busy = pending !== null;
@@ -36,9 +39,13 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
         })),
     ];
     members.sort((a, b) => a.name.localeCompare(b.name, locale));
-    function select(m: Member | null) {
-        if (m && !results.includes(m)) setQuery('');
-        setSelected(m?.id ?? null);
+    function openMember(id: number) {
+        if (wide) choose(id);
+        else show(id);
+    }
+    function select(m: Member) {
+        if (!results.includes(m)) setQuery('');
+        openMember(m.id);
     }
     function inspect(member: Member) {
         select(member);
@@ -58,7 +65,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
         if (naming) setPending({ rename });
         if (rename) {
             setQuery('');
-            setSelected(rename.id);
+            openMember(rename.id);
             open(null);
         }
         report(null);
@@ -74,7 +81,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                 open((current) => (current === action ? null : current));
                 if (!reply.problem && reply.body?.id) {
                     setQuery('');
-                    setSelected(reply.body.id);
+                    openMember(reply.body.id);
                 }
             });
         }
@@ -114,16 +121,37 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
 
     const term = normalize(query);
     const results = members.filter((m) => normalize([m.name, m.owner, m.email].join(' ')).includes(term));
-    const selected = results.find((m) => m.id === selectedId) ?? (wide ? results[0] : undefined);
+    const selected =
+        results.find((m) => (wide && chosenId !== null ? m.id === chosenId : String(m.id) === detail)) ??
+        (wide ? results[0] : undefined);
     const active = selected ? results.indexOf(selected) : -1;
+    useKeptPlace(list, 'members');
     const row = (i: number) => list.current?.querySelectorAll('button')[i];
 
     useLayoutEffect(() => {
         if (wide && active >= 0) row(active)?.scrollIntoView({ block: 'nearest' });
     }, [wide, active, query]);
+    const lost = !wide && detail !== null && !selected;
+    useEffect(() => {
+        if (lost) drop();
+    }, [lost, drop]);
+
+    const reading = wide ? undefined : selected?.id;
+    const readBefore = useRef(reading);
+    const showReading = useEffectEvent((before: number | undefined) => {
+        if (reading !== undefined) inspector.current?.querySelector('button')?.focus();
+        else if (before !== undefined && !wide)
+            (row(results.findIndex((m) => m.id === before)) ?? search.current ?? row(0))?.focus();
+    });
+    useLayoutEffect(() => {
+        const before = readBefore.current;
+        readBefore.current = reading;
+        if (reading !== before) showReading(before);
+    }, [reading]);
+
     function back() {
-        if (!wide) select(null);
-        requestAnimationFrame(() => (row(active) ?? search.current)?.focus());
+        if (wide) row(active)?.focus();
+        else hide();
     }
 
     function jump(index: number) {
@@ -210,7 +238,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                         wide ? 'bg-surface' : 'bg-tint',
                                     )}
                                     onChange={(event) => {
-                                        setSelected(null);
+                                        choose(null);
                                         setQuery(event.target.value);
                                     }}
                                     onKeyDown={(event) => {
@@ -267,13 +295,7 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
                                                 ? 'bg-action text-white focus-visible:outline-white'
                                                 : 'hover:bg-canvas',
                                         )}
-                                        onClick={() => {
-                                            select(m);
-                                            if (!wide)
-                                                requestAnimationFrame(() =>
-                                                    inspector.current?.querySelector('button')?.focus(),
-                                                );
-                                        }}
+                                        onClick={() => select(m)}
                                         onKeyDown={(event) => {
                                             switch (event.key) {
                                                 case 'ArrowUp':

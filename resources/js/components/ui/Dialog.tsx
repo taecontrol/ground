@@ -1,6 +1,7 @@
-import { useLayoutEffect, useRef, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
+import { prefersMotion } from '@/lib/motion';
 import { Avatar } from './Avatar';
 import { Button } from './Button';
 import { IconButton } from './IconButton';
@@ -99,6 +100,7 @@ export function Dialog({
                 }
             }}
         >
+            {!staysOpen && <Grabber onClose={onClose} />}
             {search ? (
                 children
             ) : (
@@ -156,6 +158,52 @@ export function Dialog({
                 </>
             )}
         </dialog>
+    );
+}
+
+const LET_GO_PX = 110;
+const FLICK_PX_PER_MS = 0.5;
+
+function Grabber({ onClose }: { onClose: () => void }) {
+    const held = useRef<{ sheet: HTMLElement; from: number; at: number } | null>(null);
+
+    function pull(event: PointerEvent) {
+        if (held.current) {
+            held.current.sheet.style.translate = `0 ${Math.max(0, event.clientY - held.current.from)}px`;
+        }
+    }
+
+    function letGo(event: PointerEvent) {
+        if (!held.current) return;
+        const { sheet, from, at } = held.current;
+        const pulled = event.clientY - from;
+        const speed = pulled / Math.max(1, event.timeStamp - at);
+        const place = sheet.style.translate;
+        held.current = null;
+        sheet.style.translate = '';
+        if (event.type === 'pointerup' && (pulled > LET_GO_PX || (pulled > 24 && speed > FLICK_PX_PER_MS))) {
+            onClose();
+        } else if (pulled > 0 && prefersMotion()) {
+            sheet.animate([{ translate: place }, { translate: '0 0' }], { duration: 180, easing: 'ease-out' });
+        }
+    }
+
+    return (
+        <div
+            aria-hidden="true"
+            className="absolute inset-x-16 top-0 z-1 h-[26px] cursor-grab touch-none before:absolute before:top-2 before:left-1/2 before:h-[5px] before:w-9 before:-translate-x-1/2 before:rounded-full before:bg-edge before:content-[''] md:hidden"
+            onPointerDown={(event) => {
+                event.currentTarget.setPointerCapture(event.pointerId);
+                held.current = {
+                    sheet: event.currentTarget.closest('dialog')!,
+                    from: event.clientY,
+                    at: event.timeStamp,
+                };
+            }}
+            onPointerMove={pull}
+            onPointerUp={letGo}
+            onPointerCancel={letGo}
+        />
     );
 }
 

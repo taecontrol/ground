@@ -18,7 +18,6 @@ interface Props extends Omit<ButtonProps, 'className' | 'children' | 'render' | 
     variant?: keyof typeof variants;
     href?: string;
     over?: boolean;
-    onVisit?: () => void;
     className?: string;
     iconClassName?: string;
 }
@@ -30,7 +29,6 @@ export function IconButton({
     variant = 'ghost',
     href,
     over,
-    onVisit,
     className,
     iconClassName,
     ...props
@@ -49,7 +47,6 @@ export function IconButton({
                 className={classes}
                 aria-label={label}
                 title={hint ? label : undefined}
-                onClick={onVisit}
             >
                 {drawing}
             </Link>

@@ -19,6 +19,7 @@ pub mod note_search;
 pub mod note_versions;
 pub mod notes;
 pub mod offline;
+pub mod own_spaces;
 pub mod pairing_links;
 pub mod pairing_passkey_options;
 pub mod pairings;

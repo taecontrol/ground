@@ -34,7 +34,8 @@ import { fill, useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
 import { change, changeAndLand, problemOf, reread, send, takeWord, type Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { closePanels, showSpace, stepBack } from '@/lib/overlay';
+import { useDetail } from '@/lib/detail';
+import { closePanels, goBack, showSpace, stepBack } from '@/lib/overlay';
 import { usePhoneWidth } from '@/lib/viewport';
 import type { NoteRow, SavedNote, SharedProps, ShownNote, ShownSpace, SpacePanel, SpacePerson } from '@/types';
 
@@ -101,13 +102,21 @@ type View =
     | { space: string; tab: 'board'; expanded: number[] }
     | { space: string; tab: 'list'; filters: Filters }
     | null;
-const SpaceView = createContext<[View, (view: View) => void] | null>(null);
+type Drafts = Record<string, CardDraft | null>;
+const SpaceView = createContext<{
+    view: View;
+    setView: (view: View) => void;
+    drafts: Drafts;
+    setDraft: (space: string, draft: CardDraft | null) => void;
+} | null>(null);
 
 Space.layout = function SpaceLayout({ children }: { children: ReactNode }) {
-    const view = useState<View>(null);
+    const [view, setView] = useState<View>(null);
+    const [drafts, setDrafts] = useState<Drafts>({});
+    const setDraft = (space: string, draft: CardDraft | null) => setDrafts((all) => ({ ...all, [space]: draft }));
     const { person, space } = usePage<Props>().props;
     return (
-        <SpaceView value={view}>
+        <SpaceView value={{ view, setView, drafts, setDraft }}>
             <ReferenceErrors key={person?.id + ':' + space.id}>{children}</ReferenceErrors>
         </SpaceView>
     );
@@ -131,7 +140,7 @@ export default function Space() {
         showSpace(base, null);
         setProblem('unanswered');
     });
-    const [view, setView] = useContext(SpaceView)!;
+    const { view, setView, drafts, setDraft } = useContext(SpaceView)!;
     const current = view?.space === space.id ? view : null;
     const tab = current?.tab ?? 'notes';
     const filters = current?.tab === 'list' ? current.filters : {};
@@ -147,10 +156,10 @@ export default function Space() {
     }
 
     const poll = usePoll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' });
-    const [draft, setDraft] = useState<CardDraft | null>(null);
-    const [history, setHistory] = useState<{ number: number; cards: boolean } | SavedNote | null>(null);
+    const { detail: history, show: showHistory, hide: hideHistory } = useDetail('history', note !== null);
+    const [restored, setRestored] = useState<SavedNote | null>(null);
     useEffect(() => {
-        setHistory(null);
+        setRestored(null);
     }, [note?.number]);
     const name = community ?? '';
     const open = space.visibility === 'open';
@@ -285,7 +294,7 @@ export default function Space() {
     function newNote() {
         setMoved(null);
         router.push({
-            url: base,
+            url: `${base}?new`,
             preserveState: true,
             preserveScroll: true,
             props: (props) => ({ ...props, note: null, creating: uuid() }),
@@ -344,11 +353,18 @@ export default function Space() {
     const revoke = (id: number) => act('delete', `${base}/agents/${id}`);
     const show = (next: SpacePanel) => showSpace(base, next);
 
-    if (reader && note && history && 'cards' in history && history.number === note.number) {
+    if (reader && note && history !== null) {
         return (
             <Inside admin={space.is_admin} fills>
                 <Head title={copy.versionHistory} />
-                <reader.NoteHistory note={note} cards={history.cards} onClose={(saved) => setHistory(saved ?? null)} />
+                <reader.NoteHistory
+                    note={note}
+                    cards={history === 'cards'}
+                    onClose={(saved) => {
+                        setRestored(saved ?? null);
+                        hideHistory();
+                    }}
+                />
             </Inside>
         );
     }
@@ -428,6 +444,7 @@ export default function Space() {
                             <>
                                 {notice}
                                 <CardList
+                                    space={space.id}
                                     cards={cards}
                                     states={space.states}
                                     filters={activeFilters}
@@ -438,8 +455,8 @@ export default function Space() {
                             <>
                                 {notice}
                                 <Board
-                                    draft={draft}
-                                    setDraft={setDraft}
+                                    draft={drafts[space.id] ?? null}
+                                    setDraft={(card) => setDraft(space.id, card)}
                                     expanded={current.expanded}
                                     setExpanded={(expanded) => setView({ ...current, expanded })}
                                     key={space.id + String(member)}
@@ -451,6 +468,7 @@ export default function Space() {
                             </>
                         ) : notes.length > 0 || reading ? (
                             <NoteList
+                                space={space.id}
                                 rows={notes}
                                 active={note?.number ?? null}
                                 split={reading}
@@ -506,14 +524,12 @@ export default function Space() {
                             onRestore: restore,
                             onPurge: setPurging,
                             onOpenNote: openNote,
-                            backLabel: copy[tab],
+                            backLabel: phone ? copy.back : copy[tab],
+                            onBack: phone ? () => goBack(closeNote) : undefined,
                             onClose: closeNote,
-                            onHistory: (number, cards = false) => setHistory({ number, cards }),
+                            onHistory: (cards = false) => showHistory(cards ? 'cards' : 'text'),
                             onProblem: setProblem,
-                            restored:
-                                history && 'text_version' in history && history.number === note?.number
-                                    ? (history ?? undefined)
-                                    : undefined,
+                            restored: restored?.number === note?.number ? (restored ?? undefined) : undefined,
                             joinPrompt: !member && (
                                 <div className="mb-4 flex items-center justify-between gap-2 min-[1090px]:hidden">
                                     <p className="text-[15px]">{copy.joinToEdit}</p>

@@ -1,10 +1,14 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 import { LocaleProvider } from '@/i18n/locale';
+import { watchDetails } from '@/lib/detail';
 import { watchInstallPrompt } from '@/lib/install';
 import { openKeptScreen } from '@/lib/offline';
 import { discardSetupDraft } from '@/lib/setupDraft';
+import { watchPhoneGestures } from '@/lib/travel';
 import type { SharedProps } from '@/types';
+
+if (typeof document !== 'undefined') watchDetails();
 
 void createInertiaApp<SharedProps>({
     page: typeof document === 'undefined' ? undefined : openKeptScreen(),
@@ -24,13 +28,15 @@ void createInertiaApp<SharedProps>({
 
 if (typeof document !== 'undefined') {
     watchInstallPrompt();
-    let path = window.location.pathname;
+    watchPhoneGestures();
+    const address = (url: string) => url.split('#')[0];
+    let shown = window.location.pathname + window.location.search;
 
     router.on('navigate', (event) => {
         if (event.detail.page.component !== 'Setup') discardSetupDraft();
-        const next = event.detail.page.url.split(/[?#]/)[0];
-        if (next !== path) {
-            path = next;
+        const next = address(event.detail.page.url);
+        if (next !== shown) {
+            shown = next;
             window.requestAnimationFrame(() => {
                 const main = document.querySelector('main');
                 if (!main?.contains(document.activeElement)) {
@@ -38,6 +44,9 @@ if (typeof document !== 'undefined') {
                 }
             });
         }
+    });
+    router.on('clientVisit', (event) => {
+        shown = address(event.detail.page.url);
     });
 }
 

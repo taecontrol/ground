@@ -111,6 +111,7 @@ async fn every_signed_in_page_passes_the_same_boundary(app: Application) -> lara
         "/people",
         "/account",
         "/spaces",
+        "/spaces/mine",
         "/spaces/new",
         "/spaces/deleted",
         "/spaces/unattended",

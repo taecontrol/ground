@@ -9,7 +9,10 @@ export function Access({ visibility, compact = false }: { visibility: Visibility
     const name = open ? copy.open : copy.membersOnly;
 
     return (
-        <span title={compact ? name : undefined} className="inline-flex items-center gap-1.5 whitespace-nowrap">
+        <span
+            title={compact ? name : undefined}
+            className="relative inline-flex items-center gap-1.5 whitespace-nowrap"
+        >
             <Icon name={open ? 'globe' : 'lock'} className="size-[17px]" />
             <span className={cn(compact && 'sr-only')}>{name}</span>
         </span>

@@ -3,7 +3,7 @@ import { useFailing, useLocalDraft } from '@/components/notes/saving';
 import { useReply } from './useReply';
 import { ReplyStatus } from './RequestHistory';
 import { Trigger, ReadOnly, Workspace, useWide } from './ReplyEditor';
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AgentBadge, Byline } from '@/components/notes/Attribution';
 import { CardAssignee } from '@/components/notes/CardAssignee';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
@@ -14,6 +14,8 @@ import { Message } from '@/components/ui/Message';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import { dueDate } from '@/lib/dates';
+import { useDetail } from '@/lib/detail';
+import { useKeptPlace } from '@/lib/keptPlace';
 import { RequestActions } from './RequestActions';
 import { dateLabel, type Action } from './requests';
 import { useInbox, type Inbox as InboxData, type InboxRow, type Reading } from './useInbox';
@@ -183,7 +185,7 @@ export function Inbox(props: Props) {
 function Requests({ person, initial, children }: Props) {
     const { copy, locale } = useLocale();
     const { data, selected, open, select, act, busy, problem, retry, dismiss } = useInbox(person, initial);
-    const [detail, setDetail] = useState<number>();
+    const { detail, show, hide, drop } = useDetail('note');
     const [status, announce] = useState('');
     const split = useWide();
     const [editorModule, setEditorModule] = useState<EditorModule | null>();
@@ -198,15 +200,25 @@ function Requests({ person, initial, children }: Props) {
         selected,
         data?.note,
         (sent) => {
-            if (sent) setDetail(undefined);
+            if (sent) hide();
             retry();
         },
         data ? [...data.rows, ...data.snoozed] : undefined,
         unsaved,
     );
     const editor = reply.editor;
-    const reading = !split && selected !== undefined && detail === selected.number;
+    const reading = !split && selected !== undefined && detail === String(selected.number);
+    const openAsked = useEffectEvent(() => {
+        const asked = data && [...data.rows, ...data.snoozed].find((row) => String(row.number) === detail);
+        if (asked && asked !== selected) select(asked.number, asked.until !== null);
+        else if (data && !asked) drop();
+    });
+    const loaded = !!data;
+    useLayoutEffect(() => {
+        if (loaded && !split && detail !== null) openAsked();
+    }, [loaded, split, detail]);
     const list = useRef<HTMLDivElement>(null);
+    useKeptPlace(list, data ? 'inbox' : null);
     const active = useRef<HTMLButtonElement>(null);
     const toggle = useRef<HTMLButtonElement>(null);
     const backButton = useRef<HTMLButtonElement>(null);
@@ -220,13 +232,13 @@ function Requests({ person, initial, children }: Props) {
         if (reading) {
             if (!last.reading && !error?.date) backButton.current?.focus();
         } else if (last.reading || (last.id !== undefined && (last.id !== id || last.until !== returnDay))) {
-            setDetail(undefined);
+            hide();
             const target = active.current ?? toggle.current;
             target?.focus({ preventScroll: true });
             target?.closest('li')?.scrollIntoView({ block: 'nearest' });
         }
         previous.current = { id, reading, until: returnDay };
-    }, [id, reading, busy, error?.date, returnDay]);
+    }, [id, reading, busy, error?.date, returnDay, hide]);
     useLayoutEffect(() => {
         if (split) active.current?.closest('li')?.scrollIntoView({ block: 'nearest' });
     }, [split, id, error, selected?.until]);
@@ -253,9 +265,6 @@ function Requests({ person, initial, children }: Props) {
         );
     const { rows: current, snoozed: later, today } = data;
     const day = (date: string, full = false) => dateLabel(date, today, locale, full);
-    function back() {
-        setDetail(undefined);
-    }
     async function submit(action: Action) {
         if (!selected) return;
         const until = await act(action);
@@ -266,7 +275,7 @@ function Requests({ person, initial, children }: Props) {
               ? copy.backInInbox
               : copy.removedFromInbox;
         announce(selected.title + '. ' + done);
-        back();
+        hide();
     }
     const actions = selected && (
         <>
@@ -352,7 +361,7 @@ function Requests({ person, initial, children }: Props) {
                                     onClick={() => {
                                         if (busy) return;
                                         select(row.number);
-                                        setDetail(split ? undefined : row.number);
+                                        if (!split) show(row.number);
                                     }}
                                 >
                                     {row.until && <span className="sr-only">{day(row.until, true)}</span>}
@@ -370,7 +379,7 @@ function Requests({ person, initial, children }: Props) {
         <div
             className="flex min-h-0 flex-1 max-[1090px]:flex-col"
             onKeyDown={(event) => {
-                if (event.key === 'Escape' && !event.defaultPrevented && reading && !busy) back();
+                if (event.key === 'Escape' && !event.defaultPrevented && reading && !busy) hide();
             }}
         >
             <span role="status" className="sr-only">
@@ -389,7 +398,7 @@ function Requests({ person, initial, children }: Props) {
                             ref={backButton}
                             variant="ghost"
                             className="-ml-2 gap-2 text-[15px] text-ink"
-                            onClick={back}
+                            onClick={() => hide()}
                         >
                             <Icon name="back" />
                             {selected.until ? snoozed : copy.inbox}

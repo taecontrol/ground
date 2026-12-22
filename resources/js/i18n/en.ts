@@ -424,6 +424,7 @@ export const en = {
     eventPasskeyRemoved: 'Passkey removed',
     eventPairingLinkCreated: 'Device link created',
     eventPairingLinkCancelled: 'Device link cancelled',
+    places: 'Places',
     mySpaces: 'My Spaces',
     spaces: 'Spaces',
     createSpace: 'Create Space',
