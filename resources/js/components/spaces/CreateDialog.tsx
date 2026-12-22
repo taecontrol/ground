@@ -91,7 +91,7 @@ export function CreateDialog({ community }: { community: string }) {
                             className={cn(
                                 'group flex cursor-pointer items-start gap-3 rounded-field border border-edge px-4 py-3.5',
                                 'hover:bg-tint has-checked:border-blue has-checked:bg-sky',
-                                'has-focus-visible:outline-[3px] has-focus-visible:outline-offset-2 has-focus-visible:outline-blue',
+                                'has-focus-visible:outline-2 has-focus-visible:outline-blue md:has-focus-visible:outline-3 md:has-focus-visible:outline-offset-2',
                             )}
                         >
                             <input

@@ -6,7 +6,7 @@ import { DialogActions, ScreenDialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Message } from '@/components/ui/Message';
-import { fieldProblemInside } from '@/components/ui/TextField';
+import { fieldFocus, fieldProblemInside } from '@/components/ui/TextField';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 import type { Assignee as Sender } from '@/types';
@@ -213,7 +213,10 @@ function Composer({ p }: { p: Props }) {
                 rows={4}
                 aria-invalid={!!problem || undefined}
                 aria-describedby={`draft-help-${row.number}`}
-                className="block [field-sizing:content] max-h-[40dvh] min-h-[120px] w-full resize-none rounded-field border border-sub px-3.5 py-[11px] text-[17px] leading-[1.5] caret-blue focus:outline-[3px] focus:outline-offset-2 focus:outline-blue aria-invalid:border-red"
+                className={cn(
+                    'block [field-sizing:content] max-h-[40dvh] min-h-[120px] w-full resize-none rounded-field border border-sub px-3.5 py-[11px] text-[17px] leading-[1.5] caret-blue',
+                    fieldFocus,
+                )}
                 onChange={(event) => {
                     setBlank(false);
                     p.edit(event.currentTarget.value);

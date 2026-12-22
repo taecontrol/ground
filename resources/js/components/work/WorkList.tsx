@@ -180,9 +180,9 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
     }, [lost, drop]);
     return (
         <div ref={place} className="@container flex min-h-0 flex-1 flex-col overflow-auto">
-            <div className="mx-auto flex w-full max-w-[1080px] flex-1 flex-col px-4 pt-5 pb-5 md:px-8 md:pt-7">
-                <header className="mb-4 flex flex-col gap-3 @min-[720px]:mb-5 @min-[720px]:flex-row @min-[720px]:items-center @min-[720px]:justify-between">
-                    <h1>{copy.work}</h1>
+            <div className="mx-auto flex w-full max-w-[1080px] flex-1 flex-col px-4 pt-2.5 pb-5 md:px-8 md:pt-7">
+                <header className="mb-4 flex flex-col gap-3 max-md:mb-2 max-md:gap-1.5 @min-[720px]:mb-5 @min-[720px]:flex-row @min-[720px]:items-center @min-[720px]:justify-between">
+                    <h1 className="max-md:text-[24px]">{copy.work}</h1>
                     {data && (
                         <div
                             ref={filters}

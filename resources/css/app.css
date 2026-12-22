@@ -195,6 +195,18 @@
     }
 
     @media (width < 821px) {
+        :focus-visible {
+            outline-width: 2px;
+        }
+
+        :is(input, textarea, select):focus-visible {
+            outline-offset: 0;
+        }
+
+        :root[data-input='touch'] :is(button, a):focus-visible {
+            outline: none;
+        }
+
         button,
         input {
             min-height: 44px;

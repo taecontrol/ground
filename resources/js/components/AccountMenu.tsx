@@ -113,7 +113,7 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
                 <Icon
                     name="user"
                     className={cn(
-                        'size-[34px] rounded-full bg-sky p-[7px] text-blue',
+                        'size-[34px] rounded-full bg-sky p-[7px] text-blue max-md:size-[30px] max-md:p-1.5',
                         'group-aria-expanded:bg-surface',
                     )}
                 />

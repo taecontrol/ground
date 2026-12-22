@@ -198,7 +198,7 @@ function Due({
                             className={cn(
                                 value,
                                 staticValue,
-                                'relative rounded-button hover:bg-tint has-focus-visible:outline-3 has-focus-visible:outline-focus',
+                                'relative rounded-button hover:bg-tint has-focus-visible:outline-2 has-focus-visible:outline-focus md:has-focus-visible:outline-3',
                             )}
                         >
                             <DateInput

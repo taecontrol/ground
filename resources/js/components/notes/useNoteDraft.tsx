@@ -134,7 +134,7 @@ export function useNoteDraft(
             aria-label={copy.noteTitle}
             placeholder={copy.untitled}
             value={title}
-            className="block [field-sizing:content] min-h-[1lh] w-full resize-none overflow-hidden rounded-small tracking-[-0.025em] caret-blue outline-none placeholder:text-sub in-data-keyed:focus:outline-3 in-data-keyed:focus:outline-offset-8 in-data-keyed:focus:outline-focus"
+            className="block [field-sizing:content] min-h-[1lh] w-full resize-none overflow-hidden rounded-small tracking-[-0.025em] caret-blue outline-none placeholder:text-sub"
             onChange={(event) => {
                 const next = noteTitle(event.target.value);
                 setTitle(next);
