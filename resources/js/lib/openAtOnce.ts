@@ -148,8 +148,7 @@ function refresh() {
 export function openScreensAtOnce() {
     router.on('navigate', ({ detail: { page, type } }) => {
         const path = pathOf(page.url);
-        const wholePage = page.component === screenAt(path) && !page.url.includes('?');
-        const returned = wholePage && path !== shownPath;
+        const returned = path !== shownPath && page.component === screenAt(path) && !page.props.creating;
         shownPath = path;
         follow(page);
         if (type === 'history' && (returned || page.props.provisional)) refresh();

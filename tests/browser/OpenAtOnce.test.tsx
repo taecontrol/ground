@@ -164,6 +164,32 @@ test('going back shows the screen at once and asks the server for it again', asy
     await expect.poll(shown).toBe('Error /work not found');
 });
 
+test('going back to a screen with a card open asks for it again too', async () => {
+    const { shown } = await rememberWork();
+    router.visit('/work');
+    await expect.poll(shown).toBe('Work /work first cards');
+    router.push({ url: '/work?card=4', preserveState: true });
+    await expect.poll(shown).toBe('Work /work?card=4 first cards');
+    router.visit('/people');
+    await expect.poll(shown).toBe('People /people members');
+    served['/work'] = { status: 404, props: { text: 'not found' } };
+    window.history.back();
+    await expect.poll(shown).toBe('Error /work not found');
+});
+
+test('going back to a new note that is not saved yet leaves it open', async () => {
+    const { shown } = await rememberWork();
+    router.push({ url: '/work?new', props: (props) => ({ ...props, text: 'draft', creating: 'draft' }) });
+    await expect.poll(shown).toContain('draft');
+    router.visit('/people');
+    await expect.poll(shown).toBe('People /people members');
+    const asked = request.mock.calls.length;
+    window.history.back();
+    await expect.poll(shown).toContain('draft');
+    await new Promise((resolve) => window.setTimeout(resolve, 100));
+    expect(request.mock.calls.length).toBe(asked);
+});
+
 test('another person never sees what the previous one had open', async () => {
     const { shown } = await rememberWork();
     person += 1;
