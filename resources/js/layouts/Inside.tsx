@@ -100,19 +100,18 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                     arriving && 'max-md:motion-safe:[animation-name:slide-bar]',
                 )}
             >
-                <BrandLink className="max-md:min-h-11 max-md:flex-none max-md:text-[17px] md:wco:hidden" />
-                <div
-                    className={cn(
-                        'flex min-w-0 items-start gap-2.5 border-t border-rule px-2.5 pt-[19px]',
-                        'text-left text-[15px] leading-[1.4] font-semibold wrap-anywhere',
-                        'md:wco:hidden',
-                        'max-md:flex-1 max-md:border-t-0 max-md:border-l max-md:border-l-edge max-md:p-0 max-md:pl-3 max-md:text-[14px] max-xs:pl-2',
-                    )}
-                >
-                    <Icon name="community" className="mt-px text-sub max-md:hidden" />
-                    <span className="min-w-0 max-md:truncate" title={community ?? undefined}>
+                <div className="max-md:contents md:wco:hidden">
+                    <BrandLink className="w-fit max-md:min-h-11 max-md:flex-none max-md:text-[17px]" />
+                    <div
+                        className={cn(
+                            'min-w-0 text-[14px] wrap-anywhere',
+                            'md:mt-0.5 md:pr-2.5 md:pl-[46px] md:leading-snug md:font-medium md:text-sub',
+                            'max-md:flex-1 max-md:truncate max-md:border-l max-md:border-edge max-md:pl-3 max-md:leading-[1.4] max-md:font-semibold max-xs:pl-2',
+                        )}
+                        title={community ?? undefined}
+                    >
                         {community}
-                    </span>
+                    </div>
                 </div>
                 {person && <NoteSearch key={person.id} />}
                 {rail.map(({ href, icon, label, current }, index) => (
