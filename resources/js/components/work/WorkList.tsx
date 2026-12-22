@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AgentBadge, shortTime, fullTime } from '@/components/notes/Attribution';
 import { CardAssignee, assigneeLabel } from '@/components/notes/CardAssignee';
 import { CategoryIcon } from '@/components/notes/CardStateIcon';
@@ -42,7 +42,7 @@ function WorkItem({ row, open, format }: { row: WorkRow; open: () => void; forma
         >
             <span
                 id={titleId}
-                className="min-w-0 text-[16px] font-semibold wrap-anywhere @max-[720px]:col-span-2 @max-[720px]:pr-5"
+                className="min-w-0 text-[16px] font-semibold wrap-anywhere @max-[720px]:w-full @max-[720px]:leading-snug"
             >
                 {row.title || copy.untitled}
             </span>
@@ -50,16 +50,28 @@ function WorkItem({ row, open, format }: { row: WorkRow; open: () => void; forma
                 <span className="sr-only">{copy.cardAssignee} </span>
                 <CardAssignee assignee={row.assignee} lostAccess={false} view="list" />
             </span>
-            <span id={`${titleId}-state`} className="flex min-w-0 items-start gap-1.5 [&>svg]:size-[18px]">
+            <span
+                id={`${titleId}-state`}
+                className="flex min-w-0 items-start gap-1.5 @max-[720px]:contents [&>svg]:size-[18px] @max-[720px]:[&>svg]:hidden"
+            >
                 <CategoryIcon category={row.category} />
-                <span className="grid min-w-0 gap-0.5 wrap-anywhere">
-                    <span className={cn('font-medium', progress ? 'text-blue' : 'text-sub')}>{category}</span>
-                    {category !== row[locale] && <span className="text-[13px] text-sub">{row[locale]}</span>}
+                <span className="grid min-w-0 gap-0.5 wrap-anywhere @max-[720px]:contents">
+                    <span className={cn('font-medium @max-[720px]:sr-only', progress ? 'text-blue' : 'text-sub')}>
+                        {category}
+                    </span>
+                    {category !== row[locale] && (
+                        <span className="min-w-0 text-sub @min-[720px]:text-[13px]">
+                            <span aria-hidden="true" className="mr-2 @min-[720px]:hidden">
+                                ·
+                            </span>
+                            {row[locale]}
+                        </span>
+                    )}
                 </span>
             </span>
-            <span id={`${titleId}-assignment`} className="grid min-w-0 gap-0.5 text-sub">
+            <span id={`${titleId}-assignment`} className="grid min-w-0 gap-0.5 text-sub @max-[720px]:hidden">
                 <span className="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 wrap-anywhere">
-                    <span className="text-[13px] @min-[720px]:sr-only">{copy.workAssignedBy}</span>
+                    <span className="sr-only">{copy.workAssignedBy}</span>
                     <span>{row.by.name}</span>
                     <AgentBadge writer={row.by} />
                 </span>
@@ -71,8 +83,11 @@ function WorkItem({ row, open, format }: { row: WorkRow; open: () => void; forma
                     {shortTime(row.assigned, locale)}
                 </time>
             </span>
-            <span id={`${titleId}-age`} className="grid min-w-0 gap-0.5 text-sub tabular-nums @max-[720px]:text-[13px]">
-                <span className="@min-[720px]:sr-only">{copy.lastChange}</span>
+            <span
+                id={`${titleId}-age`}
+                className="grid min-w-0 gap-0.5 text-sub tabular-nums @max-[720px]:ml-auto @max-[720px]:text-[13px]"
+            >
+                <span className="sr-only">{copy.lastChange}</span>
                 <time dateTime={row.changed} title={fullTime(row.changed, locale)}>
                     {elapsed(row.changed, format, copy.justNow)}
                 </time>
@@ -81,11 +96,64 @@ function WorkItem({ row, open, format }: { row: WorkRow; open: () => void; forma
     );
 }
 
+function SpaceCards({
+    cards,
+    compact,
+    format,
+    show,
+}: {
+    cards: WorkRow[];
+    compact: boolean;
+    format: Intl.RelativeTimeFormat;
+    show: (number: number) => void;
+}) {
+    const { copy } = useLocale();
+    function list(rows: WorkRow[]) {
+        return (
+            <ul>
+                {rows.map((row) => (
+                    <WorkItem key={row.number} row={row} format={format} open={() => show(row.number)} />
+                ))}
+            </ul>
+        );
+    }
+    if (!compact) return list(cards);
+    const groups = Map.groupBy(cards, (row) => row.category);
+    return (['in_progress', 'pending'] as const).map((category) => {
+        const rows = groups.get(category);
+        if (!rows) return null;
+        const progress = category === 'in_progress';
+        return (
+            <Fragment key={category}>
+                <h3
+                    className={cn(
+                        'flex items-center gap-1.5 px-3 pt-4 text-[14px] font-semibold [&>svg]:size-[18px]',
+                        progress ? 'text-blue' : 'text-sub',
+                    )}
+                >
+                    <CategoryIcon category={category} />
+                    {progress ? copy.workInProgress : copy.workPending}
+                </h3>
+                {list(rows)}
+            </Fragment>
+        );
+    });
+}
+
 export function WorkList({ person, initial }: { person: number; initial?: Work }) {
     const { copy, locale } = useLocale();
     const format = useMemo(() => new Intl.RelativeTimeFormat(locale, { style: 'narrow' }), [locale]);
     const { data, retry } = useWork(person, initial);
     const place = useRef<HTMLDivElement>(null);
+    const [compact, setCompact] = useState(false);
+    useLayoutEffect(() => {
+        const pane = place.current!;
+        const measure = () => setCompact(pane.clientWidth < 720);
+        measure();
+        const observer = new ResizeObserver(measure);
+        observer.observe(pane);
+        return () => observer.disconnect();
+    }, []);
     useKeptPlace(place, data ? 'work' : null);
     const [space, setSpace] = useState('');
     const [{ assignee, source }, setFilter] = useState<{
@@ -196,16 +264,7 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
                                             <Access compact visibility={item.visibility} />
                                             <span className="min-w-0">{spaceOptions.get(item.id)}</span>
                                         </h2>
-                                        <ul>
-                                            {cards.map((row) => (
-                                                <WorkItem
-                                                    key={row.number}
-                                                    row={row}
-                                                    format={format}
-                                                    open={() => show(row.number)}
-                                                />
-                                            ))}
-                                        </ul>
+                                        <SpaceCards cards={cards} compact={compact} format={format} show={show} />
                                     </section>
                                 );
                             })}

@@ -49,14 +49,11 @@ export function GridRow({ children, className, ...props }: ComponentPropsWithout
                 className={cn(
                     className,
                     'relative w-full py-2 text-left text-[14px] leading-[1.3] hover:bg-tint focus-visible:-outline-offset-2 @min-[720px]:min-h-14',
-                    '@max-[720px]:grid-cols-2 @max-[720px]:items-start @max-[720px]:gap-x-3 @max-[720px]:gap-y-1.5 @max-[720px]:px-3 @max-[720px]:py-2.5',
+                    '@max-[720px]:flex @max-[720px]:flex-wrap @max-[720px]:gap-2 @max-[720px]:px-3 @max-[720px]:py-3.5',
                 )}
             >
                 {children}
-                <Icon
-                    name="next"
-                    className="size-3.5 text-sub @max-[720px]:absolute @max-[720px]:top-3.5 @max-[720px]:right-3"
-                />
+                <Icon name="next" className="size-3.5 text-sub @max-[720px]:hidden" />
             </button>
         </li>
     );
