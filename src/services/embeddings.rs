@@ -37,6 +37,23 @@ pub enum Error {
 }
 
 impl Embeddings {
+    pub(crate) fn index_key() -> Option<Vec<u8>> {
+        let config = laravel::config();
+        let settings = config.section::<EmbeddingSettings>();
+        if !settings.enabled.eq_ignore_ascii_case("true") {
+            return None;
+        }
+        let (endpoint, model) = match settings.provider.as_str() {
+            "openrouter" if !settings.openrouter_key.as_deref()?.is_empty() => (OPENROUTER_URL, OPENROUTER_MODEL),
+            "local" => (settings.local_url.as_deref()?, settings.local_model.as_deref()?),
+            _ => return None,
+        };
+        Some(crate::support::secrets::digest(&format!(
+            "v1\0{}\0{endpoint}\0{model}",
+            settings.provider
+        )))
+    }
+
     pub fn for_texts(texts: Vec<String>) -> Self {
         Self { texts }
     }

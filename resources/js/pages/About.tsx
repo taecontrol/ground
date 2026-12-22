@@ -7,11 +7,14 @@ import type { SharedProps } from '@/types';
 
 interface Props extends SharedProps {
     is_admin: boolean;
+    search_provider: 'openrouter' | 'local' | null;
 }
 
 export default function About() {
     const { copy } = useLocale();
-    const { community, app_url, is_admin: admin } = usePage<Props>().props;
+    const { community, app_url, is_admin: admin, search_provider } = usePage<Props>().props;
+
+    const search = search_provider === 'openrouter' ? copy.openRouterSearch : copy.localSearch;
 
     return (
         <Inside admin={admin}>
@@ -22,7 +25,11 @@ export default function About() {
                     facts={[
                         { icon: 'community', term: copy.name, detail: community },
                         { icon: 'globe', term: copy.address, detail: <code>{hostOf(app_url)}</code> },
-                        { icon: 'eye', term: copy.access, detail: copy.operatorAccess },
+                        {
+                            icon: 'eye',
+                            term: copy.access,
+                            detail: search_provider ? [copy.operatorAccess, search].join(' ') : copy.operatorAccess,
+                        },
                     ]}
                 />
             </Page>

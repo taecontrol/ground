@@ -65,7 +65,7 @@ pub(crate) struct PendingUpload {
 }
 
 impl PendingUpload {
-    pub(super) async fn finish(self) -> laravel::Result<Value> {
+    pub(crate) async fn finish(self) -> laravel::Result<Value> {
         let Transfer::Upload { name, .. } = self.ticket.transfer() else {
             return expired_result().await;
         };

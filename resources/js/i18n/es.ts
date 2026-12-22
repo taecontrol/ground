@@ -107,6 +107,10 @@ export const es: Copy = {
     back: 'Volver',
     keyTitle: 'Crea tu llave de acceso',
     split: 'Confirma con tu dispositivo o gestor de contraseñas. Entrarás sin contraseña.',
+    openRouterSearch:
+        'OpenRouter recibe tus búsquedas mientras escribes y los títulos y textos de las notas de todos los Espacios, incluidos los de solo miembros.',
+    localSearch:
+        'Un servicio de búsqueda local recibe tus búsquedas mientras escribes y los títulos y textos de las notas de todos los Espacios, incluidos los de solo miembros.',
     operatorAccess: 'Quien opera el servidor puede leer todos los datos y recuperar cualquier cuenta.',
     register: 'Crear cuenta y entrar',
     setupCancelled: 'No se creó la llave de acceso. Tus datos siguen en esta pestaña. Inténtalo de nuevo.',
