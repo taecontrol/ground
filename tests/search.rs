@@ -378,3 +378,71 @@ async fn a_failed_note_does_not_block_other_notes_or_revive_a_trashed_index(app:
     http.assert_sent_count(4);
     Ok(())
 }
+
+fn openrouter() -> Application {
+    app::testing::configure()
+        .with_envs([
+            ("SEMANTIC_SEARCH_ENABLED", "true"),
+            ("AI_EMBEDDINGS_PROVIDER", "openrouter"),
+            ("OPENROUTER_API_KEY", "test-key"),
+        ])
+        .create()
+}
+
+#[laravel::test(app = openrouter)]
+async fn cloud_search_keeps_keywords_and_close_matches_relative_to_the_filtered_notes(
+    app: Application,
+) -> laravel::Result<()> {
+    use laravel::http::client;
+    let ana = support::community().await?;
+    let owner = support::sign_in(&app, &ana).await;
+    let reader = support::sign_in(&app, &support::person("Leo Ruiz", "leo@acme.example", false).await?).await;
+    let open = space(&app, &owner, "Billing", "open").await;
+    let private = space(&app, &owner, "Partners", "members_only").await;
+    let best = create(&app, &owner, &open, "Payment terms", "Monthly", "policy").await;
+    let close = create(&app, &owner, &open, "Invoices", "Pay by card", "policy").await;
+    let weak = create(&app, &owner, &open, "Expenses", "Quarterly", "budget").await;
+    create(&app, &owner, &open, "Inventory", "Weekly", "stock").await;
+    let literal = create(&app, &owner, &open, "Cobros", "Archive", "records").await;
+    let hidden = create(&app, &owner, &private, "Rates", "By customer", "policy").await;
+    for (number, state) in [(weak, 1), (hidden, 3)] {
+        app.put(format!("/notes/{number}/card"))
+            .with_cookies_from(&owner)
+            .json(json!({"request":Uuid::new_v4(),"seen_card":0,"change":{"kind":"create","state":state,"assignee":ana.member_id}}))
+            .await
+            .assert_ok();
+    }
+
+    let vector = |score: f64| {
+        let mut embedding = vec![0.0; 1536];
+        embedding[0] = score;
+        embedding[1] = (1.0 - score * score).sqrt();
+        json!({"data":[{"index":0,"embedding":embedding}]})
+    };
+    let http = client::fake().with(
+        "*",
+        client::sequence()
+            .push(vector(0.50))
+            .push(vector(0.46))
+            .push(vector(0.44))
+            .push(vector(0.34))
+            .push(vector(0.20))
+            .push(vector(0.95))
+            .push(vector(1.0)),
+    );
+    app::actions::search::semantic::index_pending().await?;
+    let query = json!({"q":"cobros"});
+    assert_eq!(numbers(&search(&app, &reader, &query).await), [literal, close, best]);
+    assert_eq!(numbers(&search(&app, &owner, &query).await), [hidden, literal, best]);
+    assert_eq!(
+        numbers(&search(&app, &owner, &json!({"q":"cobros","state":"pending"})).await),
+        [weak]
+    );
+    assert_eq!(
+        numbers(&search(&app, &owner, &json!({"q":"cobros","tag":"budget"})).await),
+        [weak]
+    );
+    assert!(numbers(&search(&app, &owner, &json!({"q":"cobros","tag":"stock"})).await).is_empty());
+    http.assert_sent_count(7);
+    Ok(())
+}
