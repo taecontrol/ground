@@ -14,6 +14,9 @@ laravel::db::migrations!(fn migrations = "database/migrations");
 pub fn configure() -> ApplicationBuilder {
     Application::configure()
         .with_migrations(migrations())
+        .with_services(|app| {
+            app.instance(crate::services::embeddings::http_client());
+        })
         .with_schema(laravel::db::schema!("database/schema"))
         .with_auth(|auth, _| {
             auth.session::<People>();

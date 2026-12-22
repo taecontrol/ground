@@ -15,7 +15,7 @@ base64 = "0.23"
 hkdf = "0.13"
 hmac = "0.13"
 infer = "0.19"
-laravel-rust = { version = "0.4", features = ["database-postgres", "sqs"] }
+laravel-rust = { version = "0.5", features = ["ai", "database-postgres", "sqs"] }
 mimalloc = "0.1"
 p256 = { version = "0.14", default-features = false, features = ["alloc", "ecdh", "ecdsa", "getrandom"] }
 rand = "0.9"
