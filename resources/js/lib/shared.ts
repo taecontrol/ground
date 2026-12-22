@@ -5,6 +5,7 @@ export interface Shared {
     title: string;
     text: string;
     files: File[];
+    note: number | null;
 }
 
 export async function takeShared(): Promise<Shared | null> {
@@ -23,11 +24,24 @@ export async function takeShared(): Promise<Shared | null> {
             title: field('title').trim(),
             text: url && !text.includes(url) ? [text, url].filter(Boolean).join('\n\n') : text,
             files,
+            note: Number(form.get('note')) || null,
         };
 
-        return shared.title || shared.text.trim() || files.length > 0 ? shared : null;
+        return shared.note || shared.title || shared.text.trim() || files.length > 0 ? shared : null;
     } catch {
         return null;
+    }
+}
+
+export async function rememberSaved(note: number, files: File[]) {
+    const form = new FormData();
+    form.set('note', String(note));
+    files.forEach((file) => form.append('files', file));
+    try {
+        const cache = await caches.open(SHARED);
+        await cache.put(SHARE, new Response(form));
+    } catch {
+        forgetShared();
     }
 }
 

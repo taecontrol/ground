@@ -51,7 +51,7 @@ function cut(line: string, limit: number): string {
               .trimEnd() + '…';
 }
 
-export function noteFrom({ title, text, files }: Shared): { title: string; body: string } {
+export function noteFrom({ title, text, files }: Omit<Shared, 'note'>): { title: string; body: string } {
     const first = text.split('\n')[0].replace(/^https?:\/\/(?:www\.)?/, '');
     const named = title || cut(first.trim(), LONGEST_FIRST_LINE) || files[0]?.name || '';
 

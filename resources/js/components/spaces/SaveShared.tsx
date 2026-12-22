@@ -9,7 +9,7 @@ import { Icon } from '@/components/ui/Icon';
 import { IconButton } from '@/components/ui/IconButton';
 import { Message } from '@/components/ui/Message';
 import { useLocale } from '@/i18n/locale';
-import { forgetShared, takeShared, type Shared } from '@/lib/shared';
+import { forgetShared, rememberSaved, takeShared, type Shared } from '@/lib/shared';
 import type { SharedProps } from '@/types';
 import { spaceRow, SpaceRowText } from './SpaceRow';
 
@@ -20,7 +20,6 @@ export function SaveShared() {
     const [opening] = useState(uuid);
     const [chosen, choose] = useState<string | null>(null);
     const [refused, setRefused] = useState(false);
-    const [unopened, setUnopened] = useState<number | null>(null);
     useShelf(null);
     const retrying = useSession(opening)?.saving === 'retrying';
 
@@ -48,25 +47,35 @@ export function SaveShared() {
             return;
         }
         release(opening);
-        forgetShared();
-        let opened = false;
+        await rememberSaved(number, content.files);
+        open(number, content.files, () => setShared({ ...content, note: number }));
+    }
+
+    function open(number: number, files: File[], onFinish?: () => void) {
         router.visit(`/notes/${number}`, {
             replace: true,
-            onSuccess: () => {
-                opened = true;
-            },
-            onFinish: () => {
-                add(number, content.files, false);
-                if (!opened) setUnopened(number);
-            },
+            onSuccess: () => add(number, files, false),
+            onFinish,
         });
     }
 
     if (shared === undefined) return null;
-    if (unopened !== null) {
+    if (shared?.note) {
+        const { note, files } = shared;
         return (
             <PaneEmptyState title={copy.shareSaved} sheets={1}>
-                <Button variant="primary" className="mt-6 touch-target:mt-6" href={`/notes/${unopened}`}>
+                {files.length > 0 && (
+                    <ul className="mt-3 space-y-1">
+                        {files.map((file, index) => (
+                            <li key={index} className="flex items-center justify-center gap-2 text-[15px]">
+                                <Icon name="clip" className="size-4 flex-none text-sub" />
+                                <span className="min-w-0 truncate">{file.name}</span>
+                                <span className="flex-none text-sub">{copy.fileWaiting}</span>
+                            </li>
+                        ))}
+                    </ul>
+                )}
+                <Button variant="primary" className="mt-6 touch-target:mt-6" onClick={() => open(note, files)}>
                     {copy.openNote}
                 </Button>
             </PaneEmptyState>

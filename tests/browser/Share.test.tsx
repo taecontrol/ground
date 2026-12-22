@@ -80,6 +80,7 @@ test('a file shared alone names the note', async () => {
     request.mockImplementation(() => answer(201, saved));
     press('Billing');
     await expect.poll(() => request.mock.calls[0]?.[0].data).toMatchObject({ title: 'proof.pdf', body: '' });
+    await expect.poll(() => visit.mock.calls.length).toBe(1);
 });
 
 test('the blank lines between two shared paragraphs all stay', () => {
@@ -100,6 +101,7 @@ test('text longer than a title stays whole when the app sends it twice', async (
     request.mockImplementation(() => answer(201, saved));
     press('Billing');
     await expect.poll(() => request.mock.calls[0]?.[0].data).toMatchObject({ body: long });
+    await expect.poll(() => visit.mock.calls.length).toBe(1);
 });
 
 test('cancelling stops the save that was being retried', async () => {
@@ -118,7 +120,7 @@ test('cancelling stops the save that was being retried', async () => {
     expect(await caches.has('ground-shared')).toBe(false);
 });
 
-test('a note that is saved but does not open keeps its files and is not saved twice', async () => {
+test('a note that is saved but does not open keeps its files after a reload and is not saved twice', async () => {
     const file = new File(['A4'], 'proof.pdf', { type: 'application/pdf' });
     await arrive({ text: 'Proofs', files: file });
     const { container, press } = screen();
@@ -127,11 +129,18 @@ test('a note that is saved but does not open keeps its files and is not saved tw
     visit.mockImplementation((_, options) => options?.onFinish?.({} as never));
     press('Billing');
     await expect.poll(() => container.textContent).toContain(en.shareSaved);
-    expect(await caches.has('ground-shared')).toBe(false);
-    const upload = request.mock.calls.find(([sent]) => sent.url === '/notes/8/attachments')![0];
-    expect((upload.data as FormData).get('file')).toMatchObject({ name: 'proof.pdf', size: 2 });
-    press(en.openNote);
+    expect(container.textContent).toContain('proof.pdf');
+
+    const again = screen();
+    await expect.poll(() => again.container.textContent).toContain(en.shareSaved);
+    visit.mockImplementation((_, options) => options?.onSuccess?.({} as never));
+    again.press(en.openNote);
     expect(visit.mock.calls.at(-1)?.[0]).toBe('/notes/8');
+    const sent = (url: string) => request.mock.calls.filter(([call]) => call.url === url);
+    expect(sent('/spaces/billing/notes')).toHaveLength(1);
+    const uploads = sent('/notes/8/attachments');
+    expect(uploads).toHaveLength(1);
+    expect((uploads[0][0].data as FormData).get('file')).toMatchObject({ name: 'proof.pdf', size: 2 });
 });
 
 test('what was shared leaves the device when the person signs out', async () => {
