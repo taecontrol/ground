@@ -1,6 +1,6 @@
 import { autoUpdate, computePosition, flip, offset, shift, size } from '@floating-ui/dom';
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { actionSize, pressable } from '@/components/ui/Button';
+import { actionSize, pressable, segmentSize } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { cn } from '@/lib/cn';
 import { useCloseRequest } from '@/lib/closeRequest';
@@ -14,9 +14,10 @@ interface Props {
     trigger?: ReactNode;
     wide?: boolean;
     floating?: boolean;
+    segment?: boolean;
     footer?: (choose: Choose) => ReactNode;
     onOpenChange?: (open: boolean) => void;
-    children: (choose: Choose) => ReactNode;
+    children: (choose: Choose, close: () => void) => ReactNode;
 }
 
 const EDGE = 8;
@@ -41,7 +42,8 @@ export function Menu({
     opens,
     trigger: shown,
     wide = false,
-    floating = false,
+    segment = false,
+    floating = segment,
     footer,
     onOpenChange,
     children,
@@ -77,7 +79,7 @@ export function Menu({
                 };
                 void computePosition(button, box, {
                     strategy: 'fixed',
-                    placement: 'bottom-start',
+                    placement: segment ? 'bottom' : 'bottom-start',
                     middleware: [
                         offset(GAP),
                         flip({ padding, crossAxis: false }),
@@ -105,7 +107,7 @@ export function Menu({
         if (!fitsAbove && height > below) {
             pane?.scrollBy({ top: height - below });
         }
-    }, [open, floating]);
+    }, [open, floating, segment]);
 
     useEffect(() => {
         if (!open) {
@@ -124,9 +126,14 @@ export function Menu({
         };
     }, [open]);
 
-    const choose: Choose = (action) => () => {
+    function close() {
+        if (popup.current?.hidden) return;
         setOpen(false);
         trigger.current?.focus({ preventScroll: true });
+    }
+
+    const choose: Choose = (action) => () => {
+        close();
         action();
     };
 
@@ -147,7 +154,7 @@ export function Menu({
                     setOpen(false);
                     trigger.current?.focus({ preventScroll: true });
                 }
-                if (event.target instanceof HTMLInputElement) return;
+                if (segment || event.target instanceof HTMLInputElement) return;
                 if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                     event.preventDefault();
                     setOpen(true);
@@ -160,18 +167,32 @@ export function Menu({
                 ref={trigger}
                 type="button"
                 data-opens={opens}
-                aria-haspopup="menu"
+                aria-haspopup={segment ? undefined : 'menu'}
                 aria-expanded={open}
                 aria-controls={id}
                 aria-label={label}
                 className={cn(
                     pressable,
                     'text-sub hover:bg-tint aria-expanded:bg-sky aria-expanded:text-blue',
-                    shown ? [actionSize, 'gap-1.5 px-2.5 text-[14px] font-medium'] : 'size-10 max-md:size-11',
+                    segment
+                        ? [
+                              segmentSize,
+                              'group/segment relative w-8 rounded-l-none rounded-r-small bg-surface text-blue before:absolute before:left-0 before:h-4 before:border-l before:border-rule hover:bg-sky',
+                          ]
+                        : shown
+                          ? [actionSize, 'gap-1.5 px-2.5 text-[14px] font-medium']
+                          : 'size-10 max-md:size-11',
                 )}
                 onClick={() => setOpen(!open)}
             >
-                {shown ?? <Icon name="more" className="size-6" />}
+                {segment ? (
+                    <Icon
+                        name="expand"
+                        className="size-[18px] group-aria-expanded/segment:rotate-180 motion-safe:transition-transform"
+                    />
+                ) : (
+                    (shown ?? <Icon name="more" className="size-6" />)
+                )}
             </button>
             <div
                 ref={popup}
@@ -184,21 +205,27 @@ export function Menu({
                     floating
                         ? 'fixed top-0 left-0 z-20 flex flex-col overflow-y-auto'
                         : ['absolute right-0 z-2', upward ? 'bottom-full mb-1' : 'top-full mt-1'],
-                    floating
-                        ? 'w-[max(276px,17.25rem)]'
-                        : wide
-                          ? 'max-h-[min(420px,60dvh)] w-[360px] overflow-y-auto'
-                          : 'w-[252px]',
+                    segment
+                        ? 'w-[246px] rounded-field'
+                        : floating
+                          ? 'w-[max(276px,17.25rem)]'
+                          : wide
+                            ? 'max-h-[min(420px,60dvh)] w-[360px] overflow-y-auto'
+                            : 'w-[252px]',
                     'shadow-[0_8px_26px_#152a501c,0_2px_4px_#182b4710]',
                     open && 'motion-safe:animate-[open_150ms_both]',
                 )}
             >
                 {floating ? (
-                    <div role="menu" aria-label={label} className="flex min-h-12 flex-col">
-                        {children(choose)}
+                    <div
+                        role={segment ? 'group' : 'menu'}
+                        aria-label={label}
+                        className={cn('flex flex-col', !segment && 'min-h-12')}
+                    >
+                        {children(choose, close)}
                     </div>
                 ) : (
-                    children(choose)
+                    children(choose, close)
                 )}
                 {footer?.(choose)}
             </div>

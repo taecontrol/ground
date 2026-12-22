@@ -31,7 +31,6 @@ export function OwnSpaces() {
                             <Link
                                 href={`/spaces/${space.id}`}
                                 as="button"
-                                prefetch
                                 className="flex min-h-[60px] w-full items-center gap-3 rounded-button px-1 py-2.5 text-left leading-[1.38] wrap-anywhere hover:bg-tint focus-visible:-outline-offset-2"
                             >
                                 <span className="inline-flex text-sub">

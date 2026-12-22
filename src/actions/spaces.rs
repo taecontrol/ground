@@ -15,7 +15,7 @@ use crate::actions::{
 };
 use crate::models::{
     Agent, AgentGrant, Change, Member, MemberKind, Note, Person, Space, SpaceEvent, SpaceEventKind, SpaceMember,
-    SpacePurge, Visibility,
+    SpacePurge, SpaceView, SpaceViewChoice, Visibility,
 };
 
 #[derive(Serialize)]
@@ -280,6 +280,7 @@ pub struct HistoryLine {
 
 #[derive(Serialize)]
 pub struct Shown {
+    pub initial_view: SpaceView,
     pub assignees: Vec<notes::cards::Assignee>,
     pub states: Vec<crate::models::State>,
     #[serde(flatten)]
@@ -428,6 +429,7 @@ pub(super) async fn show_in(
     };
 
     let shown = Shown {
+        initial_view: initial_view(space_id, viewer).await?,
         assignees,
         states: reached.space.states.0.clone(),
         state_counts: if on_list && panel == Some(Panel::Settings) {
@@ -448,6 +450,45 @@ pub(super) async fn show_in(
     };
 
     Ok((shown, notes, known))
+}
+
+async fn initial_view(space: Uuid, person: i64) -> laravel::Result<SpaceView> {
+    let latest = SpaceViewChoice::query()
+        .filter(SpaceViewChoice::space_id.eq(space) & SpaceViewChoice::person_id.eq(person))
+        .order_by(SpaceViewChoice::id.desc())
+        .first()
+        .await?;
+    Ok(latest.map_or(SpaceView::Notes, |choice| choice.view))
+}
+
+pub struct ChooseInitialView {
+    pub space: Uuid,
+    pub view: SpaceView,
+}
+
+impl SpaceOperation for ChooseInitialView {
+    type Output = ();
+
+    const RULE: SpaceRule = SpaceRule::Read;
+    const CHANGES_SPACE: bool = true;
+
+    fn space(&self) -> Uuid {
+        self.space
+    }
+
+    async fn perform(self, permit: SpacePermit<Self>) -> laravel::Result<()> {
+        let stamp = permit.stamp();
+        if initial_view(self.space, stamp.author()).await? != self.view {
+            create!(SpaceViewChoice {
+                space_id: self.space,
+                person_id: stamp.author(),
+                view: self.view,
+                client: stamp.client(),
+            })
+            .await?;
+        }
+        Ok(())
+    }
 }
 
 pub struct ChangeSpace {

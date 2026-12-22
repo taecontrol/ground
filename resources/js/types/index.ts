@@ -117,7 +117,10 @@ export interface CardCounts {
     trash: number;
 }
 
+export type SpaceTab = 'notes' | 'board' | 'list';
+
 export interface ShownSpace extends ListedSpace {
+    initial_view: SpaceTab;
     state_counts?: Record<number, CardCounts>;
     assignees: Assignee[];
     states: CardState[];

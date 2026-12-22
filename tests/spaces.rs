@@ -814,3 +814,103 @@ async fn only_members_can_reorder_their_spaces_current_columns(app: Application)
         .assert_not_found();
     Ok(())
 }
+
+#[laravel::test]
+async fn a_readers_initial_view_follows_their_account_and_stays_out_of_space_history(
+    app: Application,
+) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let space_id = space(&app, &acme.admin, "Editorial", "open").await;
+    let calls = space(&app, &acme.admin, "Calls", "open").await;
+    let choice = format!("/spaces/{space_id}/initial-view");
+    let phone = support::sign_in(&app, &acme.marta).await;
+
+    for view in ["board", "board", "list", "notes"] {
+        app.put(&choice)
+            .with_cookies_from(&acme.member)
+            .json(json!({ "view": view, "member_id": acme.ana.member_id }))
+            .await
+            .assert_no_content();
+        app.get(format!("/spaces/{space_id}"))
+            .with_cookies_from(&phone)
+            .await
+            .assert_inertia()
+            .equals("space.initial_view", view)
+            .equals("space.on_list", false);
+        app.get(format!("/spaces/{space_id}/history"))
+            .with_cookies_from(&acme.admin)
+            .await
+            .assert_inertia()
+            .equals("space.initial_view", "notes")
+            .has_count("space.history", 1);
+        app.get(format!("/spaces/{calls}"))
+            .with_cookies_from(&phone)
+            .await
+            .assert_inertia()
+            .equals("space.initial_view", "notes");
+    }
+    app.put(&choice)
+        .with_cookies_from(&phone)
+        .json(json!({"view":"history"}))
+        .await
+        .assert_unprocessable();
+    app.assert_database_count("space_view_choices", 3).await;
+    app.assert_database_has(
+        "space_view_choices",
+        json!({
+            "space_id": space_id, "person_id": acme.marta.member_id, "view": "board", "client": "web"
+        }),
+    )
+    .await;
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_view_choice_never_grants_access_and_is_purged_with_its_space(app: Application) -> laravel::Result<()> {
+    let acme = acme(&app).await?;
+    let id = space(&app, &acme.admin, "Editorial", "members_only").await;
+    let path = format!("/spaces/{id}/initial-view");
+    add(&app, &acme.admin, &id, &acme.marta).await.assert_no_content();
+    app.put(&path)
+        .with_cookies_from(&acme.member)
+        .json(json!({"view":"board"}))
+        .await
+        .assert_no_content();
+    app.delete(format!("/spaces/{id}/people/{}", acme.marta.member_id))
+        .with_cookies_from(&acme.admin)
+        .await
+        .assert_no_content();
+    for target in [&id[..], UNKNOWN] {
+        app.put(format!("/spaces/{target}/initial-view"))
+            .with_cookies_from(&acme.member)
+            .json(json!({"view":"list"}))
+            .await
+            .assert_not_found();
+        app.get(format!("/spaces/{target}"))
+            .with_cookies_from(&acme.member)
+            .await
+            .assert_not_found();
+    }
+    add(&app, &acme.admin, &id, &acme.marta).await.assert_no_content();
+    app.get(format!("/spaces/{id}"))
+        .with_cookies_from(&acme.member)
+        .await
+        .assert_inertia()
+        .equals("space.initial_view", "board");
+    app.delete(format!("/spaces/{id}"))
+        .with_cookies_from(&acme.admin)
+        .await
+        .assert_no_content();
+    app.put(&path)
+        .with_cookies_from(&acme.member)
+        .json(json!({"view":"notes"}))
+        .await
+        .assert_not_found();
+    app.assert_database_count("space_view_choices", 1).await;
+    app.delete(format!("/spaces/deleted/{id}"))
+        .with_cookies_from(&acme.admin)
+        .await
+        .assert_no_content();
+    app.assert_database_count("space_view_choices", 0).await;
+    Ok(())
+}

@@ -13,7 +13,7 @@ import {
 import { CardFilters, CardList, type Filters } from '@/components/spaces/CardList';
 import { useCardDraft } from '@/components/spaces/cardDrafts';
 import { Board } from '@/components/spaces/Board';
-import { Tabs } from '@/components/ui/Tabs';
+import { SpaceTabs } from '@/components/spaces/SpaceTabs';
 import { ReferenceErrors, Refusals } from '@/components/notes/CardReference';
 import { isCard } from '@/components/notes/cards';
 import { NoteList } from '@/components/notes/NoteList';
@@ -39,7 +39,16 @@ import { useRunsAsApp } from '@/lib/install';
 import { closePanels, goBack, showSpace, stepBack } from '@/lib/overlay';
 import { keyHint, useAppShortcut } from '@/lib/shortcuts';
 import { usePhoneWidth } from '@/lib/viewport';
-import type { NoteRow, SavedNote, SharedProps, ShownNote, ShownSpace, SpacePanel, SpacePerson } from '@/types';
+import type {
+    NoteRow,
+    SavedNote,
+    SharedProps,
+    ShownNote,
+    ShownSpace,
+    SpacePanel,
+    SpacePerson,
+    SpaceTab,
+} from '@/types';
 
 interface Props extends SharedProps {
     space: ShownSpace;
@@ -100,24 +109,36 @@ function focusSoon(selector: string) {
     window.requestAnimationFrame(() => document.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true }));
 }
 
-type View =
-    | { space: string; tab: 'board'; expanded: number[] }
-    | { space: string; tab: 'list'; filters: Filters }
-    | null;
+type View = { tab: 'board'; expanded: number[] } | { tab: 'list'; filters: Filters } | null;
+
+function viewOf(tab: SpaceTab): View {
+    if (tab === 'board') return { tab, expanded: [] };
+    if (tab === 'list') return { tab, filters: {} };
+    return null;
+}
+
 const SpaceView = createContext<{
     view: View;
     setView: (view: View) => void;
 } | null>(null);
 
 Space.layout = function SpaceLayout({ children }: { children: ReactNode }) {
-    const [view, setView] = useState<View>(null);
     const { person, space } = usePage<Props>().props;
     return (
-        <SpaceView value={{ view, setView }}>
-            <ReferenceErrors key={person?.id + ':' + space.id}>{children}</ReferenceErrors>
-        </SpaceView>
+        <Visit key={person?.id + ':' + space.id} initial={space.initial_view}>
+            {children}
+        </Visit>
     );
 };
+
+function Visit({ initial, children }: { initial: SpaceTab; children: ReactNode }) {
+    const [view, setView] = useState(() => viewOf(initial));
+    return (
+        <SpaceView value={{ view, setView }}>
+            <ReferenceErrors>{children}</ReferenceErrors>
+        </SpaceView>
+    );
+}
 
 export default function Space() {
     const { space, panel, community, person, notes, note, creating } = usePage<Props>().props;
@@ -137,20 +158,16 @@ export default function Space() {
         showSpace(base, null);
         setProblem('unanswered');
     });
-    const { view, setView } = useContext(SpaceView)!;
+    const { view: current, setView } = useContext(SpaceView)!;
     const [draft, setDraft] = useCardDraft(person?.id, space.id);
-    const current = view?.space === space.id ? view : null;
     const tab = current?.tab ?? 'notes';
     const filters = current?.tab === 'list' ? current.filters : {};
     const activeFilters =
         filters.state && !space.states.some((s) => String(s.id) === filters.state)
             ? { ...filters, state: undefined }
             : filters;
-    function selectView(next: 'notes' | 'board' | 'list') {
-        if (next === tab) return;
-        if (next === 'notes') setView(null);
-        else if (next === 'board') setView({ space: space.id, tab: next, expanded: [] });
-        else setView({ space: space.id, tab: next, filters: {} });
+    function selectView(next: SpaceTab) {
+        if (next !== tab) setView(viewOf(next));
     }
 
     const poll = usePoll(POLL_MS, { only: ['space', 'notes', 'note'] }, { background: 'pause' });
@@ -419,19 +436,8 @@ export default function Space() {
             <div className="flex min-h-0 flex-1 max-md:min-h-80">
                 <div className={cn('flex min-h-0 min-w-0 flex-col', reading ? 'contents' : '@container flex-1')}>
                     {!reading && (
-                        <div className="flex flex-none flex-wrap items-center gap-x-4 px-7 py-3 max-md:px-4 @max-[900px]:gap-x-2 @max-[900px]:py-2">
-                            <Tabs
-                                segmented
-                                label={space.name}
-                                controls="space-view"
-                                tabs={[
-                                    { id: 'notes', label: copy.notes, icon: 'notes' },
-                                    { id: 'board', label: copy.board, icon: 'board' },
-                                    { id: 'list', label: copy.list, icon: 'list' },
-                                ]}
-                                selected={tab}
-                                onSelect={selectView}
-                            />
+                        <div className="flex flex-none flex-wrap items-center gap-x-4 px-7 py-3 max-md:px-4 @max-[900px]:gap-x-2 @max-[900px]:py-2 @max-[22rem]:gap-x-1 @max-[22rem]:px-2">
+                            <SpaceTabs space={space} selected={tab} onSelect={selectView} />
                             {current?.tab === 'list' && (
                                 <CardFilters
                                     cards={cards}
@@ -441,7 +447,7 @@ export default function Space() {
                                 />
                             )}
                             {(notes.length > 0 || current) && (
-                                <div className="ml-auto max-[365px]:[&_button]:px-2 max-[365px]:[&_svg]:hidden">
+                                <div className="ml-auto @max-[25rem]:[&_button]:px-1 @max-[22rem]:[&_button]:text-[13px] @max-[25rem]:[&_svg]:hidden">
                                     {action}
                                 </div>
                             )}

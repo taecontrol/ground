@@ -13,6 +13,7 @@ test('a completed Space save keeps edits typed while it was in flight', async ()
     const root = createRoot(container);
     const space: ShownSpace = {
         id: 'operations',
+        initial_view: 'notes',
         name: 'Operations',
         purpose: null,
         visibility: 'open',

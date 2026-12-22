@@ -89,7 +89,6 @@ export function BrowseDialog({ browsing }: { browsing: Browsing }) {
                             <Link
                                 href={`/spaces/${space.id}`}
                                 as="button"
-                                prefetch
                                 className={cn(
                                     'group flex min-h-[70px] min-w-0 flex-1 items-center gap-3 rounded-button px-2 py-2.5',
                                     'text-left leading-[1.38] wrap-anywhere hover:bg-tint focus-visible:-outline-offset-2',

@@ -37,6 +37,7 @@ pub mod sign_in_options;
 pub mod space_columns;
 pub mod space_guide;
 pub mod space_history;
+pub mod space_initial_view;
 pub mod space_membership;
 pub mod space_people;
 pub mod space_states;

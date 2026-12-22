@@ -43,9 +43,15 @@ const plain = {
     assignee_has_access: true,
 };
 
-async function openSpace(tab: 'board' | 'list', notes: NoteRow[] = [note, plain], columns: CardState[] = states) {
+async function openSpace(
+    tab: 'board' | 'list' | null,
+    notes: NoteRow[] = [note, plain],
+    columns: CardState[] = states,
+    initial = 'notes',
+) {
     const space = {
         id: 'operations',
+        initial_view: initial,
         name: 'Operations',
         visibility: 'open',
         on_list: true,
@@ -68,6 +74,7 @@ async function openSpace(tab: 'board' | 'list', notes: NoteRow[] = [note, plain]
     await new Promise<void>((resolve) => {
         router.replace({ url: page.url, preserveState: true, props: page.props, onFinish: () => resolve() });
     });
+    if (!tab) return container;
     await expect.poll(() => container.querySelector('#' + tab)).toBeTruthy();
     flushSync(() => container.querySelector<HTMLButtonElement>('#' + tab)!.click());
     return container;
@@ -642,4 +649,25 @@ test('a card move rereads the Space when the server removed a column concurrentl
     await expect.poll(() => request.mock.calls.some(([config]) => config.method === 'get')).toBe(true);
     expect(container.querySelector('[data-column="3"] [data-card="14"]')).toBeTruthy();
     await expect.poll(() => container.querySelector('[role=alert]')?.textContent).toBe(en.unconfirmed);
+});
+
+test('the initial view applies on entry, while a temporary visit to Notes survives refresh', async () => {
+    const container = await openSpace(null, [note, plain], states, 'board');
+    const selected = () => container.querySelector('[role=tab][aria-selected=true]')?.id;
+    const visit = (id: string, initial_view: string) =>
+        new Promise<void>((resolve) =>
+            router.push({
+                url: '/spaces/' + id,
+                props: (props) => ({ ...props, space: { ...(props.space as ShownSpace), id, initial_view } }),
+                preserveState: true,
+                onFinish: () => resolve(),
+            }),
+        );
+    expect(selected()).toBe('board');
+    flushSync(() => container.querySelector<HTMLButtonElement>('#notes')!.click());
+    await visit('operations', 'list');
+    expect(selected()).toBe('notes');
+    await visit('calls', 'notes');
+    await visit('operations', 'list');
+    expect(selected()).toBe('list');
 });

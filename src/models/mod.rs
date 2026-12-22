@@ -30,7 +30,7 @@ pub use pairing_link::PairingLink;
 pub use passkey::Passkey;
 pub use person::{People, Person};
 pub use security_event::{SecurityActor, SecurityEvent, SecurityEventKind};
-pub use space::{ColumnCategory, Space, SpaceMember, SpacePurge, State, Visibility};
+pub use space::{ColumnCategory, Space, SpaceMember, SpacePurge, SpaceView, SpaceViewChoice, State, Visibility};
 pub use space_event::{Change, SpaceEvent, SpaceEventKind};
 pub use webauthn_ceremony::{CeremonyPurpose, WebauthnCeremony};
 mod credential;
