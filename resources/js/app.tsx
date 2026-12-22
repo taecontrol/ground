@@ -29,13 +29,14 @@ void createInertiaApp<SharedProps>({
 if (typeof document !== 'undefined') {
     watchInstallPrompt();
     watchPhoneGestures();
-    let path = window.location.pathname;
+    const address = (url: string) => url.split('#')[0];
+    let shown = window.location.pathname + window.location.search;
 
     router.on('navigate', (event) => {
         if (event.detail.page.component !== 'Setup') discardSetupDraft();
-        const next = event.detail.page.url.split(/[?#]/)[0];
-        if (next !== path) {
-            path = next;
+        const next = address(event.detail.page.url);
+        if (next !== shown) {
+            shown = next;
             window.requestAnimationFrame(() => {
                 const main = document.querySelector('main');
                 if (!main?.contains(document.activeElement)) {
@@ -43,6 +44,9 @@ if (typeof document !== 'undefined') {
                 }
             });
         }
+    });
+    router.on('clientVisit', (event) => {
+        shown = address(event.detail.page.url);
     });
 }
 
