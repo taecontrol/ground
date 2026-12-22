@@ -766,3 +766,29 @@ test('the Space menu changes the next visit independently of the active tab and 
     expect(request.mock.calls[2][0].data).toEqual({ view: 'notes' });
     await expect.poll(() => checked().length).toBe(0);
 });
+
+test('phone navigation does not intercept the initial view choices with enlarged text', async () => {
+    const { innerWidth, innerHeight } = window;
+    const { style } = document.documentElement;
+    const original = style.fontSize;
+    onTestFinished(async () => {
+        style.fontSize = original;
+        await page.viewport(innerWidth, innerHeight);
+    });
+    await page.viewport(320, 568);
+    style.fontSize = '200%';
+    const container = await openSpace('board');
+    container.id = 'app';
+    flushSync(() => container.querySelector<HTMLButtonElement>('[aria-controls=space-menu]')!.click());
+    const choices = container.querySelectorAll<HTMLElement>('#space-menu [role=menuitemradio]');
+    expect(choices).toHaveLength(3);
+    for (const choice of choices) {
+        await expect
+            .poll(() => {
+                choice.scrollIntoView({ block: 'nearest' });
+                const box = choice.getBoundingClientRect();
+                return choice.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+            })
+            .toBe(true);
+    }
+});
