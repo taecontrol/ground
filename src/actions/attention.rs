@@ -101,7 +101,7 @@ impl Change {
         let (author_id, client, credential_id, at) = stamp;
         db::transaction(async |_| {
             let id = super::changes::attention(note, author_id, client, at, self.reply.is_some()).await?;
-            create!(AttentionRevision {
+            let revision = create!(AttentionRevision {
                 id,
                 note_id: note.id,
                 recipient_id: self.recipient_id,
@@ -123,7 +123,9 @@ impl Change {
                 credential_id,
                 created_at: at,
             })
-            .await
+            .await?;
+            super::notifications::announce(&revision).await?;
+            Ok(revision)
         })
         .await
     }

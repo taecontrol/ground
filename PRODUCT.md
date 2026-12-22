@@ -200,7 +200,9 @@ Of what a person writes, the device keeps only the text that Ground has not save
 
 On Android, the installed app also appears in the phone's share menu. A person shares text, a link or files from another app and chooses a Space, and Ground saves them there as a note. The text is kept as it arrived, without reading Markdown in it. The device also holds what was shared until the person saves it, leaves without saving, shares something else or signs out.
 
-Ground sends no notifications, push or digests and shows no unread badges or counts.
+A person can turn on notifications in their account, on each device where they want them. Ground then tells them there when someone else requests their attention or assigns them a card. The notification says who needs them and how many notes wait in the Inbox, and it opens the note. It does not name the note, because a locked screen can show it. Later changes to the same request stay quiet. [Notifications end with the session](docs/adr/0023-notifications-end-with-the-session.md), so a person turns them on again after signing in. On an iPhone or an iPad they need the installed app.
+
+Where the system allows it, the installed app's icon shows how many notes wait in the Inbox. Ground sends no digests or email about activity, and its own screens show no unread badges or counts.
 
 Ground keeps two quiet counters to show whether the memory is used: when each note was last read, and, per Space, the searches that found nothing, which is a list of what to write next.
 
@@ -302,7 +304,7 @@ A company community needs more than version 1 gives: sign-in through the company
 
 ## Not in version 1
 
-- Notifications, push, or unread counts.
+- Digests, unread counts inside Ground, or notifications about anything other than a request or an assignment.
 - Approvals or review steps before a write.
 - Nested Spaces.
 - Card fields other than state, assignee, due date, and external reference, and fields that a Space defines.

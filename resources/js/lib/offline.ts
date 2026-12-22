@@ -40,11 +40,13 @@ export function openWhatWasAsked() {
     }
 }
 
+export async function keepWorker(version: string | null) {
+    if (import.meta.env.PROD) await navigator.serviceWorker.register(`/sw.js?${version}`);
+}
+
 export function useOfflineScreen() {
     const { version } = usePage<SharedProps>();
     useEffect(() => {
-        if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-            navigator.serviceWorker.register(`/sw.js?${version}`).catch(() => {});
-        }
+        if ('serviceWorker' in navigator) void keepWorker(version).catch(() => {});
     }, [version]);
 }

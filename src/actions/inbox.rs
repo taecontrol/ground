@@ -22,6 +22,8 @@ pub struct OpenInbox {
 
 pub struct OpenHome;
 
+pub struct CountWaiting;
+
 pub struct Home {
     pub is_admin: bool,
     pub alone: bool,
@@ -156,6 +158,21 @@ impl Operation for OpenInbox {
 
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<Inbox> {
         open_inbox(&permit, self.number, self.later).await
+    }
+}
+
+pub(super) fn waiting<O>(permit: &Permit<O>) -> db::Builder {
+    list_inbox::open(permit.actor().member_id)
+        .filter(col("n.space_id").is_in(permit.readable_spaces()))
+        .filter(col("ar.snoozed_until").is_null() | col("ar.snoozed_until").le(today()))
+}
+
+impl Operation for CountWaiting {
+    type Output = u64;
+    const RULE: Rule = Rule::Anyone;
+
+    async fn perform(self, permit: Permit<Self>) -> laravel::Result<u64> {
+        waiting(&permit).count().await
     }
 }
 

@@ -19,7 +19,7 @@ The riskiest thing a pull request touches sets its level. When you are not sure,
 - Community isolation.
 - The request boundary: trusted proxies and hosts, cookie attributes, CSRF, rate limits, security headers, and the application key.
 - Data that can be lost: a migration that changes or drops data that exists in production, imports, purge, and anything that removes versions or the record of who wrote what.
-- Data that leaves: outbound webhooks and exports.
+- Data that leaves: outbound webhooks, notifications, and exports.
 - Production: its variables, secrets, domain, database, and the build, deploy, and start commands.
 - A check that gets looser: skipping, weakening, or removing a test, a lint, or a CI job.
 - The rules: this file, `AGENTS.md`, the ADRs, and `PRODUCT.md`.

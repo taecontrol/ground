@@ -14,7 +14,7 @@ The same code serves one person with their agents, a small group, and a company 
 - Spaces are flat. Never add nesting, inheritance, or sub-Spaces.
 - In v1, agents write directly and people can correct everything. Add approval or review steps only when the project owner decides that real use needs them.
 - People and agents are both members. An agent has an owner, reaches only the Spaces it was added to, and never reaches more than its owner can at that moment.
-- Ground interrupts nobody. Do not add notifications, push, digests, or unread counts. Machines that want to react to changes use the outbound webhooks.
+- Ground interrupts a person only when someone else requests their attention or assigns them a card, and only on a device where they turned notifications on. The installed app's icon counts the notes that wait in their Inbox. Do not add other notifications, digests, or unread counts. Machines that want to react to changes use the outbound webhooks.
 - Keep the core small. Version 1 has no modules or plugins.
 - When two designs are both valid, choose the one that grants less by default and fails closed. This applies to access, not to what people may do with records they can already reach.
 

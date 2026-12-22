@@ -53,26 +53,30 @@ pub(crate) struct Receiver {
     key: String,
 }
 
+pub(super) async fn connect(url: &Url) -> Option<Client> {
+    let mut builder = Client::builder()
+        .https_only(true)
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
+        .timeout(Duration::from_secs(5));
+    if let Some(domain) = url.domain() {
+        let lookup = tokio::net::lookup_host((domain, url.port_or_known_default()?));
+        let socket = tokio::time::timeout(Duration::from_secs(3), lookup)
+            .await
+            .ok()?
+            .ok()?
+            .find(|address| public(address.ip()))?;
+        builder = builder.resolve(domain, socket);
+    }
+    builder.build().ok()
+}
+
 impl Destination {
     pub async fn resolve(self) -> Option<Receiver> {
         let url = address(&self.url)?;
-        let mut builder = Client::builder()
-            .https_only(true)
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never())
-            .timeout(Duration::from_secs(5));
-        if let Some(domain) = url.domain() {
-            let lookup = tokio::net::lookup_host((domain, url.port_or_known_default()?));
-            let socket = tokio::time::timeout(Duration::from_secs(3), lookup)
-                .await
-                .ok()?
-                .ok()?
-                .find(|address| public(address.ip()))?;
-            builder = builder.resolve(domain, socket);
-        }
         Some(Receiver {
-            client: builder.build().ok()?,
+            client: connect(&url).await?,
             url,
             key: self.key,
         })

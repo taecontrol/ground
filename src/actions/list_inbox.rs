@@ -77,11 +77,16 @@ pub(super) async fn run(permit: AgentPermit, args: &Value, result: Value) -> lar
     Ok(result)
 }
 
-pub(super) fn current(recipient: i64, spaces: Vec<Uuid>) -> db::Builder {
+pub(super) fn open(recipient: i64) -> db::Builder {
     AttentionRevision::current()
         .join("notes as n", col("n.id").eq(col("ar.note_id")))
         .filter(col("ar.recipient_id").eq(recipient) & col("ar.active").eq(true))
-        .filter(col("n.trashed_at").is_null() & col("n.space_id").is_in(spaces))
+        .filter(col("n.trashed_at").is_null())
+}
+
+pub(super) fn current(recipient: i64, spaces: Vec<Uuid>) -> db::Builder {
+    open(recipient)
+        .filter(col("n.space_id").is_in(spaces))
         .select([
             "n.space_id as space",
             "n.number",

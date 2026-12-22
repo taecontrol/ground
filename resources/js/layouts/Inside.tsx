@@ -15,6 +15,7 @@ import { cn } from '@/lib/cn';
 import { useHistoryOf } from '@/lib/history';
 import { useLostVisit } from '@/lib/lostVisit';
 import { takeArrival } from '@/lib/motion';
+import { useNotifications } from '@/lib/notifications';
 import { useOfflineScreen } from '@/lib/offline';
 import { useAppShortcut, useModifierHeld } from '@/lib/shortcuts';
 import { useSystemBars } from '@/lib/systemBars';
@@ -38,6 +39,7 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
     useHistoryOf(`${person?.id}:${admin ? 'admin' : 'person'}:${(spaces ?? []).map((space) => space.id).join()}`);
     useSystemBars();
     useOfflineScreen();
+    useNotifications();
     const main = useRef<HTMLElement>(null);
     const reader = person?.id;
 

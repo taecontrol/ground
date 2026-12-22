@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { send, refresh } from '@/lib/api';
+import { showWaiting } from '@/lib/notifications';
 import type { InboxRow, CardState, ShownNote } from '@/types';
 import { returnDate, failure, writeRequest, type Action, type Failure } from './requests';
 
@@ -65,6 +66,10 @@ export function useInbox(person: number, initial?: Inbox) {
         }
     }
     const [problem, report] = useState<Failure & { number: number }>();
+    const waiting = data?.rows.length;
+    useEffect(() => {
+        if (waiting !== undefined) showWaiting(waiting);
+    }, [waiting]);
     const visible = data && (query.later ? [...data.snoozed, ...data.rows] : data.rows);
     const selected =
         visible?.find((row) => row.number === query.number) ??

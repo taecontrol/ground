@@ -1,5 +1,6 @@
 import { Head, usePage } from '@inertiajs/react';
 import { useState } from 'react';
+import { Notifications } from '@/components/account/Notifications';
 import { SecurityHistory } from '@/components/account/SecurityHistory';
 import { Standstill } from '@/components/outside/Standstill';
 import { Passkeys } from '@/components/passkeys/Passkeys';
@@ -13,6 +14,7 @@ import { Inside } from '@/layouts/Inside';
 import { Outside } from '@/layouts/Outside';
 import { reread, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { endNotifications } from '@/lib/notifications';
 import { forgetUnsaved } from '@/lib/unsaved';
 import { MemberWebhook } from '@/components/MemberWebhook';
 import type { Webhook, Keyring, ListedSecurityEvent, SharedProps, Standing } from '@/types';
@@ -37,6 +39,7 @@ export default function Account() {
         const reply = await send('delete', `/account/${person?.id}`);
         if (reply.ok) {
             forgetUnsaved();
+            endNotifications();
             setLeft(name);
             return;
         }
@@ -67,6 +70,7 @@ export default function Account() {
                     ]}
                 />
                 {person && <MemberWebhook member={person.id} hook={webhook} />}
+                <Notifications />
                 <Passkeys passkeys={passkeys} link={link} reload={SECURITY} />
                 <SecurityHistory events={history} />
                 {!standing.alone && (

@@ -21,6 +21,7 @@ mod list_inbox;
 mod list_spaces;
 pub mod membership;
 pub mod notes;
+pub mod notifications;
 pub mod pairing;
 pub mod passkeys;
 mod read_note;

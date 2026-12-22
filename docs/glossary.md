@@ -60,6 +60,8 @@ An **attention request** is what one recipient needs to consider on a note. Each
 
 The **Inbox** shows the notes that need one member's attention now. To **process** a note is to clear that member's request. To **snooze** it is to hide it from that Inbox until a chosen date.
 
+A **notification** tells a person, on a device they chose, that someone else requests their attention or assigned them a card. It names who asks and never the note.
+
 A **proposal** is the exact action and content a member is asked to decide on.
 
 A **reply** is a brief answer to the request as the member saw it. It clears the request and stays with it in the note's history.

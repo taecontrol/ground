@@ -18,7 +18,14 @@ impl Locale {
             .unwrap_or_else(|| Locale::preferred(request.header("accept-language").unwrap_or_default()))
     }
 
-    fn from_tag(tag: &str) -> Option<Locale> {
+    pub fn tag(self) -> &'static str {
+        match self {
+            Locale::En => "en",
+            Locale::Es => "es",
+        }
+    }
+
+    pub fn from_tag(tag: &str) -> Option<Locale> {
         let language = tag.split(['-', '_']).next()?.trim().to_ascii_lowercase();
 
         match language.as_str() {
