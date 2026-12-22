@@ -1,6 +1,8 @@
 import '../../resources/css/app.css';
 import { router } from '@inertiajs/react';
 import { beforeEach, expect, onTestFinished, test, vi } from 'vite-plus/test';
+import { page } from 'vite-plus/test/browser';
+import { CreateDialog } from '@/components/spaces/CreateDialog';
 import { Inside } from '@/layouts/Inside';
 import { receiveLaunches } from '@/lib/launches';
 import { renderPage } from './render';
@@ -103,19 +105,32 @@ test('a link that reaches the open app shows its page, and the icon only brings 
     expect(visit).toHaveBeenCalledWith('/notes/12');
 });
 
-test('a link waits until the person finishes what they are writing in a dialog', async () => {
+test('a link waits while the Space being created would be lost, on either step', async () => {
     const launch = receiver();
-    const dialog = document.body.appendChild(document.createElement('dialog'));
-    onTestFinished(() => dialog.remove());
-    const field = dialog.appendChild(document.createElement('input'));
-    dialog.showModal();
+    const { show } = renderPage(<CreateDialog community="Acme" />, '/spaces/new', {
+        browsing: { spaces: [] },
+    });
     launch({ targetURL: `${window.location.origin}/notes/12` });
     expect(visit).toHaveBeenCalledWith('/notes/12');
 
     visit.mockClear();
-    field.value = 'Member onboarding';
+    await page.getByLabelText('Name').fill('Member onboarding');
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await page.getByRole('radio').first().click();
     launch({ targetURL: `${window.location.origin}/notes/13` });
     expect(visit).not.toHaveBeenCalled();
-    dialog.close();
+    show(null);
     await expect.poll(() => visit.mock.calls).toEqual([['/notes/13']]);
+});
+
+test('a link opens over a search, which keeps nothing the person wrote', async () => {
+    const launch = receiver();
+    const dialog = document.body.appendChild(document.createElement('dialog'));
+    onTestFinished(() => dialog.remove());
+    const field = dialog.appendChild(document.createElement('input'));
+    field.setAttribute('role', 'combobox');
+    dialog.showModal();
+    await page.elementLocator(field).fill('quote');
+    launch({ targetURL: `${window.location.origin}/notes/12` });
+    expect(visit).toHaveBeenCalledWith('/notes/12');
 });
