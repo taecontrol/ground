@@ -478,3 +478,28 @@ test('Inbox renders initial page data without an immediate fetch and refreshes o
     document.dispatchEvent(new Event('visibilitychange'));
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
 });
+
+test('on a computer an address selects its request and leaves the list address', async () => {
+    await page.viewport(1200, 800);
+    const { row, note } = printing(306);
+    const asked = { ...row, number: 307, message: 'Approve the second price?' };
+    vi.mocked(send).mockImplementation(async (_, path) => ({
+        ok: true,
+        status: 200,
+        body: {
+            person: 1,
+            today: '2027-01-01',
+            rows: [row, asked],
+            snoozed: [],
+            note: { ...note, number: path.includes('307') ? 307 : row.number, can_write: false },
+        },
+    }));
+    window.history.pushState(window.history.state ?? {}, '', '/?note=307');
+    const { container, opened } = renderPage(<Inbox person={1}>{null}</Inbox>, '/?note=307');
+    await opened;
+    await vi.waitFor(() =>
+        expect(container.querySelector('[aria-current]')?.textContent).toContain('Approve the second price?'),
+    );
+    await vi.waitFor(() => expect(window.location.search).toBe(''));
+    expect(container.querySelector('[aria-current]')?.textContent).toContain('Approve the second price?');
+});
