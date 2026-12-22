@@ -1,9 +1,12 @@
+import { usePage } from '@inertiajs/react';
 import { page, userEvent } from 'vite-plus/test/browser';
 import { Inbox } from '@/components/inbox/Inbox';
 import type { Inbox as InboxData } from '@/components/inbox/useInbox';
 import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { useInbox } from '@/components/inbox/useInbox';
 import { send } from '@/lib/api';
+import { remember } from '@/lib/seen';
+import type { SharedProps } from '@/types';
 import { render, renderPage } from './render';
 
 vi.mock('@/lib/api', () => ({ send: vi.fn(), refresh: vi.fn() }));
@@ -76,6 +79,36 @@ test('a lost snooze response still opens the next current note without waiting f
     await vi.waitFor(() => expect(container.querySelector('output')?.textContent).toBe('Quote'));
     container.querySelector('button')!.click();
     await vi.waitFor(() => expect(container.querySelector('output')?.textContent).toBe('Review cover'));
+});
+
+function Waiting() {
+    const { provisional } = usePage<SharedProps>().props;
+    const { data, act, retry } = useInbox(1, undefined, provisional);
+    return (
+        <>
+            <button type="button" onClick={() => act('clear')} />
+            <button type="button" onClick={retry} />
+            <output>{data?.rows.map((row) => row.number).join()}</output>
+        </>
+    );
+}
+
+test.each([
+    ['handling a request', 0],
+    ['replying to a request', 1],
+])('%s while the screen waits reads the list again', async (_, button) => {
+    const row = { number: 42, revision: 1, until: null };
+    const inbox = { person: 1, today: '2027-01-01', snoozed: [], note: null };
+    remember('/inbox', { ...inbox, rows: [row, { ...row, number: 43 }] });
+    vi.mocked(send)
+        .mockReset()
+        .mockResolvedValue({ ok: true, status: 200, body: { ...inbox, rows: [{ ...row, number: 43 }] } });
+    const { container, opened } = renderPage(<Waiting />, '/', { provisional: true });
+    await opened;
+    expect(container.querySelector('output')?.textContent).toBe('42,43');
+    expect(send).not.toHaveBeenCalled();
+    container.querySelectorAll('button')[button].click();
+    await vi.waitFor(() => expect(container.querySelector('output')?.textContent).toBe('43'));
 });
 
 test('returning a snoozed request on a phone focuses its row when the list reappears', async () => {

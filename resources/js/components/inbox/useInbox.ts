@@ -99,8 +99,9 @@ export function useInbox(person: number, initial?: Inbox, awaited = false) {
         visible?.[0];
 
     const reload = useCallback(() => {
+        if (awaited) settleScreen();
         setQuery((current) => ({ number: current.number ?? selected?.number, later: current.later }));
-    }, [selected?.number]);
+    }, [selected?.number, awaited]);
 
     const receive = useEffectEvent((fresh: Inbox | null | undefined) => {
         if (fresh === undefined && data && data.note?.number === selected?.number) return;
