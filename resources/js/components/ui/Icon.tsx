@@ -53,7 +53,6 @@ const paths = {
             <path d="M5 20v-1.5a7.3 5 0 0 1 14 0V20" />
         </>
     ),
-    pin: <path transform="rotate(36 12 12)" d="M6 3h12l-2 3v5l3 3v1H5v-1l3-3V6zM12 15v7" />,
     expand: <path d="m6 9 6 6 6-6" />,
     arrows: <path d="m8 9 4-4 4 4m0 6-4 4-4-4" />,
     grip: <path strokeLinecap="round" strokeWidth="3.2" d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" />,

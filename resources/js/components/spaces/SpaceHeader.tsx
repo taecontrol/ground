@@ -7,6 +7,7 @@ import { cn } from '@/lib/cn';
 import { stepBack } from '@/lib/overlay';
 import type { ShownSpace, SpacePanel } from '@/types';
 import { Access } from './Access';
+import { InitialView } from './SpaceTabs';
 
 interface Props {
     space: ShownSpace;
@@ -100,9 +101,11 @@ function SpaceMenu({
     const { copy } = useLocale();
 
     return (
-        <Menu id="space-menu" label={copy.spaceMenu} opens="menu">
-            {(choose) => (
+        <Menu id="space-menu" label={copy.spaceMenu} opens="menu" floating="bottom-end">
+            {(choose, close) => (
                 <>
+                    <InitialView space={space} close={close} />
+                    <MenuDivider />
                     {(space.on_list || space.can_keep) && (
                         <MenuAction icon="settings" onClick={choose(onSettings)}>
                             {copy.spaceSettings}
