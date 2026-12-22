@@ -38,7 +38,7 @@ export function useWork(person: number, initial?: Work, awaited = false) {
         if (data) remember(CARDS, data);
     }, [data]);
     const [prev, setPrev] = useState(seeded);
-    const [delivered, setDelivered] = useState(seeded !== undefined);
+    const [delivered, setDelivered] = useState(data !== undefined);
     if (prev !== seeded) {
         setPrev(seeded);
         if (seeded) {

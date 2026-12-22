@@ -1,5 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { earlierPaths } from '@/lib/history';
+import { loseScreen, screenFound } from '@/lib/lostVisit';
 import type { Browsing, SharedProps, SpacePanel } from '@/types';
 
 const DIALOG = /^\/spaces(\/(new|unattended|deleted(\/[^/]+)?))?$/;
@@ -27,6 +28,18 @@ const PANEL_PATHS: Record<SpacePanel, string> = {
 
 export const unasked = { creating: undefined, opening: undefined, provisional: undefined };
 
+function loadSpace(): void {
+    screenFound();
+    router.reload({
+        only: ['space', 'notes', 'panel'],
+        async: true,
+        onNetworkError: () => {
+            loseScreen(loadSpace, true);
+            return false;
+        },
+    });
+}
+
 export function showSpace(
     base: string,
     panel: SpacePanel | null,
@@ -41,7 +54,7 @@ export function showSpace(
         props: (props) => ({ ...props, ...known(props), panel, note: null, ...unasked }),
         onSuccess: () => {
             shown?.();
-            router.reload({ only: ['space', 'notes', 'panel'], async: true });
+            loadSpace();
         },
     });
 }

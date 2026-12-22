@@ -462,11 +462,18 @@ test('Inbox renders initial page data without an immediate fetch and refreshes o
             state: note.states[0],
         },
     };
-    const { container } = renderPage(
+    const { container, show } = renderPage(
         <Inbox person={1} initial={initial}>
             {null}
         </Inbox>,
         '/',
+    );
+    expect(container.textContent).toContain('Quote');
+    expect(send).not.toHaveBeenCalled();
+    show(
+        <Inbox key="returned" person={1}>
+            {null}
+        </Inbox>,
     );
     expect(container.textContent).toContain('Quote');
     expect(send).not.toHaveBeenCalled();

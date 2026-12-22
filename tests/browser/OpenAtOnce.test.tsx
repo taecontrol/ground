@@ -1,7 +1,7 @@
 import { App, http, router, usePage } from '@inertiajs/react';
 import { beforeAll, beforeEach, expect, test, vi } from 'vite-plus/test';
 import { useLostVisit } from '@/lib/lostVisit';
-import { openScreensAtOnce } from '@/lib/openAtOnce';
+import { openScreensAtOnce, settleScreen } from '@/lib/openAtOnce';
 import type { SharedProps } from '@/types';
 import { render } from './render';
 
@@ -51,7 +51,7 @@ function Screen() {
 
     return (
         <>
-            <p>{`${component} ${url} ${props.text ?? 'blank'}`}</p>
+            <p data-waiting={props.provisional}>{`${component} ${url} ${props.text ?? 'blank'}`}</p>
             {lost && (
                 <button type="button" onClick={lost.retry}>
                     {lost.offline ? 'Offline' : 'Failed'}
@@ -72,6 +72,7 @@ async function start() {
     router.visit('/about', { fresh: true });
     await expect.poll(() => request.mock.calls.some(([{ url }]) => url === '/people')).toBe(true);
     const shown = () => container.querySelector('p')!.textContent;
+    const waiting = () => container.querySelector('p')!.hasAttribute('data-waiting');
     const notice = () => container.querySelector('button');
     const answer = (path: string) =>
         held
@@ -81,7 +82,7 @@ async function start() {
             )[0]
             .answer();
 
-    return { shown, notice, answer };
+    return { shown, waiting, notice, answer };
 }
 
 async function rememberWork() {
@@ -154,14 +155,44 @@ test('a screen the person can no longer reach is replaced and forgotten', async 
 });
 
 test('going back shows the screen at once and asks the server for it again', async () => {
-    const { shown, answer } = await rememberWork();
+    const { shown, waiting, answer } = await rememberWork();
     slow = true;
     served['/work'] = { status: 404, props: { text: 'not found' } };
     window.history.back();
     await expect.poll(shown).toBe('Work /work first cards');
+    await expect.poll(waiting).toBe(true);
     await expect.poll(() => held.length).toBe(1);
     answer('/work');
     await expect.poll(shown).toBe('Error /work not found');
+});
+
+test('a note created here opens later as any other note', async () => {
+    const { shown } = await rememberWork();
+    const note = { number: 7 };
+    router.push({
+        url: '/notes/7',
+        component: 'Space',
+        props: { ...shared(), text: 'draft', note, creating: 'draft' },
+    });
+    await expect.poll(shown).toBe('Space /notes/7 draft');
+    served['/notes/7'] = { component: 'Space', props: { text: 'saved', note } };
+    router.visit('/people');
+    await expect.poll(shown).toBe('People /people members');
+    window.history.back();
+    await expect.poll(shown).toBe('Space /notes/7 saved');
+});
+
+test('what the person does while a screen waits is not undone by the older answer', async () => {
+    const { shown, waiting } = await rememberWork();
+    slow = true;
+    router.visit('/work');
+    await expect.poll(() => held.length).toBe(1);
+    settleScreen();
+    await expect.poll(waiting).toBe(false);
+    served['/work'] = { component: 'Work', props: { text: 'older cards' } };
+    held[0].answer();
+    await new Promise((resolve) => window.setTimeout(resolve, 100));
+    expect(shown()).toBe('Work /work first cards');
 });
 
 test('going back to a screen with a card open asks for it again too', async () => {

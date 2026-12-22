@@ -233,6 +233,9 @@ test('Work renders initial page data without an immediate fetch and refreshes on
     show(<WorkList person={1} />);
     expect(container.querySelectorAll('li')).toHaveLength(3);
     expect(send).not.toHaveBeenCalled();
+    show(<WorkList key="returned" person={1} />);
+    expect(container.querySelectorAll('li')).toHaveLength(3);
+    expect(send).not.toHaveBeenCalled();
     vi.mocked(send).mockResolvedValue({ ok: true, status: 200, body: { person: 1, spaces, rows: rows.slice(0, 1) } });
     document.dispatchEvent(new Event('visibilitychange'));
     await vi.waitFor(() => expect(container.querySelectorAll('li')).toHaveLength(1));

@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { loadNoteReader } from '@/components/notes/reader';
 import { send } from '@/lib/api';
 import { loseScreen, screenFound } from '@/lib/lostVisit';
+import { unasked } from '@/lib/overlay';
 import { forget, forgetSeen, recall, remember } from '@/lib/seen';
 import type { NoteRow, SharedProps, ShownSpace } from '@/types';
 
@@ -27,9 +28,7 @@ let viewer: number | null = null;
 let admin = false;
 let version: string | null = null;
 let refreshing = false;
-let shownPath = '';
 
-const pathOf = (url: string) => url.split(/[?#]/)[0];
 const screenAt = (path: string) => SCREENS.find(([at]) => at.test(path))?.[1];
 
 function isAdmin(props: SharedProps): boolean | undefined {
@@ -48,10 +47,10 @@ function follow({ component, url, version: served, props }: Page) {
         viewer = person;
         if (person !== null) void getReady(person, shown.spaces ?? []);
     }
-    const path = pathOf(url);
+    const path = url.split(/[?#]/)[0];
     if (shown.provisional || person === null) return;
     if (component !== screenAt(path)) forget(path);
-    else if (url === path) remember(path, shown);
+    else if (url === path) remember(path, { ...shown, creating: undefined });
 }
 
 async function loadScreens() {
@@ -119,6 +118,20 @@ function open(visit: Visit, component: string) {
     else router.push(shown);
 }
 
+function reopen() {
+    router.replace({
+        preserveState: true,
+        preserveScroll: true,
+        props: (props) => ({ ...props, creating: undefined, provisional: true }),
+        onSuccess: refresh,
+    });
+}
+
+export function settleScreen() {
+    router.cancelAll({ sync: false });
+    router.replace({ preserveState: true, preserveScroll: true, props: (props) => ({ ...props, ...unasked }) });
+}
+
 function refresh() {
     let answered = false;
     let offline = false;
@@ -147,11 +160,10 @@ function refresh() {
 
 export function openScreensAtOnce() {
     router.on('navigate', ({ detail: { page, type } }) => {
-        const path = pathOf(page.url);
-        const returned = path !== shownPath && page.component === screenAt(path) && !page.props.creating;
-        shownPath = path;
         follow(page);
-        if (type === 'history' && (returned || page.props.provisional)) refresh();
+        const unsaved = page.props.creating && !page.props.note;
+        if (type === 'history' && viewer !== null && SCREENS.some(([, name]) => name === page.component) && !unsaved)
+            reopen();
     });
     router.on('success', ({ detail: { page } }) => {
         follow(page);

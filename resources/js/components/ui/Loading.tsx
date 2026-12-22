@@ -73,7 +73,7 @@ function Inbox() {
 function Work() {
     return (
         <div>
-            <div className="-mt-0.5 mb-2 grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2 max-[365px]:grid-cols-1 md:hidden">
+            <div className="mb-2 grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2 max-[365px]:grid-cols-1 md:hidden">
                 <div className="h-11 rounded-button border border-rule" />
                 <div className="h-11 rounded-button border border-rule bg-tint" />
             </div>

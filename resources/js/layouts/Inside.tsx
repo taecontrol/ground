@@ -162,7 +162,7 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                         role="status"
                         className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+24px)] z-10 mx-auto flex w-fit items-center gap-2 rounded-field bg-ink px-4 py-2.5 text-left text-[15px] font-medium text-surface max-md:bottom-[calc(env(safe-area-inset-bottom)+76px)]"
                     >
-                        <span aria-hidden="true" className="size-2 rounded-full bg-amber" />
+                        <span aria-hidden="true" className="size-2 shrink-0 rounded-full bg-amber" />
                         {lost.offline ? copy.offline : copy.screenFailed}
                         {lost.retry && (
                             <Button

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react';
 import { send, refresh } from '@/lib/api';
 import { showWaiting } from '@/lib/notifications';
+import { settleScreen } from '@/lib/openAtOnce';
 import { recall, remember } from '@/lib/seen';
 import type { InboxRow, CardState, ShownNote } from '@/types';
 import { returnDate, failure, writeRequest, type Action, type Failure } from './requests';
@@ -69,7 +70,10 @@ export function useInbox(person: number, initial?: Inbox, awaited = false) {
     const [query, setQuery] = useState<Selection>(() =>
         seeded
             ? { number: seeded.note?.number, fetched: true }
-            : { number: data?.rows.find((row) => row.number === data.note?.number)?.number },
+            : {
+                  number: data?.rows.find((row) => row.number === data.note?.number)?.number,
+                  fetched: data !== undefined,
+              },
     );
     const [busy, setBusy] = useState(false);
     const [prev, setPrev] = useState(seeded);
@@ -179,6 +183,7 @@ export function useInbox(person: number, initial?: Inbox, awaited = false) {
         const next = data.rows[index + 1] ?? data.rows[index - 1];
         const date = typeof action === 'object' ? returnDate(action.until, data.today) : null;
         const target = { number: selected.until ? number : next?.number, later: !!selected.until && !!date };
+        if (awaited) settleScreen();
         setBusy(true);
         report(undefined);
         if (action !== 'clear') {

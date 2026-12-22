@@ -1,6 +1,7 @@
 import { IconButton } from '@/components/ui/IconButton';
 import { Bone, Loading } from '@/components/ui/Loading';
 import { fill, useLocale } from '@/i18n/locale';
+import { useLost } from '@/lib/lostVisit';
 
 interface Props {
     number: number;
@@ -12,9 +13,10 @@ interface Props {
 
 export function OpeningNote({ number, title, backLabel, onBack, onClose }: Props) {
     const { copy } = useLocale();
+    const lost = useLost()?.retry !== undefined;
 
     return (
-        <article aria-busy="true" className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+        <article aria-busy={!lost} className="@container flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="flex min-h-16 flex-none items-center gap-x-2 border-b border-rule px-6 py-2 text-[14px] @max-[580px]:min-h-14 @max-[580px]:gap-x-1 @max-[580px]:px-3 @max-[580px]:py-1">
                 <IconButton
                     icon="back"

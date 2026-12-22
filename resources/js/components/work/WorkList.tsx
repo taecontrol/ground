@@ -207,7 +207,7 @@ export function WorkList({ person, initial, awaited }: { person: number; initial
                     )}
                 </header>
                 {data === undefined ? (
-                    <Loading shape="work" />
+                    <Loading shape="work" className="max-md:-mt-0.5" />
                 ) : data === null ? (
                     <div className="mt-2 grid max-w-md justify-items-start gap-3">
                         <Message problem className="w-full">
