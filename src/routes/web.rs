@@ -8,8 +8,8 @@ use crate::http::handlers::{
     deleted_spaces, home, inbox, invites, join_passkey_options, joins, note_openings, note_search, note_versions,
     notes, offline, own_spaces, pairing_links, pairing_passkey_options, pairings, passkey_options, passkeys, people,
     recoveries, recovery_passkey_options, recovery_requests, replies, sessions, setup_passkey_options, setup_requests,
-    sign_in_options, space_columns, space_guide, space_history, space_initial_view, space_membership, space_people,
-    space_states, space_trash, space_visibility, spaces, unattended_spaces, webhooks, work,
+    shares, sign_in_options, space_columns, space_guide, space_history, space_initial_view, space_membership,
+    space_people, space_states, space_trash, space_visibility, spaces, unattended_spaces, webhooks, work,
 };
 use crate::http::middleware::close_finished_setup;
 
@@ -18,6 +18,7 @@ pub fn routes(route: &mut Router) {
         route.get("/", home::show);
         route.get("/work", work::index);
         route.get("/work/cards", work::cards);
+        route.get("/share", shares::show);
         route.get("/inbox", inbox::index);
         route.post("/inbox/{number}", inbox::store);
         route.post("/inbox/{number}/reply", replies::store);

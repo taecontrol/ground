@@ -1,5 +1,7 @@
 const CACHE = `ground-offline-${self.location.search.slice(1)}`;
 const SCREEN = '/offline';
+const SHARED = 'ground-shared';
+const SHARE = '/share';
 
 async function keepOfflineScreen() {
     const screen = await fetch(SCREEN, { credentials: 'omit', cache: 'no-store' });
@@ -30,6 +32,13 @@ async function forgetEarlierScreens() {
     await Promise.all(earlier.map((name) => caches.delete(name)));
 }
 
+async function keepShared(request) {
+    const cache = await caches.open(SHARED);
+    await cache.put(SHARE, new Response(await request.formData()));
+
+    return Response.redirect(SHARE, 303);
+}
+
 function kept(request) {
     return caches.match(request, { cacheName: CACHE, ignoreVary: true });
 }
@@ -45,6 +54,11 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
     const { request } = event;
+    const { origin, pathname } = new URL(request.url);
+    if (request.method === 'POST' && request.mode === 'navigate' && pathname === SHARE) {
+        event.respondWith(keepShared(request));
+        return;
+    }
     if (request.method !== 'GET') {
         return;
     }
@@ -52,7 +66,6 @@ self.addEventListener('fetch', (event) => {
         event.respondWith(fetch(request).catch(async () => (await kept(SCREEN)) ?? Response.error()));
         return;
     }
-    const { origin, pathname } = new URL(request.url);
     if (origin === self.location.origin && pathname.startsWith('/build/')) {
         event.respondWith(kept(request).then((asset) => asset ?? fetch(request)));
     }

@@ -2,11 +2,10 @@ import { Link, usePage } from '@inertiajs/react';
 import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { RowText } from '@/components/ui/Row';
 import { useLocale } from '@/i18n/locale';
 import { forgetPlacesInSpaces, useKeptPlace } from '@/lib/keptPlace';
 import type { SharedProps } from '@/types';
-import { Access } from './Access';
+import { spaceRow, SpaceRowText } from './SpaceRow';
 
 export function OwnSpaces() {
     const { copy } = useLocale();
@@ -28,20 +27,8 @@ export function OwnSpaces() {
                 <ul className="mt-1.5 divide-y divide-rule/65">
                     {spaces.map((space) => (
                         <li key={space.id}>
-                            <Link
-                                href={`/spaces/${space.id}`}
-                                as="button"
-                                className="flex min-h-[60px] w-full items-center gap-3 rounded-button px-1 py-2.5 text-left leading-[1.38] wrap-anywhere hover:bg-tint focus-visible:-outline-offset-2"
-                            >
-                                <span className="inline-flex text-sub">
-                                    <Access compact visibility={space.visibility} />
-                                </span>
-                                <RowText title={space.name}>
-                                    {space.purpose && (
-                                        <span className="text-[14.5px] font-normal text-sub">{space.purpose}</span>
-                                    )}
-                                </RowText>
-                                <Icon name="next" className="size-4 text-sub" />
+                            <Link href={`/spaces/${space.id}`} as="button" className={spaceRow}>
+                                <SpaceRowText space={space} />
                             </Link>
                         </li>
                     ))}
