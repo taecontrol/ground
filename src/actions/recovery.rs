@@ -66,11 +66,16 @@ pub async fn request() -> laravel::Result<NewRequest> {
         })
         .await;
 
-        match created {
-            Ok(_) => return Ok(NewRequest { secret, reference }),
-            Err(error) if db::is_unique_violation(&error) => continue,
-            Err(error) => return Err(error),
+        if let Err(error) = created {
+            if !db::is_unique_violation(&error) {
+                return Err(error);
+            }
+            let existing = EnrolmentGrant::live(GrantKind::Recovery, Some(&secret)).await?;
+            if existing.and_then(|grant| grant.reference).as_ref() != Some(&reference) {
+                continue;
+            }
         }
+        return Ok(NewRequest { secret, reference });
     }
 }
 
