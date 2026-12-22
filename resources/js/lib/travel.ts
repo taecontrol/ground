@@ -24,15 +24,14 @@ export function useTravel(pane: RefObject<HTMLElement | null>, depth: number) {
         movedByPhone = false;
         if (from === null || from === depth || shown || !phone || !prefersMotion()) return;
         const start = from < depth ? STEP : -STEP;
-        pane.current?.animate(
-            [
-                { opacity: 0, translate: `${start}px 0` },
-                { opacity: 1, translate: '0 0' },
-            ],
-            {
-                duration: TRAVEL_MS,
-                easing: 'cubic-bezier(0.22, 0.8, 0.22, 1)',
-            },
-        );
+        for (const part of pane.current?.children ?? []) {
+            part.animate(
+                [
+                    { opacity: 0, translate: `${start}px 0` },
+                    { opacity: 1, translate: '0 0' },
+                ],
+                { duration: TRAVEL_MS, easing: 'cubic-bezier(0.22, 0.8, 0.22, 1)' },
+            );
+        }
     }, [depth, pane, phone]);
 }
