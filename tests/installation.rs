@@ -59,6 +59,33 @@ async fn the_shortcuts_of_the_app_icon_speak_the_language_of_the_person(app: App
 }
 
 #[laravel::test]
+async fn what_other_apps_share_opens_a_screen_for_members_only(app: Application) -> laravel::Result<()> {
+    let ana = support::community().await?;
+    let session = support::sign_in(&app, &ana).await;
+    let manifest = app.get("/app.webmanifest").await.assert_ok().json();
+    let target = &manifest["share_target"];
+    assert_eq!("POST", target["method"]);
+    assert_eq!("multipart/form-data", target["enctype"]);
+    let screen = target["action"].as_str().unwrap();
+
+    let refused = app.get(screen).await;
+    refused.assert_redirect_to("/sign-in");
+    app.get("/sign-in")
+        .with_cookies_from(&refused)
+        .await
+        .assert_inertia()
+        .equals("resume", screen);
+    app.get(screen)
+        .with_cookies_from(&session)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Share");
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn the_screen_a_device_keeps_names_nobody_even_with_a_session(app: Application) -> laravel::Result<()> {
     let ana = support::community().await?;
     let session = support::sign_in(&app, &ana).await;

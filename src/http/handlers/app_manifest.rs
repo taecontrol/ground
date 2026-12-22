@@ -25,6 +25,17 @@ pub async fn show(request: Request) -> laravel::Result<impl IntoResponse> {
         "display": "standalone",
         "display_override": ["window-controls-overlay", "standalone"],
         "launch_handler": { "client_mode": ["focus-existing", "auto"] },
+        "share_target": {
+            "action": "/share",
+            "method": "POST",
+            "enctype": "multipart/form-data",
+            "params": {
+                "title": "title",
+                "text": "text",
+                "url": "url",
+                "files": [{ "name": "files", "accept": ["*/*"] }],
+            },
+        },
         "background_color": ICON_FIELD,
         "icons": [
             { "src": "/icons/app-192.png", "sizes": "192x192", "type": "image/png" },

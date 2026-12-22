@@ -14,19 +14,10 @@ import Suggestion from '@tiptap/suggestion';
 import { useEffect, useRef } from 'react';
 import type { Copy } from '@/i18n/en';
 import { CitationPicker, Citations, redrawCitations, type Titles } from './citations';
+import { literalLine } from './literal';
 import { blocksFor, slashStore, type Block } from './slash';
 
 export type { Editor };
-
-const blockMarker = /^(#{1,6}(?=\s|$)|>|[-+](?=\s|$)|-(?=-{2,}\s*$)|=+(?=\s*$)|\d{1,9}(?=[.)](?:\s|$)))/;
-
-function literalLine(line: string): string {
-    if (/^[ \t]/.test(line)) {
-        return `&#${line.charCodeAt(0)};${line.slice(1)}`;
-    }
-
-    return line.replace(blockMarker, (marker: string) => (/\d/.test(marker) ? `${marker}\\` : `\\${marker}`));
-}
 
 const entity = (run: string) => run.replace(/[ \t]/g, (space) => `&#${space.charCodeAt(0)};`);
 

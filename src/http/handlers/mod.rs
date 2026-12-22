@@ -33,6 +33,7 @@ pub mod replies;
 pub mod sessions;
 pub mod setup_passkey_options;
 pub mod setup_requests;
+pub mod shares;
 pub mod sign_in_options;
 pub mod space_columns;
 pub mod space_guide;

@@ -198,6 +198,8 @@ A person can install Ground as an app on a phone or a computer from the account 
 
 The device keeps only text the person wrote that Ground has not saved yet, such as a note edited without a connection or a reply not sent. Ground offers it when the person returns, and deletes it from the device once it is saved, sent or discarded, or when the person signs out.
 
+On Android, the installed app also appears in the phone's share menu. A person shares text, a link or files from another app and chooses a Space, and Ground saves them there as a note. The text is kept as it arrived, without reading Markdown in it. The device holds what was shared until the person saves it or leaves that screen, or signs out.
+
 Ground sends no notifications, push or digests and shows no unread badges or counts.
 
 Ground keeps two quiet counters to show whether the memory is used: when each note was last read, and, per Space, the searches that found nothing, which is a list of what to write next.

@@ -1,3 +1,5 @@
+import { forgetShared } from './shared';
+
 interface Source {
     kept: (leaving: boolean) => unknown[];
     find: (items: unknown[]) => void;
@@ -60,6 +62,7 @@ function forgetHere() {
 
 export function forgetUnsaved() {
     forgetHere();
+    forgetShared();
     records().forEach((key) => localStorage.removeItem(key));
 }
 
