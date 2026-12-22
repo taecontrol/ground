@@ -30,6 +30,10 @@ pub struct TurnOn {
 
 pub struct TurnOff;
 
+pub struct WriteIn {
+    pub locale: Locale,
+}
+
 pub struct WriteNotification {
     pub revision: i64,
     pub locale: Locale,
@@ -88,7 +92,7 @@ impl Operation for TurnOn {
     async fn perform(self, permit: Permit<Self>) -> laravel::Result<()> {
         let person = permit.actor().member_id;
         let digest = secrets::digest(self.destination.endpoint());
-        let renewed = of_session(&permit).delete().await? > 0;
+        of_session(&permit).delete().await?;
         subscriptions()
             .filter(col("endpoint_digest").eq(&digest))
             .delete()
@@ -100,15 +104,13 @@ impl Operation for TurnOn {
                 sender_key:self.sender_key, locale:self.locale.tag(), created_at:permit.stamp().at()
             })
             .await?;
-        if !renewed {
-            SecurityEvent::by_person(
-                person,
-                SecurityEventKind::NotificationsOn,
-                person,
-                permit.stamp().client(),
-            )
-            .await?;
-        }
+        SecurityEvent::by_person(
+            person,
+            SecurityEventKind::NotificationsOn,
+            person,
+            permit.stamp().client(),
+        )
+        .await?;
         Ok(())
     }
 }
@@ -128,6 +130,18 @@ impl Operation for TurnOff {
             )
             .await?;
         }
+        Ok(())
+    }
+}
+
+impl Operation for WriteIn {
+    type Output = ();
+    const RULE: Rule = Rule::Anyone;
+
+    async fn perform(self, permit: Permit<Self>) -> laravel::Result<()> {
+        of_session(&permit)
+            .update(db::values! { locale: self.locale.tag() })
+            .await?;
         Ok(())
     }
 }
@@ -178,7 +192,8 @@ impl Operation for WriteNotification {
                     and source.action in ('requested','assigned') and source.author_id <> source.recipient_id
                     and not exists (select 1 from attention_revisions as closed
                         where closed.note_id = ar.note_id and closed.recipient_id = ar.recipient_id
-                        and closed.revision > source.revision and not closed.active))"
+                        and closed.revision > source.revision and not
+                            case source.action when 'assigned' then closed.assigned else closed.explicit end))"
             )
             .alias("asked")])
             .get::<(Option<i64>,)>()

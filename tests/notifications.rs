@@ -217,6 +217,57 @@ async fn a_notification_names_who_asks_and_how_many_notes_wait_but_not_the_note(
 }
 
 #[laravel::test]
+async fn an_assignment_taken_back_says_nothing_while_my_own_reminder_stays(app: Application) -> laravel::Result<()> {
+    let a = li_with_a_device(&app).await?;
+    let note = note(&app, &a.marta, &a.billing).await?;
+    let marta = note.created_by;
+    change(&note, a.li_id, a.li_id, 0, "saved").await?;
+    let mut assigned = Change {
+        recipient_id: a.li_id,
+        previous: 1,
+        action: "assigned",
+        assigned: true,
+        explicit: true,
+        ..Change::default()
+    };
+    let stamp = (marta, "web", None, laravel::now().timestamp());
+    let asked = assigned.record(&note, stamp).await?.id;
+    assert!(notification(asked).await?.is_some());
+
+    assigned = Change {
+        recipient_id: a.li_id,
+        previous: 2,
+        action: "unassigned",
+        explicit: true,
+        ..Change::default()
+    };
+    assigned.record(&note, stamp).await?;
+    assert_eq!(notification(asked).await?, None);
+    Ok(())
+}
+
+#[laravel::test]
+async fn changing_the_language_never_turns_a_device_on(app: Application) -> laravel::Result<()> {
+    let a = li_with_a_device(&app).await?;
+    let devices = async || {
+        db::table("push_subscriptions")
+            .select(["id", "locale"])
+            .get::<(i64, String)>()
+            .await
+    };
+    let before = devices().await?;
+    for viewer in [&a.li, &a.marta] {
+        app.put("/account/notifications/language")
+            .with_cookies_from(viewer)
+            .header("accept-language", "en")
+            .await
+            .assert_no_content();
+    }
+    assert_eq!(devices().await?, [(before[0].0, "en".to_owned())]);
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_notification_says_nothing_once_the_space_or_the_session_is_out_of_reach(
     app: Application,
 ) -> laravel::Result<()> {

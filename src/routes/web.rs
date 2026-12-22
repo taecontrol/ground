@@ -6,8 +6,8 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     account, admins, agents, attachments, cards, citable_notes, communities, confirmation_options, confirmations,
     deleted_spaces, home, inbox, invites, join_passkey_options, joins, note_openings, note_search, note_versions,
-    notes, notifications, offline, own_spaces, pairing_links, pairing_passkey_options, pairings, passkey_options,
-    passkeys, people, recoveries, recovery_passkey_options, recovery_requests, replies, sessions,
+    notes, notification_language, notifications, offline, own_spaces, pairing_links, pairing_passkey_options, pairings,
+    passkey_options, passkeys, people, recoveries, recovery_passkey_options, recovery_requests, replies, sessions,
     setup_passkey_options, setup_requests, shares, sign_in_options, space_columns, space_guide, space_history,
     space_initial_view, space_membership, space_people, space_states, space_trash, space_visibility, spaces,
     unattended_spaces, webhooks, work,
@@ -108,6 +108,7 @@ pub fn routes(route: &mut Router) {
         route.delete("/account/{person}", account::destroy);
         route.put("/account/notifications", notifications::update);
         route.delete("/account/notifications", notifications::destroy);
+        route.put("/account/notifications/language", notification_language::update);
 
         route.put("/account/passkeys/{passkey}", passkeys::update);
         route.delete("/account/passkeys/{passkey}", passkeys::destroy);

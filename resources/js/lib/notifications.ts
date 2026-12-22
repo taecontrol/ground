@@ -74,11 +74,6 @@ export function endNotifications() {
     void Promise.allSettled([closeNotifications(), unsubscribe()]);
 }
 
-async function renew() {
-    const held = await subscription();
-    if (held) await send('put', ADDRESS, deviceOf(held));
-}
-
 export function endNotificationsOnceSignedOut() {
     router.on('navigate', ({ detail: { page } }) => {
         const outside = page.component !== 'Offline' && page.component !== 'Error';
@@ -107,6 +102,6 @@ export function useNotifications() {
     useEffect(() => {
         if (told.current === locale) return;
         told.current = locale;
-        void renew().catch(() => {});
+        void send('put', `${ADDRESS}/language`);
     }, [locale]);
 }
