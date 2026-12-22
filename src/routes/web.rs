@@ -6,7 +6,7 @@ use laravel::prelude::*;
 use crate::http::handlers::{
     account, admins, agents, attachments, cards, citable_notes, communities, confirmation_options, confirmations,
     deleted_spaces, home, inbox, invites, join_passkey_options, joins, note_openings, note_search, note_versions,
-    notes, pairing_links, pairing_passkey_options, pairings, passkey_options, passkeys, people, recoveries,
+    notes, offline, pairing_links, pairing_passkey_options, pairings, passkey_options, passkeys, people, recoveries,
     recovery_passkey_options, recovery_requests, replies, sessions, setup_passkey_options, setup_requests,
     sign_in_options, space_columns, space_guide, space_history, space_membership, space_people, space_states,
     space_trash, space_visibility, spaces, unattended_spaces, webhooks, work,
@@ -151,6 +151,8 @@ pub fn routes(route: &mut Router) {
             .post("/recover/passkey-options", recovery_passkey_options::store)
             .middleware(Throttle::per_minute(30).bucket("recovery-passkey-options"));
     });
+
+    route.get("/offline", offline::show);
 
     route.get("/pair", pairings::create);
     route

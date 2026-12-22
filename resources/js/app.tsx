@@ -1,10 +1,13 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 import { LocaleProvider } from '@/i18n/locale';
+import { watchInstallPrompt } from '@/lib/install';
+import { openKeptScreen } from '@/lib/offline';
 import { discardSetupDraft } from '@/lib/setupDraft';
 import type { SharedProps } from '@/types';
 
 void createInertiaApp<SharedProps>({
+    page: typeof document === 'undefined' ? undefined : openKeptScreen(),
     serverHead: true,
     progress: {
         color: 'var(--color-blue)',
@@ -20,6 +23,7 @@ void createInertiaApp<SharedProps>({
 });
 
 if (typeof document !== 'undefined') {
+    watchInstallPrompt();
     let path = window.location.pathname;
 
     router.on('navigate', (event) => {

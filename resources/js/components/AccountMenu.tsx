@@ -1,11 +1,15 @@
 import { Link } from '@inertiajs/react';
 import { useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { ThemeSwitch } from '@/components/ThemeSwitch';
+import { InstallSteps } from '@/components/InstallSteps';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { pressable } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
+import { showInstallPrompt, useInstallOffer } from '@/lib/install';
+
+const menuItem = cn(pressable, 'w-full justify-start gap-[11px] p-[11px] text-[15px] font-medium hover:bg-hover');
 
 function MenuItem({
     icon,
@@ -13,11 +17,7 @@ function MenuItem({
     ...link
 }: { icon: IconName; children: ReactNode } & Omit<ComponentProps<typeof Link>, 'as' | 'className' | 'children'>) {
     return (
-        <Link
-            as="button"
-            className={cn(pressable, 'w-full justify-start gap-[11px] p-[11px] text-[15px] font-medium hover:bg-hover')}
-            {...link}
-        >
+        <Link as="button" className={menuItem} {...link}>
             <Icon name={icon} className="text-sub" />
             {children}
         </Link>
@@ -26,7 +26,9 @@ function MenuItem({
 
 export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean }) {
     const { copy } = useLocale();
+    const offer = useInstallOffer();
     const [open, setOpen] = useState(false);
+    const [steps, setSteps] = useState<'phone' | 'mac' | null>(null);
     const account = useRef<HTMLDivElement>(null);
     const profile = useRef<HTMLButtonElement>(null);
 
@@ -54,6 +56,16 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
             document.removeEventListener('keydown', closeOnEscape);
         };
     }, [open]);
+
+    function install() {
+        profile.current?.focus();
+        setOpen(false);
+        if (offer === 'prompt') {
+            showInstallPrompt();
+        } else {
+            setSteps(offer);
+        }
+    }
 
     return (
         <div
@@ -99,7 +111,7 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
             <div
                 id="account-menu"
                 className={cn(
-                    'absolute bottom-full left-0 z-2 max-h-[calc(100dvh-90px)] w-[282px] max-w-[calc(100vw-20px)] overflow-y-auto rounded-[19px] border border-edge bg-raised p-1.5',
+                    'absolute bottom-full left-0 z-2 max-h-[calc(100dvh-90px-env(safe-area-inset-top)-env(safe-area-inset-bottom))] w-[282px] max-w-[calc(100vw-20px)] overflow-y-auto rounded-[19px] border border-edge bg-raised p-1.5',
                     'shadow-[0_8px_26px_#152a501c,0_2px_4px_#182b4710]',
                     'max-md:top-[calc(100%+6px)] max-md:right-0 max-md:bottom-auto max-md:left-auto',
                     open && 'motion-safe:animate-[open_150ms_both]',
@@ -112,6 +124,12 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
                 <MenuItem icon="info" href="/about" prefetch onClick={() => setOpen(false)}>
                     {copy.about}
                 </MenuItem>
+                {offer && (
+                    <button type="button" className={menuItem} onClick={install}>
+                        <Icon name="download" className="text-sub" />
+                        {copy.install}
+                    </button>
+                )}
                 <div className="my-[3px] flex items-center justify-between gap-3 border-y border-rule px-1 py-[9px]">
                     <LanguageSwitch surface="inside" />
                     <ThemeSwitch />
@@ -120,6 +138,7 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
                     {copy.signOut}
                 </MenuItem>
             </div>
+            {steps && <InstallSteps on={steps} onClose={() => setSteps(null)} />}
         </div>
     );
 }

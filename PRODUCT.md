@@ -61,7 +61,7 @@ OS and Nook stay in use until Ground imports their data (see [Export and import]
 
 A **community** is one Ground installation at one URL, such as a person, a pair of partners, or a company. It has its own members, Spaces, data, and MCP server. MCP, the Model Context Protocol, is the standard way AI agents call tools on a server. Nothing crosses from one community to another, and no tool takes a community argument.
 
-A person who belongs to several communities opens each one at its own address, in its own browser tab. Version 1 has no switcher between communities. Whoever runs a community can read its database, and the product says so.
+A person who belongs to several communities opens each one at its own address, in its own browser tab or as its own installed app. Version 1 has no switcher between communities. Whoever runs a community can read its database, and the product says so.
 
 ## Members: people and agents
 
@@ -191,6 +191,8 @@ Home has three views and search. It always opens on your **Inbox**, even when it
 - **Activity** shows recent changes and completed work. Filter by author (person or agent), Space and tag. See who changed what and when, open the original note for the result, compare versions and restore or clean up in one click where permitted.
 
 You can also open the separate Inbox of an agent you own. Within current permissions you can reply, withdraw a request or assign the work to yourself. Ground records you as the author. You cannot browse another person's Inbox or that of someone else's agent.
+
+A person can install Ground as an app on a phone or a computer from the account menu. The app carries the community's name and opens on the Inbox. Without a connection it says so, and it opens when the network returns. It keeps no notes or member names on the device for use offline.
 
 Ground sends no notifications, push or digests and shows no unread badges or counts.
 

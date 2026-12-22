@@ -1,0 +1,46 @@
+mod support;
+
+use laravel::testing::prelude::*;
+
+#[laravel::test]
+async fn the_installed_app_carries_the_community_name(app: Application) -> laravel::Result<()> {
+    app.get("/app.webmanifest")
+        .await
+        .assert_ok()
+        .assert_header("content-type", "application/manifest+json")
+        .assert_json_path("name", "Ground");
+
+    support::community().await?;
+
+    app.get("/app.webmanifest")
+        .await
+        .assert_ok()
+        .assert_json_path("name", "Acme")
+        .assert_json_path("short_name", "Acme")
+        .assert_json_path("start_url", "/")
+        .assert_json_path("display", "standalone");
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn the_screen_a_device_keeps_names_nobody_even_with_a_session(app: Application) -> laravel::Result<()> {
+    let ana = support::community().await?;
+    let session = support::sign_in(&app, &ana).await;
+    app.get("/about")
+        .with_cookies_from(&session)
+        .await
+        .assert_inertia()
+        .equals("person.name", "Ana Morales");
+
+    app.get("/offline")
+        .with_cookies_from(&session)
+        .await
+        .assert_ok()
+        .assert_inertia()
+        .component("Offline")
+        .equals("person", json!(null))
+        .equals("spaces", json!(null));
+
+    Ok(())
+}

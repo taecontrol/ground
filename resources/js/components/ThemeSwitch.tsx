@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Icon } from '@/components/ui/Icon';
 import { SegmentedChoice } from '@/components/ui/SegmentedChoice';
 import { useLocale } from '@/i18n/locale';
+import { matchSystemBars } from '@/lib/systemBars';
 
 type Theme = 'system' | 'light' | 'dark';
 
@@ -19,6 +20,7 @@ export function ThemeSwitch() {
 
     function apply(next: Theme) {
         document.documentElement.dataset.theme = next;
+        matchSystemBars();
         setTheme(next);
     }
 

@@ -43,13 +43,61 @@ export function Plates() {
     );
 }
 
-function Plate({ y, fill, face }: { y: number; fill: string; face: string }) {
+function Plate({ y, fill, face, className }: { y: number; fill: string; face: string; className?: string }) {
     return (
         <g transform={`translate(0 ${y})`}>
-            <path d="M22 22 60 2 98 22v6L60 48 22 28Z" fill={fill} />
-            <path d="m22 22 38 20 38-20L60 2Z" fill={face} />
-            <path d="M60 42v6" />
+            <g className={className}>
+                <path d="M22 22 60 2 98 22v6L60 48 22 28Z" fill={fill} />
+                <path d="m22 22 38 20 38-20L60 2Z" fill={face} />
+                <path d="M60 42v6" />
+            </g>
         </g>
+    );
+}
+
+const landing = 'motion-safe:animate-[land_420ms_cubic-bezier(0.22,0.8,0.22,1)_both]';
+
+export function LandingStack({ landed, className }: { landed: boolean; className?: string }) {
+    return (
+        <svg
+            className={className}
+            viewBox="0 0 120 100"
+            stroke="currentColor"
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+            fill="none"
+            aria-hidden="true"
+        >
+            <path
+                d="m4 48 18 9.6M116 48l-18 9.6M4 33.47l18-9.6M116 33.47l-18-9.6"
+                stroke="#a4b4e3"
+                strokeDasharray="2 3"
+                strokeWidth="1"
+            />
+            <Plate y={46} fill="var(--color-plate-edge)" face="var(--color-plate)" />
+            <path d="M22 24v44M98 24v44M60 44v44" strokeDasharray="2.5 3" strokeWidth="1.3" />
+            {landed ? (
+                <>
+                    <Plate
+                        y={25}
+                        fill="var(--color-plate-middle)"
+                        face="var(--color-plate-accent)"
+                        className={cn(landing, '[animation-delay:60ms]')}
+                    />
+                    <Plate
+                        y={3}
+                        fill="var(--color-plate-top)"
+                        face="var(--color-surface)"
+                        className={cn(landing, '[animation-delay:260ms]')}
+                    />
+                </>
+            ) : (
+                <>
+                    <path d="m22 45 38-20 38 20-38 20Z" strokeDasharray="4 3" opacity=".6" />
+                    <path d="m22 24 38-20 38 20-38 20Z" strokeDasharray="4 3" />
+                </>
+            )}
+        </svg>
     );
 }
 

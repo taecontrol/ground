@@ -7,6 +7,7 @@ import { clock } from '@/lib/dates';
 import { LanguageSwitch } from '@/components/LanguageSwitch';
 import { cn } from '@/lib/cn';
 import { NOBODY, useHistoryOf } from '@/lib/history';
+import { useSystemBars } from '@/lib/systemBars';
 
 const SUNK_PIXELS = [0, 18, 46, 74];
 
@@ -25,13 +26,16 @@ export const Outside = forwardRef<HTMLDivElement, Props>(function Outside(
 ) {
     const { copy } = useLocale();
     useHistoryOf(NOBODY);
+    useSystemBars();
 
     return (
         <div
             data-scene={scene}
             className={cn(
-                'relative isolate grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)]',
-                deadline && 'grid-rows-[auto_minmax(0,1fr)_auto]',
+                'relative isolate grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)]',
+                'grid-rows-[env(safe-area-inset-top)_auto_minmax(0,1fr)_env(safe-area-inset-bottom)]',
+                deadline && 'grid-rows-[env(safe-area-inset-top)_auto_minmax(0,1fr)_auto_env(safe-area-inset-bottom)]',
+                "pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] before:content-[''] after:content-['']",
                 '[container-type:size] overflow-clip bg-ocean text-white [--color-focus:#fff694]',
                 'data-leaving:motion-safe:animate-[fade-out_150ms_ease-in_both]',
             )}
