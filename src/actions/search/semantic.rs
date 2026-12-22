@@ -34,19 +34,24 @@ pub async fn index_pending() -> laravel::Result<()> {
         }
         let now = laravel::now().timestamp();
         let Some(note) = db::query!(
-            "UPDATE notes n SET embedding_attempt = {now}
-             FROM (SELECT a.id, s.updated_at AS space_updated FROM notes a
-                   JOIN spaces s ON s.id = a.space_id
-                   WHERE a.trashed_at IS NULL AND s.deleted_at IS NULL
-                     AND a.embedding_model IS DISTINCT FROM {model}
-                     AND (a.embedding_attempt IS NULL OR a.embedding_attempt < {now}::timestamptz - interval '5 minutes')
-                   ORDER BY a.embedding_attempt NULLS FIRST, a.number
-                   LIMIT 1 FOR UPDATE OF a SKIP LOCKED) pending
-             WHERE n.id = pending.id
+            "WITH pending AS MATERIALIZED (
+                 SELECT a.id, s.updated_at AS space_updated FROM notes a
+                 JOIN spaces s ON s.id = a.space_id
+                 WHERE a.trashed_at IS NULL AND s.deleted_at IS NULL
+                   AND a.embedding_model IS DISTINCT FROM {model}
+                   AND (a.embedding_attempt IS NULL OR a.embedding_attempt < {now}::timestamptz - interval '5 minutes')
+                 ORDER BY a.embedding_attempt NULLS FIRST, a.number
+                 LIMIT 1 FOR UPDATE OF a SKIP LOCKED
+             )
+             UPDATE notes n SET embedding_attempt = {now}
+             FROM pending WHERE n.id = pending.id
              RETURNING n.id, n.title, n.body, n.embedding_attempt, pending.space_updated"
         )
         .select_one_as::<Pending>()
-        .await? else { break; };
+        .await?
+        else {
+            break;
+        };
         if !note.index(&model).await? {
             tracing::warn!("Could not index a note for semantic search. Ground will retry later.");
             break;

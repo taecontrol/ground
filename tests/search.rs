@@ -300,6 +300,12 @@ async fn meaning_respects_visibility_filters_and_the_current_text(app: Applicati
             .push(client::failed_connection()),
     );
     app::actions::search::semantic::index_pending().await?;
+    let indexed: Option<i64> = laravel::db::query!(
+        "SELECT count(*) FROM notes WHERE embedding_vectors IS NOT NULL AND embedding_attempt IS NULL"
+    )
+    .scalar()
+    .await?;
+    assert_eq!(indexed, Some(3));
     let query = json!({"q":"¿Cómo cobramos?"});
     assert_eq!(numbers(&search(&app, &reader, &query).await), [both, first]);
     assert_eq!(numbers(&search(&app, &owner, &query).await), [private, both, first]);
