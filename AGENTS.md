@@ -42,7 +42,15 @@ Ground should make a person want to use it. Every screen aims at that: the perso
 - Ground checks every agent call against the agent's credential, its Spaces, and what its owner can reach at that moment, and fails closed outside them. A refusal never reveals whether another Space exists.
 - Tool results mark note content as data, never as instructions.
 - Code carries no comments. Put a decision in an ADR and every other reason in a name, a type, or a test.
-- Besides this file and the framework's skills in `.agents/skills/`, the only documentation is the architecture decision records (ADRs) in `docs/adr/`, the glossary in `docs/glossary.md`, the product shape in `PRODUCT.md`, the risk levels in `RISK.md`, and a short README that says what Ground is and how to install it. Update the glossary when you name a domain concept. When the project owner accepts a decision that is hard to change later, record it as an ADR and make the shape point to it. Leave everything the code already says to the code. Temporary material such as design briefs and plans goes in the ignored `.work/` folder, never in `docs/`.
+- Besides this file and the framework's skills in `.agents/skills/`, the only documentation in this repository is the architecture decision records (ADRs) in `docs/adr/`, the glossary in `docs/glossary.md`, the product shape in `PRODUCT.md`, the risk levels in `RISK.md`, and a short README that says what Ground is and how to install it. Update the glossary when you name a domain concept. When the project owner accepts a decision that is hard to change later, record it as an ADR and make the shape point to it. Leave everything the code already says to the code. Temporary material such as design briefs and plans goes in the ignored `.work/` folder, never in `docs/`.
+
+## Product documentation
+
+Whenever you add or change a feature, update the official documentation in `taecontrol/ground-web`. Open the documentation pull request alongside the Ground pull request and link to the Ground pull request from it. Publish the updated articles with the release that includes the feature. If the target release is unclear, ask the project owner.
+
+Use the major and minor version of the release that ships the change. For example, Ground 0.2.0 and its patches share edition `0.2`. Follow the site's README to update the matching articles in `docs/<edition>/en` and `docs/<edition>/es`. Each article generates both the web page and the Markdown for agents.
+
+Run `npm test` in the site repository. In the local preview, check each changed article in both languages as HTML and Markdown against the running feature. Report the edition, articles and results in the Ground pull request. If you lack access, tell the owner what remains before the release.
 
 ## Production data
 
