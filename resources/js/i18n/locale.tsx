@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import type { Locale } from '@/types';
+import type { Locale, SharedProps } from '@/types';
 import { en, type Copy } from './en';
 import { es } from './es';
 
@@ -49,4 +49,9 @@ export function useLocale(): LocaleContext {
 
 export function fill(text: string, values: Record<string, string>): string {
     return text.replace(/\{(\w+)\}/g, (match, key: string) => values[key] ?? match);
+}
+
+export function accessNotice(copy: Copy, provider: SharedProps['search_provider']): string {
+    if (!provider) return copy.operatorAccess;
+    return [copy.operatorAccess, provider === 'openrouter' ? copy.openRouterSearch : copy.localSearch].join(' ');
 }

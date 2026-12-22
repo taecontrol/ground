@@ -37,6 +37,11 @@ pub enum Error {
 }
 
 impl Embeddings {
+    pub(crate) fn search_provider() -> Option<String> {
+        Self::index_key()?;
+        Some(laravel::config().section::<EmbeddingSettings>().provider.clone())
+    }
+
     pub(crate) fn index_key() -> Option<Vec<u8>> {
         let config = laravel::config();
         let settings = config.section::<EmbeddingSettings>();

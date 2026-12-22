@@ -15,7 +15,10 @@ use crate::services::{Passkeys, embeddings::Embeddings};
 pub async fn create(request: Request) -> laravel::Result<Page> {
     let status = actions::setup::status(request.cookie(actions::setup::COOKIE).as_deref()).await?;
 
-    Ok(inertia::render("Setup", props! { status => status }))
+    Ok(inertia::render(
+        "Setup",
+        props! { status => status, search_provider => Embeddings::search_provider() },
+    ))
 }
 
 pub async fn store(
@@ -45,14 +48,8 @@ pub async fn store(
 pub async fn show(session: Session, Authenticated(person): Authenticated<Person>) -> laravel::Result<Page> {
     let standing = access::execute(Evidence::of(&person, &session), OwnStanding).await?;
 
-    let search_provider = Embeddings::index_key().map(|_| {
-        laravel::config()
-            .section::<crate::config::embeddings::EmbeddingSettings>()
-            .provider
-            .clone()
-    });
     Ok(inertia::render(
         "About",
-        props! { is_admin => standing.is_admin, search_provider => search_provider },
+        props! { is_admin => standing.is_admin, search_provider => Embeddings::search_provider() },
     ))
 }

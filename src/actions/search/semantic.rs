@@ -8,11 +8,11 @@ use laravel::stream::TryStreamExt;
 use laravel::time::Timestamp;
 use tokio::sync::OnceCell;
 
+use crate::config::embeddings::EmbeddingSettings;
 use crate::services::embeddings::Embeddings;
 use crate::support::secrets;
 
 const FRAGMENT_BYTES: usize = 2048;
-const MIN_SIMILARITY: f64 = 0.32;
 
 #[derive(db::FromRow)]
 struct Pending {
@@ -68,7 +68,12 @@ impl Pending {
         let fragments = fragments(&text).map(str::to_owned).collect::<Vec<_>>();
         let mut dimensions = 0;
         let mut vectors = Vec::new();
-        for (i, batch) in fragments.chunks(32).enumerate() {
+        let batch_size = if laravel::config().section::<EmbeddingSettings>().provider == "local" {
+            8
+        } else {
+            32
+        };
+        for (i, batch) in fragments.chunks(batch_size).enumerate() {
             if i > 0
                 && !db::table("notes")
                     .join("spaces", col("space_id").eq(col("spaces.id")))
@@ -188,6 +193,7 @@ impl Query {
     }
 
     pub(super) async fn matches(&self, visible: db::Builder) -> laravel::Result<HashMap<i64, Match>> {
+        let minimum = laravel::config().section::<EmbeddingSettings>().minimum_similarity();
         let mut matches = HashMap::new();
         let mut rows = visible
             .filter(
@@ -197,7 +203,7 @@ impl Query {
             .select(["number", "text_version", "embedding_vectors"])
             .cursor::<(i64, i32, Vec<u8>)>();
         while let Some((number, version, bytes)) = rows.try_next().await? {
-            let mut best = MIN_SIMILARITY;
+            let mut best = minimum;
             for (fragment, chunk) in bytes.chunks_exact(self.vector.len() * 4).enumerate() {
                 let score = chunk
                     .as_chunks::<4>()

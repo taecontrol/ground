@@ -265,6 +265,7 @@ fn semantic() -> Application {
             ("AI_EMBEDDINGS_PROVIDER", "local"),
             ("LOCAL_EMBEDDINGS_URL", "http://127.0.0.1:11434/v1/embeddings"),
             ("LOCAL_EMBEDDINGS_MODEL", "multilingual"),
+            ("LOCAL_EMBEDDINGS_MIN_SIMILARITY", "0.8"),
         ])
         .create()
 }
@@ -295,7 +296,7 @@ async fn meaning_respects_visibility_filters_and_the_current_text(app: Applicati
             .push(vector.clone())
             .push(vector.clone())
             .push(vector)
-            .push(json!({"data":[{"index":0,"embedding":[0.0,1.0]}]}))
+            .push(json!({"data":[{"index":0,"embedding":[0.75,0.6614]}]}))
             .push(client::failed_connection()),
     );
     app::actions::search::semantic::index_pending().await?;

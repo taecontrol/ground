@@ -8,14 +8,17 @@ use webauthn_rs::prelude::RegisterPublicKeyCredential;
 use crate::actions::invites::{self, EmailTaken, Redemption, TOKEN_HEADER};
 use crate::actions::sessions::{self, Through};
 use crate::models::{Community, Person};
-use crate::services::Passkeys;
+use crate::services::{Passkeys, embeddings::Embeddings};
 
 pub async fn create() -> laravel::Result<Page> {
     if !Community::exists().await? {
         laravel::abort!(404);
     }
 
-    Ok(inertia::render("Join", props! {}))
+    Ok(inertia::render(
+        "Join",
+        props! { search_provider => Embeddings::search_provider() },
+    ))
 }
 
 pub async fn show(request: Request) -> laravel::Result<Response> {

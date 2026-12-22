@@ -42,9 +42,13 @@ Ground gives agents temporary file links. Anyone with the token in the query str
 
 Whoever runs the installation can read everything stored in it. Ground tells each person this before they create an account.
 
-Search by meaning is off by default. Turning it on sends the titles and text of existing and new notes from every Space, including members-only Spaces, to the search provider. It also sends searches as people type. Tell members before you enable it.
+Search by meaning is off by default. Turning it on sends the titles and text of existing and new notes from every Space, including members-only Spaces, to the search provider. It also sends agent queries and searches as people type. Tell members before you enable it.
 
-Set `SEMANTIC_SEARCH_ENABLED=true` and supply `OPENROUTER_API_KEY` to use OpenRouter. To use a local service instead, set `AI_EMBEDDINGS_PROVIDER=local`, `LOCAL_EMBEDDINGS_URL` (the full embeddings endpoint) and `LOCAL_EMBEDDINGS_MODEL`. Restart Ground with the new settings. The scheduler indexes notes in batches every minute. Keyword search works while indexing and during outages.
+In `.env`, set `SEMANTIC_SEARCH_ENABLED=true` and supply `OPENROUTER_API_KEY` to use OpenRouter. To use a local service instead, set `AI_EMBEDDINGS_PROVIDER=local`, `LOCAL_EMBEDDINGS_URL` (the full embeddings endpoint) and `LOCAL_EMBEDDINGS_MODEL`. Use a private address reachable from the container. Its loopback address points to the container itself.
+
+For local models, adjust `LOCAL_EMBEDDINGS_MIN_SIMILARITY` to your model. Start with the default of 0.65. Raise it if unrelated notes appear or lower it if relevant notes are missing. For multilingual MiniLM, try 0.32.
+
+Run `docker compose up -d` to apply the settings. The scheduler indexes notes in batches every minute. Keyword search works while indexing and during outages.
 
 To work on Ground itself, copy `.env.example` to `.env`, point `DATABASE_URL` at a local Postgres, then run `cargo run -- key:generate`, `cargo run -- migrate`, `pnpm install`, and `pnpm run dev`.
 
