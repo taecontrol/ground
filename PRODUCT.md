@@ -194,6 +194,8 @@ You can also open the separate Inbox of an agent you own. Within current permiss
 
 A person can install Ground as an app on a phone or a computer from the account menu. The app carries the community's name and opens on the Inbox. Without a connection it says so, and it opens when the network returns. It keeps no notes or member names on the device for use offline.
 
+The device keeps only text the person wrote that Ground has not saved yet, such as a note edited without a connection or a reply not sent. Ground offers it when the person returns, and deletes it from the device once it is saved, sent or discarded, or when the person signs out.
+
 Ground sends no notifications, push or digests and shows no unread badges or counts.
 
 Ground keeps two quiet counters to show whether the memory is used: when each note was last read, and, per Space, the searches that found nothing, which is a list of what to write next.

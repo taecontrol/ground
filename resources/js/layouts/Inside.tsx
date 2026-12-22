@@ -6,6 +6,7 @@ import { AccountMenu } from '@/components/AccountMenu';
 import { PhoneTabs } from '@/components/PhoneTabs';
 import { RailLink } from '@/components/RailLink';
 import { TitleBar } from '@/components/TitleBar';
+import { UnsavedText } from '@/components/UnsavedText';
 import { NoteSearch } from '@/components/search/NoteSearch';
 import { SpacesNav } from '@/components/spaces/SpacesNav';
 import { Icon, type IconName } from '@/components/ui/Icon';
@@ -18,6 +19,7 @@ import { useOfflineScreen } from '@/lib/offline';
 import { useAppShortcut, useModifierHeld } from '@/lib/shortcuts';
 import { useSystemBars } from '@/lib/systemBars';
 import { useTravel } from '@/lib/travel';
+import { keepUnsavedOf } from '@/lib/unsaved';
 import type { SharedProps } from '@/types';
 
 interface Props {
@@ -37,6 +39,11 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
     useSystemBars();
     useOfflineScreen();
     const main = useRef<HTMLElement>(null);
+    const reader = person?.id;
+
+    useEffect(() => {
+        if (reader) void keepUnsavedOf(reader);
+    }, [reader]);
 
     useEffect(() => {
         if (!arriving) return;
@@ -142,6 +149,7 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                     arriving && 'motion-safe:animate-[unfold_540ms_cubic-bezier(0.22,0.8,0.22,1)_both]',
                 )}
             >
+                {fills && <UnsavedText />}
                 {children}
             </main>
             {lost &&

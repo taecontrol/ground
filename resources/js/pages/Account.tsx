@@ -13,6 +13,7 @@ import { Inside } from '@/layouts/Inside';
 import { Outside } from '@/layouts/Outside';
 import { reread, send } from '@/lib/api';
 import { cn } from '@/lib/cn';
+import { forgetUnsaved } from '@/lib/unsaved';
 import { MemberWebhook } from '@/components/MemberWebhook';
 import type { Webhook, Keyring, ListedSecurityEvent, SharedProps, Standing } from '@/types';
 
@@ -35,6 +36,7 @@ export default function Account() {
     async function leave() {
         const reply = await send('delete', `/account/${person?.id}`);
         if (reply.ok) {
+            forgetUnsaved();
             setLeft(name);
             return;
         }

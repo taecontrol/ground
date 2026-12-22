@@ -1,6 +1,7 @@
 import { router } from '@inertiajs/react';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { send } from '@/lib/api';
+import { keepsUnsaved, writeUnsaved } from '@/lib/unsaved';
 import type { InboxRow, NoteWriter, ShownNote } from '@/types';
 
 export interface RequestEvent {
@@ -53,6 +54,7 @@ type Draft = {
 type Page = Pick<ShownNote, 'can_write' | 'text_version' | 'card' | 'number'>;
 
 let drafts: Draft[] = [];
+let found: Draft[] = [];
 const listeners = new Set<() => void>();
 function subscribe(listener: () => void) {
     listeners.add(listener);
@@ -63,8 +65,61 @@ function subscribe(listener: () => void) {
 function replace(old?: Draft, next?: Draft) {
     drafts = drafts.filter((d) => d !== old);
     if (next) drafts.push(next);
+    changed();
+}
+
+function changed() {
+    found = found.filter((draft) => drafts.includes(draft));
+    writeUnsaved();
     listeners.forEach((listener) => listener());
 }
+
+export type FoundReply = Pick<Draft, 'number' | 'start' | 'text'>;
+
+export function useFoundReplies(): FoundReply[] {
+    return useSyncExternalStore(
+        subscribe,
+        () => found,
+        () => found,
+    );
+}
+
+export function openReply(reply: FoundReply) {
+    found = found.filter((draft) => draft !== reply);
+    changed();
+    router.visit(`/?note=${reply.number}`);
+}
+
+export function discardReply(reply: FoundReply) {
+    replace(drafts.find((draft) => draft === reply));
+}
+
+function isDraft(item: unknown): item is Draft {
+    const draft = item as Partial<Draft> | null;
+
+    return (
+        Number.isInteger(draft?.person) &&
+        Number.isInteger(draft?.number) &&
+        Number.isInteger(draft?.start) &&
+        typeof draft?.text === 'string' &&
+        (draft.seen === undefined || Number.isInteger(draft.seen.revision)) &&
+        (draft.failed === undefined || Number.isInteger(draft.failed.revision))
+    );
+}
+
+keepsUnsaved('replies', {
+    kept: () => drafts.map((draft) => ({ ...draft, pending: undefined })),
+    find: (items) => {
+        const replies = items.filter(isDraft);
+        drafts = [...drafts, ...replies];
+        found = [...found, ...replies];
+        changed();
+    },
+    forget: () => {
+        drafts = [];
+        changed();
+    },
+});
 
 function sameRequest(draft: Draft, row: InboxRow) {
     return draft.number === row.number && draft.start === row.start_revision;
@@ -150,9 +205,10 @@ export function useReply(
     const current = draft ?? { person, number, start: row.start_revision, text: '', seen };
     async function submit() {
         if (!draft || draft.pending || !drafts.includes(draft) || waiting) return;
-        const pending = { ...draft, pending: true };
-        replace(draft, pending);
         const { text_version, card_version } = seen;
+        const attempt = { revision, text_version, card_version };
+        const pending = { ...draft, pending: true, failed: attempt };
+        replace(draft, pending);
         const reply = draft.text;
         const result = await send(
             'post',
@@ -162,7 +218,6 @@ export function useReply(
             AbortSignal.timeout(15000),
         );
         router.clearHistory();
-        const attempt = { revision, text_version, card_version };
         const uncertain = result.status === 0 || result.status === 409 || result.status >= 500;
         const sent = result.ok || (uncertain && (await recorded(draft, attempt)));
         if (!drafts.includes(pending)) return;
@@ -187,6 +242,7 @@ export function useReply(
             place: rows ? 'inbox' : 'note',
             draft: current.text,
             failed:
+                !draft?.pending &&
                 draft?.failed?.revision === revision &&
                 draft.failed.text_version === seen.text_version &&
                 draft.failed.card_version === seen.card_version,
