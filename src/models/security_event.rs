@@ -20,6 +20,8 @@ pub enum SecurityEventKind {
     PairingLinkCreated,
     PairingLinkCancelled,
     AccountRecovered,
+    NotificationsOn,
+    NotificationsOff,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize, Enum)]

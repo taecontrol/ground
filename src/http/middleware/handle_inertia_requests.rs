@@ -3,6 +3,7 @@ use laravel::prelude::*;
 use serde::Serialize;
 
 use crate::access::{self, Evidence};
+use crate::actions::inbox::CountWaiting;
 use crate::actions::spaces::OwnSpaces;
 use crate::models::{Community, Person};
 use crate::support::locale::Locale;
@@ -26,6 +27,7 @@ impl inertia::Middleware for HandleInertiaRequests {
             email: person.email.clone(),
         });
         let session = request.session()?.clone();
+        let waiter = viewer.as_ref().map(|person| Evidence::of(person, &session));
 
         Ok(props! {
             locale => Locale::of(request),
@@ -40,6 +42,10 @@ impl inertia::Middleware for HandleInertiaRequests {
             }
             person => person,
             app_url => laravel::config().app.url.clone(),
+            waiting => inertia::lazy(async move || match waiter {
+                Some(evidence) => access::execute(evidence, CountWaiting).await.map(Some),
+                None => Ok(None),
+            }),
             spaces => inertia::lazy(async move || match viewer {
                 Some(person) => access::execute(Evidence::of(&person, &session), OwnSpaces).await.map(Some),
                 None => Ok(None),

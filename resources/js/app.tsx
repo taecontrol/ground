@@ -4,6 +4,7 @@ import { LocaleProvider } from '@/i18n/locale';
 import { watchDetails } from '@/lib/detail';
 import { watchInstallPrompt } from '@/lib/install';
 import { receiveLaunches } from '@/lib/launches';
+import { endNotificationsOnceSignedOut } from '@/lib/notifications';
 import { openKeptScreen } from '@/lib/offline';
 import { discardSetupDraft } from '@/lib/setupDraft';
 import { watchPhoneGestures } from '@/lib/travel';
@@ -30,6 +31,7 @@ void createInertiaApp<SharedProps>({
 
 if (typeof document !== 'undefined') {
     watchInstallPrompt();
+    endNotificationsOnceSignedOut();
     watchPhoneGestures();
     const address = (url: string) => url.split('#')[0];
     let shown = window.location.pathname + window.location.search;

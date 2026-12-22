@@ -13,6 +13,7 @@ export interface SharedProps {
     person: SignedInPerson | null;
     app_url: string;
     spaces?: ListedSpace[] | null;
+    waiting?: number | null;
 }
 
 export type Visibility = 'open' | 'members_only';
@@ -273,7 +274,9 @@ export type SecurityEventKind =
     | 'passkey_renamed'
     | 'passkey_removed'
     | 'pairing_link_created'
-    | 'pairing_link_cancelled';
+    | 'pairing_link_cancelled'
+    | 'notifications_on'
+    | 'notifications_off';
 
 export interface ListedSecurityEvent {
     id: number;

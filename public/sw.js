@@ -39,6 +39,16 @@ async function keepShared(request) {
     return Response.redirect(SHARE, 303);
 }
 
+async function openNote(path) {
+    const [latest] = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (!latest) {
+        await self.clients.openWindow(path);
+        return;
+    }
+    latest.postMessage({ open: path });
+    await latest.focus();
+}
+
 function kept(request) {
     return caches.match(request, { cacheName: CACHE, ignoreVary: true });
 }
@@ -50,6 +60,28 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
     event.waitUntil(forgetEarlierScreens());
+});
+
+self.addEventListener('push', (event) => {
+    const { title, body, lang, path, waiting } = event.data.json();
+    event.waitUntil(
+        Promise.all([
+            self.registration.showNotification(title, {
+                body,
+                lang,
+                tag: 'inbox',
+                icon: '/icons/app-192.png',
+                badge: '/icons/notification-96.png',
+                data: path,
+            }),
+            self.navigator.setAppBadge?.(waiting).catch(() => {}),
+        ]),
+    );
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    event.waitUntil(openNote(event.notification.data));
 });
 
 self.addEventListener('fetch', (event) => {

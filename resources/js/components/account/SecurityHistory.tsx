@@ -83,5 +83,7 @@ function titleOf(kind: SecurityEventKind, copy: ReturnType<typeof useLocale>['co
         passkey_removed: copy.eventPasskeyRemoved,
         pairing_link_created: copy.eventPairingLinkCreated,
         pairing_link_cancelled: copy.eventPairingLinkCancelled,
+        notifications_on: copy.eventNotificationsOn,
+        notifications_off: copy.eventNotificationsOff,
     }[kind];
 }

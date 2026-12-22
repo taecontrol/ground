@@ -14,6 +14,7 @@ const paths = {
     ),
     list: <path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5" />,
 
+    bell: <path d="M6 9.5a6 6 0 0 1 12 0c0 5 2 6.5 2 6.5H4s2-1.5 2-6.5M10 20a2.3 2.3 0 0 0 4 0" />,
     calendar: (
         <>
             <rect x="4" y="5.5" width="16" height="14.5" rx="3" />

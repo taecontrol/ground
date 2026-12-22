@@ -22,6 +22,9 @@ function open(path: string) {
 
 export function receiveLaunches() {
     document.addEventListener('input', rememberWriting, true);
+    navigator.serviceWorker?.addEventListener('message', ({ data }: MessageEvent<{ open?: string } | null>) => {
+        if (data?.open) open(data.open);
+    });
     (window as { launchQueue?: LaunchQueue }).launchQueue?.setConsumer(({ targetURL }) => {
         if (!targetURL) return;
         const { pathname, search, hash } = new URL(targetURL);

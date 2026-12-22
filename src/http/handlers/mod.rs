@@ -18,6 +18,7 @@ pub mod note_openings;
 pub mod note_search;
 pub mod note_versions;
 pub mod notes;
+pub mod notifications;
 pub mod offline;
 pub mod own_spaces;
 pub mod pairing_links;
