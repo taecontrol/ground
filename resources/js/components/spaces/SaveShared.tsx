@@ -1,8 +1,8 @@
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useState } from 'react';
 import { noteFrom } from '@/components/notes/literal';
-import { add } from '@/components/notes/uploads';
-import { settleFound, release, saveFound, useSession, uuid } from '@/components/notes/saving';
+import { add, useShelf } from '@/components/notes/uploads';
+import { discardFound, release, saveFound, useSession, uuid } from '@/components/notes/saving';
 import { Button } from '@/components/ui/Button';
 import { emptyStateText, PaneEmptyState } from '@/components/ui/EmptyState';
 import { Icon } from '@/components/ui/Icon';
@@ -20,6 +20,8 @@ export function SaveShared() {
     const [opening] = useState(uuid);
     const [chosen, choose] = useState<string | null>(null);
     const [refused, setRefused] = useState(false);
+    const [unopened, setUnopened] = useState<number | null>(null);
+    useShelf(null);
     const retrying = useSession(opening)?.saving === 'retrying';
 
     useEffect(() => {
@@ -30,8 +32,9 @@ export function SaveShared() {
         return () => {
             current = false;
             forgetShared();
+            discardFound(opening);
         };
-    }, []);
+    }, [opening]);
 
     async function save(space: string, content: Shared) {
         choose(space);
@@ -45,11 +48,30 @@ export function SaveShared() {
             return;
         }
         release(opening);
-        settleFound(opening);
-        router.visit(`/notes/${number}`, { replace: true, onSuccess: () => add(number, content.files, false) });
+        forgetShared();
+        let opened = false;
+        router.visit(`/notes/${number}`, {
+            replace: true,
+            onSuccess: () => {
+                opened = true;
+            },
+            onFinish: () => {
+                add(number, content.files, false);
+                if (!opened) setUnopened(number);
+            },
+        });
     }
 
     if (shared === undefined) return null;
+    if (unopened !== null) {
+        return (
+            <PaneEmptyState title={copy.shareSaved} sheets={1}>
+                <Button variant="primary" className="mt-6 touch-target:mt-6" href={`/notes/${unopened}`}>
+                    {copy.openNote}
+                </Button>
+            </PaneEmptyState>
+        );
+    }
     if (shared === null || spaces.length === 0) {
         return (
             <PaneEmptyState title={shared === null ? copy.nothingShared : copy.shareNoSpace} sheets={1}>

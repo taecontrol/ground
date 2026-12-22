@@ -715,6 +715,7 @@ export const es: Copy = {
     shareTitle: 'Guardar en Ground',
     shareWhere: 'Elige un Espacio',
     shareRefused: 'Ground no pudo guardar esto. Prueba con otro Espacio.',
+    shareSaved: 'Guardado',
     nothingShared: 'No hay nada que guardar',
     nothingSharedHow: 'Comparte algo con Ground desde otra app.',
     shareNoSpace: 'Aún no estás en ningún Espacio',

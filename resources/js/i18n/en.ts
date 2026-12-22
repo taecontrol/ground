@@ -706,6 +706,7 @@ export const en = {
     shareTitle: 'Save to Ground',
     shareWhere: 'Choose a Space',
     shareRefused: 'Ground couldn’t save this. Try another Space.',
+    shareSaved: 'Saved',
     nothingShared: 'Nothing to save',
     nothingSharedHow: 'Share something to Ground from another app.',
     shareNoSpace: 'You aren’t in any Space yet',

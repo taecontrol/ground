@@ -13,6 +13,8 @@ export function literalLine(line: string): string {
     return line.replace(blockMarker, (marker: string) => (/\d/.test(marker) ? `${marker}\\` : `\\${marker}`));
 }
 
+const entities = (run: string) => run.replace(/[ \t]/g, (space) => `&#${space.charCodeAt(0)};`);
+
 function literalWords(words: string): string {
     return words
         .replace(/[\\`*_[\]~|]/g, '\\$&')
@@ -22,15 +24,16 @@ function literalWords(words: string): string {
 
 export function literal(text: string): string {
     return text
-        .replaceAll('\r\n', '\n')
-        .split(/\n{2,}/)
+        .replace(/\n(?:[ \t]*\n)+/g, (blank) => '\n\n'.repeat(blank.split('\n').length - 2))
+        .split('\n\n')
         .map((paragraph) =>
             paragraph
                 .split('\n')
                 .map((line) => {
-                    const parts = line.trimEnd().split(address);
+                    const parts = line.split(address);
+                    const words = parts.map((part, at) => (at % 2 ? part : literalWords(part))).join('');
 
-                    return literalLine(parts.map((part, at) => (at % 2 ? part : literalWords(part))).join(''));
+                    return literalLine(words).replace(/[ \t]+$/, entities);
                 })
                 .join('  \n'),
         )
@@ -52,8 +55,7 @@ export function noteFrom({ title, text, files }: Shared): { title: string; body:
     const first = text.split('\n')[0].replace(/^https?:\/\/(?:www\.)?/, '');
     const named = title || cut(first.trim(), LONGEST_FIRST_LINE) || files[0]?.name || '';
 
-    return {
-        title: cut(named.replace(/\p{Cc}+/gu, ' '), LONGEST_TITLE),
-        body: text === named ? '' : literal(text),
-    };
+    const shown = cut(named.replace(/\p{Cc}+/gu, ' '), LONGEST_TITLE);
+
+    return { title: shown, body: text === shown ? '' : literal(text) };
 }

@@ -14,18 +14,18 @@ export async function takeShared(): Promise<Shared | null> {
         if (!form) return null;
         const field = (name: string) => {
             const value = form.get(name);
-            return typeof value === 'string' ? value.trim() : '';
+            return typeof value === 'string' ? value.replace(/\r\n?/g, '\n') : '';
         };
-        const text = field('text');
-        const url = field('url');
-        const files = form.getAll('files').filter((file) => file instanceof File && file.size > 0) as File[];
+        const text = field('text').replace(/^(?:[ \t]*\n)+|(?:\n[ \t]*)+$/g, '');
+        const url = field('url').trim();
+        const files = form.getAll('files').filter((file) => file instanceof File && file.name) as File[];
         const shared = {
-            title: field('title'),
+            title: field('title').trim(),
             text: url && !text.includes(url) ? [text, url].filter(Boolean).join('\n\n') : text,
             files,
         };
 
-        return shared.title || shared.text || files.length > 0 ? shared : null;
+        return shared.title || shared.text.trim() || files.length > 0 ? shared : null;
     } catch {
         return null;
     }

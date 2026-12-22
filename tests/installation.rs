@@ -66,6 +66,15 @@ async fn what_other_apps_share_opens_a_screen_for_members_only(app: Application)
     let target = &manifest["share_target"];
     assert_eq!("POST", target["method"]);
     assert_eq!("multipart/form-data", target["enctype"]);
+    assert_eq!(
+        json!({
+            "title": "title",
+            "text": "text",
+            "url": "url",
+            "files": [{ "name": "files", "accept": ["*/*"] }],
+        }),
+        target["params"]
+    );
     let screen = target["action"].as_str().unwrap();
 
     let refused = app.get(screen).await;

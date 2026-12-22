@@ -11,7 +11,7 @@ import { forgetUnsaved } from '@/lib/unsaved';
 import { renderPage } from './render';
 
 const request = vi.spyOn(http.getClient(), 'request');
-const visit = vi.spyOn(router, 'visit').mockImplementation(() => {});
+const visit = vi.spyOn(router, 'visit');
 const spaces = [
     { id: 'billing', name: 'Billing', purpose: '' },
     { id: 'marketing', name: 'Marketing', purpose: '' },
@@ -19,7 +19,7 @@ const spaces = [
 
 beforeEach(() => {
     request.mockReset();
-    visit.mockClear();
+    visit.mockReset().mockImplementation(() => {});
 });
 
 async function arrive(fields: Record<string, string | File>) {
@@ -30,10 +30,10 @@ async function arrive(fields: Record<string, string | File>) {
 }
 
 function screen() {
-    const { container } = renderPage(<SaveShared />, '/share', { spaces });
+    const { container, show } = renderPage(<SaveShared />, '/share', { spaces });
     const press = (name: string) =>
         [...container.querySelectorAll('button')].find((each) => each.textContent?.includes(name))!.click();
-    return { container, press };
+    return { container, press, leave: () => show(null) };
 }
 
 function answer(status: number, body: object = {}) {
@@ -82,6 +82,58 @@ test('a file shared alone names the note', async () => {
     await expect.poll(() => request.mock.calls[0]?.[0].data).toMatchObject({ title: 'proof.pdf', body: '' });
 });
 
+test('the blank lines between two shared paragraphs all stay', () => {
+    const editor = new Editor({
+        extensions: [...noteExtensions(true, en), Markdown],
+        contentType: 'markdown',
+        content: literal('one\n\n\n\ntwo\n\nthree'),
+    });
+    onTestFinished(() => editor.destroy());
+    expect(editor.getText({ blockSeparator: '|' })).toBe('one|||two|three');
+});
+
+test('text longer than a title stays whole when the app sends it twice', async () => {
+    const long = 'word '.repeat(60).trim();
+    await arrive({ title: long, text: long });
+    const { container, press } = screen();
+    await expect.poll(() => container.textContent).toContain('word');
+    request.mockImplementation(() => answer(201, saved));
+    press('Billing');
+    await expect.poll(() => request.mock.calls[0]?.[0].data).toMatchObject({ body: long });
+});
+
+test('cancelling stops the save that was being retried', async () => {
+    await arrive({ text: '  Agreed\n\n\nfor Monday' });
+    const { container, press, leave } = screen();
+    await expect.poll(() => container.textContent).toContain('Agreed');
+    request.mockImplementation(() => answer(503));
+    press('Billing');
+    await expect.poll(() => container.querySelector('[role=alert]')?.textContent).toBe(en.saveRetrying);
+    expect(request.mock.calls[0][0].data).toMatchObject({ body: '&#32; Agreed\n\n\n\nfor Monday' });
+    leave();
+    request.mockClear();
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    expect(request).not.toHaveBeenCalled();
+    expect(visit).not.toHaveBeenCalled();
+    expect(await caches.has('ground-shared')).toBe(false);
+});
+
+test('a note that is saved but does not open keeps its files and is not saved twice', async () => {
+    const file = new File(['A4'], 'proof.pdf', { type: 'application/pdf' });
+    await arrive({ text: 'Proofs', files: file });
+    const { container, press } = screen();
+    await expect.poll(() => container.textContent).toContain('proof.pdf');
+    request.mockImplementation(() => answer(201, { ...saved, number: 8 }));
+    visit.mockImplementation((_, options) => options?.onFinish?.({} as never));
+    press('Billing');
+    await expect.poll(() => container.textContent).toContain(en.shareSaved);
+    expect(await caches.has('ground-shared')).toBe(false);
+    const upload = request.mock.calls.find(([sent]) => sent.url === '/notes/8/attachments')![0];
+    expect((upload.data as FormData).get('file')).toMatchObject({ name: 'proof.pdf', size: 2 });
+    press(en.openNote);
+    expect(visit.mock.calls.at(-1)?.[0]).toBe('/notes/8');
+});
+
 test('what was shared leaves the device when the person signs out', async () => {
     await arrive({ text: 'Agreed for Monday' });
     forgetUnsaved();
@@ -95,6 +147,8 @@ test.for([
     '1. first\n2) second',
     '> quoted',
     'Total\n===',
+    'price\tA4\t\t\n66\t',
+    '    const a = 1;  \n    const b = 2;',
     '---',
     '    four spaces\n\ttab',
     '[x](y) ![z](w) <b>bold</b> &amp; `code` ~~old~~ | a | b |',
