@@ -23,7 +23,7 @@ pub struct EmbeddingSettings {
 }
 
 impl EmbeddingSettings {
-    pub fn minimum_similarity(&self) -> f64 {
+    pub fn minimum_similarity(&self, strongest: f64) -> f64 {
         if self.provider == "local" {
             self.local_min_similarity
                 .parse::<f64>()
@@ -31,7 +31,7 @@ impl EmbeddingSettings {
                 .filter(|value| *value > 0.0 && *value <= 1.0)
                 .unwrap_or(0.65)
         } else {
-            0.32
+            (0.90 * strongest).clamp(0.35, 0.48)
         }
     }
 }

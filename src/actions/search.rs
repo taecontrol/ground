@@ -10,6 +10,7 @@ use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 use crate::access::{self, Evidence, NoteOperation, NotePermit, Operation, Permit, Rule, SpaceRule};
 use crate::actions::{citations, notes, notes::cards::Assignee};
+use crate::config::embeddings::EmbeddingSettings;
 use crate::models::{Community, Note, Space, State};
 
 pub(super) mod agent;
@@ -62,6 +63,8 @@ struct Candidate {
 
 #[derive(Serialize)]
 struct Hit {
+    #[serde(skip)]
+    meaning_only_score: Option<f64>,
     number: i64,
     title: String,
     space: Uuid,
@@ -203,6 +206,7 @@ impl FindNotes {
             .order_by(col("number").desc())
             .select(["number", "space_id", "state", "title", "body", "tags", "text_version"])
             .cursor::<Candidate>();
+        let mut strongest = 0.0_f64;
         while let Some(note) = rows.try_next().await? {
             let Some(space) = spaces.get(&note.space_id) else {
                 continue;
@@ -213,8 +217,17 @@ impl FindNotes {
                 && category.is_none_or(|wanted| state.is_some_and(|s| s.category() == wanted))
                 && let Some(hit) = terms.hit(note, state.is_some_and(|s| s.is_finished()), similar)
             {
+                if let Some(matched) = similar {
+                    strongest = strongest.max(matched.score);
+                }
                 hits.push(hit);
             }
+        }
+        if strongest > 0.0 {
+            let minimum = laravel::config()
+                .section::<EmbeddingSettings>()
+                .minimum_similarity(strongest);
+            hits.retain(|hit| hit.meaning_only_score.is_none_or(|score| score >= minimum));
         }
         Ok(hits)
     }
@@ -301,11 +314,16 @@ impl Terms {
                 tags.push(tag);
             }
         }
-        if !missing.is_empty() {
-            first = Some(similar?.offset(&note.title, &body));
+        let meaning_only_score = if missing.is_empty() {
+            None
+        } else {
+            let matched = similar?;
+            first = Some(matched.offset(&note.title, &body));
             tags.clear();
-        }
+            Some(matched.score)
+        };
         Some(Hit {
+            meaning_only_score,
             number: note.number,
             title: note.title,
             space: note.space_id,

@@ -130,6 +130,7 @@ fn fragments(text: &str) -> impl Iterator<Item = &str> {
 
 pub(super) struct Match {
     pub version: i32,
+    pub score: f64,
     fragment: usize,
 }
 
@@ -198,7 +199,7 @@ impl Query {
     }
 
     pub(super) async fn matches(&self, visible: db::Builder) -> laravel::Result<HashMap<i64, Match>> {
-        let minimum = laravel::config().section::<EmbeddingSettings>().minimum_similarity();
+        let minimum = laravel::config().section::<EmbeddingSettings>().minimum_similarity(0.0);
         let mut matches = HashMap::new();
         let mut rows = visible
             .filter(
@@ -222,7 +223,14 @@ impl Query {
                     .sum::<f64>();
                 if score.is_finite() && score >= best {
                     best = score;
-                    matches.insert(number, Match { version, fragment });
+                    matches.insert(
+                        number,
+                        Match {
+                            version,
+                            score,
+                            fragment,
+                        },
+                    );
                 }
             }
         }
