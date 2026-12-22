@@ -1,8 +1,10 @@
 import { Avatar } from '@/components/ui/Avatar';
 import { actionSize, pressable } from '@/components/ui/Button';
+import { IconButton } from '@/components/ui/IconButton';
 import { Menu, MenuAction, MenuDivider } from '@/components/ui/Menu';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
+import { stepBack } from '@/lib/overlay';
 import type { ShownSpace, SpacePanel } from '@/types';
 import { Access } from './Access';
 
@@ -30,6 +32,12 @@ export function SpaceHeader({ space, panel, last, onPeople, ...menu }: Props) {
         <header className="relative z-3 flex-none border-b border-rule px-7 pt-5 pb-[18px] max-md:px-4 max-md:py-3">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 max-md:gap-x-1">
                 <div className="flex min-w-[min(100%,9rem)] flex-1 items-center gap-3 max-md:gap-1">
+                    <IconButton
+                        icon="back"
+                        label={copy.spaces}
+                        className="-ml-2.5 size-11 md:hidden"
+                        onClick={() => stepBack('/spaces/mine')}
+                    />
                     <span className="inline-flex items-center border-r border-rule pr-3.5 text-[14px] font-medium text-sub max-md:hidden">
                         <Access visibility={space.visibility} />
                     </span>

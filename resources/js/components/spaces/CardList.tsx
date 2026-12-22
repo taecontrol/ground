@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { CardAssignee, assigneeLabel } from '@/components/notes/CardAssignee';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
 import type { CardRow } from '@/components/notes/cards';
@@ -5,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Filter } from '@/components/ui/Filter';
 import { useLocale } from '@/i18n/locale';
 import { dueDate } from '@/lib/dates';
+import { useKeptPlace } from '@/lib/keptPlace';
 import type { CardState } from '@/types';
 
 export interface Filters {
@@ -14,6 +16,7 @@ export interface Filters {
 }
 
 interface Props {
+    space: string;
     cards: CardRow[];
     states: CardState[];
     filters: Filters;
@@ -21,7 +24,7 @@ interface Props {
     openNote: (number: number) => void;
 }
 
-export function CardFilters({ cards, states, filters, setFilters }: Omit<Props, 'openNote'>) {
+export function CardFilters({ cards, states, filters, setFilters }: Omit<Props, 'openNote' | 'space'>) {
     const { copy, locale } = useLocale();
     const people = new Map<string, string>();
     const tags = new Map<string, string>();
@@ -67,8 +70,10 @@ export function CardFilters({ cards, states, filters, setFilters }: Omit<Props, 
     );
 }
 
-export function CardList({ cards, states, filters, openNote }: Omit<Props, 'setFilters'>) {
+export function CardList({ space, cards, states, filters, openNote }: Omit<Props, 'setFilters'>) {
     const { copy, locale } = useLocale();
+    const list = useRef<HTMLDivElement>(null);
+    useKeptPlace(list, `${space}/list`);
     const rows = cards.filter((row) => {
         const card = row.card.value;
         return (
@@ -79,7 +84,7 @@ export function CardList({ cards, states, filters, openNote }: Omit<Props, 'setF
     });
     const filtered = filters.assignee || filters.state || filters.tag;
     return (
-        <div className="@container min-h-0 flex-1 overflow-y-auto px-7 pb-5 max-md:px-4">
+        <div ref={list} className="@container min-h-0 flex-1 overflow-y-auto px-7 pb-5 max-md:px-4">
             {rows.length === 0 && (
                 <p role="status" className="py-8 text-center text-sub">
                     {filtered ? copy.noMatchingCards : copy.noCards}

@@ -7,6 +7,7 @@ import { pressable } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
+import { useCloseRequest } from '@/lib/closeRequest';
 import { showInstallPrompt, useInstallOffer } from '@/lib/install';
 
 const menuItem = cn(pressable, 'w-full justify-start gap-[11px] p-[11px] text-[15px] font-medium hover:bg-hover');
@@ -56,6 +57,8 @@ export function AccountMenu({ name, isAdmin }: { name: string; isAdmin: boolean 
             document.removeEventListener('keydown', closeOnEscape);
         };
     }, [open]);
+
+    useCloseRequest(open, () => setOpen(false));
 
     function install() {
         profile.current?.focus();

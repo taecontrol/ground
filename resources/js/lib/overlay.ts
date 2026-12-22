@@ -3,7 +3,7 @@ import { earlierPaths } from '@/lib/history';
 import type { Browsing, SharedProps, SpacePanel } from '@/types';
 
 const DIALOG = /^\/spaces(\/(new|unattended|deleted(\/[^/]+)?))?$/;
-const SPACE = /^\/spaces\/([^/]+)/;
+const SPACE = /^\/spaces\/(?!mine$)([^/]+)/;
 
 function replace(url: string): void {
     router.visit(url, { replace: true, preserveScroll: true, preserveState: true });
@@ -49,6 +49,14 @@ export function stepBack(...parents: [string, ...string[]]): void {
         window.history.back();
     } else {
         replace(parents[0]);
+    }
+}
+
+export function goBack(otherwise: () => void): void {
+    if (earlierPaths().length > 0) {
+        window.history.back();
+    } else {
+        otherwise();
     }
 }
 

@@ -431,6 +431,7 @@ export const es: Copy = {
     eventPasskeyRemoved: 'Llave de acceso quitada',
     eventPairingLinkCreated: 'Enlace de dispositivo creado',
     eventPairingLinkCancelled: 'Enlace de dispositivo cancelado',
+    places: 'Lugares',
     mySpaces: 'Mis Espacios',
     spaces: 'Espacios',
     createSpace: 'Crear Espacio',

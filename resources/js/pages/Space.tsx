@@ -34,7 +34,8 @@ import { fill, useLocale } from '@/i18n/locale';
 import { Inside } from '@/layouts/Inside';
 import { change, changeAndLand, problemOf, reread, send, takeWord, type Problem } from '@/lib/api';
 import { cn } from '@/lib/cn';
-import { closePanels, showSpace, stepBack } from '@/lib/overlay';
+import { useBackCloses } from '@/lib/closeRequest';
+import { closePanels, goBack, showSpace, stepBack } from '@/lib/overlay';
 import { usePhoneWidth } from '@/lib/viewport';
 import type { NoteRow, SavedNote, SharedProps, ShownNote, ShownSpace, SpacePanel, SpacePerson } from '@/types';
 
@@ -152,6 +153,7 @@ export default function Space() {
     useEffect(() => {
         setHistory(null);
     }, [note?.number]);
+    useBackCloses(history !== null && 'cards' in history, () => setHistory(null));
     const name = community ?? '';
     const open = space.visibility === 'open';
     const alone = space.on_list && space.people.length === 1;
@@ -428,6 +430,7 @@ export default function Space() {
                             <>
                                 {notice}
                                 <CardList
+                                    space={space.id}
                                     cards={cards}
                                     states={space.states}
                                     filters={activeFilters}
@@ -451,6 +454,7 @@ export default function Space() {
                             </>
                         ) : notes.length > 0 || reading ? (
                             <NoteList
+                                space={space.id}
                                 rows={notes}
                                 active={note?.number ?? null}
                                 split={reading}
@@ -506,7 +510,8 @@ export default function Space() {
                             onRestore: restore,
                             onPurge: setPurging,
                             onOpenNote: openNote,
-                            backLabel: copy[tab],
+                            backLabel: phone ? copy.back : copy[tab],
+                            onBack: phone ? () => goBack(closeNote) : undefined,
                             onClose: closeNote,
                             onHistory: (number, cards = false) => setHistory({ number, cards }),
                             onProblem: setProblem,

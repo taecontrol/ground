@@ -10,6 +10,8 @@ import { Message } from '@/components/ui/Message';
 import { Profile, MemberDialog, type Member, type Action } from './Profile';
 import { fill, useLocale } from '@/i18n/locale';
 import { change, type Problem } from '@/lib/api';
+import { useBackCloses } from '@/lib/closeRequest';
+import { useKeptPlace } from '@/lib/keptPlace';
 import type { Listing } from '@/types';
 
 const normalize = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
@@ -116,6 +118,8 @@ export function Directory({ listing, community, viewer }: { listing: Listing; co
     const results = members.filter((m) => normalize([m.name, m.owner, m.email].join(' ')).includes(term));
     const selected = results.find((m) => m.id === selectedId) ?? (wide ? results[0] : undefined);
     const active = selected ? results.indexOf(selected) : -1;
+    useKeptPlace(list, 'members');
+    useBackCloses(!wide && selected !== undefined, back);
     const row = (i: number) => list.current?.querySelectorAll('button')[i];
 
     useLayoutEffect(() => {

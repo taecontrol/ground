@@ -3,6 +3,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type Reac
 import { actionSize, pressable } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { cn } from '@/lib/cn';
+import { useCloseRequest } from '@/lib/closeRequest';
 
 type Choose = (action: () => void) => () => void;
 
@@ -54,6 +55,7 @@ export function Menu({
     }
 
     const dismiss = useEffectEvent(() => setOpen(false));
+    useCloseRequest(open, () => setOpen(false));
     const [upward, setUpward] = useState(false);
     const menu = useRef<HTMLDivElement>(null);
     const trigger = useRef<HTMLButtonElement>(null);

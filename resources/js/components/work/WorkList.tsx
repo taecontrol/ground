@@ -10,7 +10,9 @@ import { Icon } from '@/components/ui/Icon';
 import { Message } from '@/components/ui/Message';
 import { GridRow } from '@/components/ui/Row';
 import { useLocale } from '@/i18n/locale';
+import { useBackCloses } from '@/lib/closeRequest';
 import { cn } from '@/lib/cn';
+import { useKeptPlace } from '@/lib/keptPlace';
 import { WorkNote } from './WorkNote';
 import { useWork, type Work, type WorkRow } from './work';
 
@@ -83,6 +85,8 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
     const { copy, locale } = useLocale();
     const format = useMemo(() => new Intl.RelativeTimeFormat(locale, { style: 'narrow' }), [locale]);
     const { data, retry } = useWork(person, initial);
+    const place = useRef<HTMLDivElement>(null);
+    useKeptPlace(place, data ? 'work' : null);
     const [space, setSpace] = useState('');
     const [{ assignee, source }, setFilter] = useState<{
         assignee: string;
@@ -122,8 +126,9 @@ export function WorkList({ person, initial }: { person: number; initial?: Work }
     const groups = Map.groupBy(matching, (row) => row.space);
     const selected = reading === undefined ? undefined : matching.find((row) => row.number === reading);
     if (reading !== undefined && !selected) open(undefined);
+    useBackCloses(selected !== undefined, () => open(undefined));
     return (
-        <div className="@container flex min-h-0 flex-1 flex-col overflow-auto">
+        <div ref={place} className="@container flex min-h-0 flex-1 flex-col overflow-auto">
             <div className="mx-auto flex w-full max-w-[1080px] flex-1 flex-col px-4 pt-5 pb-5 md:px-8 md:pt-7">
                 <header className="mb-4 flex flex-col gap-3 @min-[720px]:mb-5 @min-[720px]:flex-row @min-[720px]:items-center @min-[720px]:justify-between">
                     <h1>{copy.work}</h1>

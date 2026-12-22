@@ -4,6 +4,7 @@ import { pressable } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
 import { fill, useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
+import { useKeptPlace } from '@/lib/keptPlace';
 import type { NoteRow } from '@/types';
 import { AgentBadge, clientName, fullTime, shortTime, GuideMark } from './Attribution';
 import { useFailing } from './saving';
@@ -11,6 +12,7 @@ import { useFailing } from './saving';
 const ROW_TAGS = 2;
 
 interface Props {
+    space: string;
     rows: NoteRow[];
     active: number | null;
     split: boolean;
@@ -18,10 +20,12 @@ interface Props {
     notice: ReactNode;
 }
 
-export function NoteList({ rows, active, split, action, notice }: Props) {
+export function NoteList({ space, rows, active, split, action, notice }: Props) {
     const { copy } = useLocale();
     const pane = useRef<HTMLElement>(null);
+    const list = useRef<HTMLOListElement>(null);
     const failing = useFailing();
+    useKeptPlace(list, `${space}/notes`);
 
     useLayoutEffect(() => {
         if (active !== null) {
@@ -48,7 +52,7 @@ export function NoteList({ rows, active, split, action, notice }: Props) {
                 </div>
             )}
             {notice}
-            <ol className="min-h-0 flex-1 overflow-y-auto px-4 pb-3 @max-[780px]:px-2">
+            <ol ref={list} className="min-h-0 flex-1 overflow-y-auto px-4 pb-3 @max-[780px]:px-2">
                 {rows.map((row) => (
                     <li key={row.number}>
                         <Row row={row} active={active === row.number} failing={failing.includes(row.number)} />

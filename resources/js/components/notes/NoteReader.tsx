@@ -31,6 +31,7 @@ interface Props {
     onRestore?: (number: number) => void;
     onPurge?: (entry: Purging) => void;
     onOpenNote: (number: number) => void;
+    onBack?: () => void;
     onClose: () => void;
     backLabel: string;
     onHistory: (number: number, cards?: boolean) => void;
@@ -51,6 +52,7 @@ export function NoteReader({
     onPurge,
     onOpenNote,
     onClose,
+    onBack = onClose,
     backLabel,
     onHistory,
     onProblem,
@@ -226,7 +228,7 @@ export function NoteReader({
                     icon="back"
                     label={backLabel}
                     hint
-                    onClick={onClose}
+                    onClick={onBack}
                     className="size-10 min-[1090px]:hidden"
                 />
                 <span className="font-semibold text-ink">

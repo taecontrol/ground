@@ -13,7 +13,7 @@ export const navRow = cn(
     'hover:bg-tint focus-visible:-outline-offset-2 max-md:min-h-11',
 );
 
-export function SpacesNav({ onLeave }: { onLeave?: () => void }) {
+export function SpacesNav() {
     const page = usePage<SharedProps>();
     const { copy } = useLocale();
     const spaces = page.props.spaces ?? [];
@@ -32,7 +32,6 @@ export function SpacesNav({ onLeave }: { onLeave?: () => void }) {
                     label={copy.createSpace}
                     href="/spaces/new"
                     over
-                    onVisit={onLeave}
                 />
             </div>
             {spaces.length > 0 && (
@@ -52,7 +51,6 @@ export function SpacesNav({ onLeave }: { onLeave?: () => void }) {
                                     current ? 'bg-selected font-semibold text-blue hover:bg-selected' : '',
                                 )}
                                 aria-current={current ? 'page' : undefined}
-                                onClick={onLeave}
                             >
                                 <span className={cn('mt-[2px] inline-flex', !current && 'text-sub')}>
                                     <Access compact visibility={space.visibility} />
@@ -78,7 +76,6 @@ export function SpacesNav({ onLeave }: { onLeave?: () => void }) {
                 preserveScroll
                 className={cn(navRow, 'mt-1 text-blue', browsing && 'bg-selected hover:bg-selected')}
                 aria-current={browsing ? 'page' : undefined}
-                onClick={onLeave}
             >
                 <Icon name="find" />
                 {copy.browseSpaces}

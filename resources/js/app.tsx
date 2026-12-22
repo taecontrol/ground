@@ -1,10 +1,14 @@
 import '../css/app.css';
 import { createInertiaApp, router } from '@inertiajs/react';
 import { LocaleProvider } from '@/i18n/locale';
+import { watchReturns } from '@/lib/closeRequest';
 import { watchInstallPrompt } from '@/lib/install';
 import { openKeptScreen } from '@/lib/offline';
 import { discardSetupDraft } from '@/lib/setupDraft';
+import { watchPhoneGestures } from '@/lib/travel';
 import type { SharedProps } from '@/types';
+
+if (typeof document !== 'undefined') watchReturns();
 
 void createInertiaApp<SharedProps>({
     page: typeof document === 'undefined' ? undefined : openKeptScreen(),
@@ -24,6 +28,7 @@ void createInertiaApp<SharedProps>({
 
 if (typeof document !== 'undefined') {
     watchInstallPrompt();
+    watchPhoneGestures();
     let path = window.location.pathname;
 
     router.on('navigate', (event) => {
