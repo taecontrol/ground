@@ -5,6 +5,7 @@ import { createRoot } from 'react-dom/client';
 import { onTestFinished } from 'vite-plus/test';
 import { LocaleProvider } from '@/i18n/locale';
 import { watchDetails } from '@/lib/detail';
+import { forgetSeen } from '@/lib/seen';
 
 watchDetails();
 
@@ -14,6 +15,7 @@ export function render(children: ReactNode) {
     onTestFinished(() => {
         root.unmount();
         container.remove();
+        forgetSeen();
     });
     function show(content: ReactNode) {
         flushSync(() => root.render(<LocaleProvider initial="en">{content}</LocaleProvider>));

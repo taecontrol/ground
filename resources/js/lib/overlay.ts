@@ -25,6 +25,8 @@ const PANEL_PATHS: Record<SpacePanel, string> = {
     trash: 'trash',
 };
 
+export const unasked = { creating: undefined, opening: undefined, provisional: undefined };
+
 export function showSpace(
     base: string,
     panel: SpacePanel | null,
@@ -36,7 +38,7 @@ export function showSpace(
         url: panel ? `${base}/${PANEL_PATHS[panel]}` : base,
         preserveScroll: true,
         preserveState: true,
-        props: (props) => ({ ...props, ...known(props), panel, note: null, creating: undefined }),
+        props: (props) => ({ ...props, ...known(props), panel, note: null, ...unasked }),
         onSuccess: () => {
             shown?.();
             router.reload({ only: ['space', 'notes', 'panel'], async: true });
@@ -71,13 +73,13 @@ export function closePanels(space: string): void {
 }
 
 export function useCloseDialogs(): () => void {
-    const readable = usePage<SharedProps & { browsing: Browsing }>().props.browsing.spaces;
+    const readable = usePage<SharedProps & { browsing?: Browsing }>().props.browsing?.spaces;
 
     return () => {
         const paths = earlierPaths();
         const steps = paths.findIndex((path) => !DIALOG.test(path));
         const space = SPACE.exec(paths[steps] ?? '')?.[1];
-        if (steps >= 0 && (!space || readable.some((found) => found.id === space))) {
+        if (steps >= 0 && (!space || !readable || readable.some((found) => found.id === space))) {
             window.history.go(-steps - 1);
         } else {
             replace('/');

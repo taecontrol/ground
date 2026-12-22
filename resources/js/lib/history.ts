@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import { useEffect } from 'react';
+import { forgetSeen } from '@/lib/seen';
 
 const SHOWN_TO = 'ground.shown-to';
 
@@ -11,6 +12,7 @@ export function useHistoryOf(viewer: string) {
         if (earlier !== viewer) {
             if (earlier !== NOBODY) {
                 router.clearHistory();
+                forgetSeen();
             }
             window.sessionStorage.setItem(SHOWN_TO, viewer);
         }

@@ -9,6 +9,7 @@ import { TitleBar } from '@/components/TitleBar';
 import { UnsavedText } from '@/components/UnsavedText';
 import { NoteSearch } from '@/components/search/NoteSearch';
 import { SpacesNav } from '@/components/spaces/SpacesNav';
+import { Button } from '@/components/ui/Button';
 import { Icon, type IconName } from '@/components/ui/Icon';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
@@ -59,7 +60,7 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
     const onHome = page.component === 'Home';
     const onWork = page.component === 'Work';
     const onPeople = page.url.startsWith('/people');
-    const reading = Boolean(page.props.note ?? page.props.creating);
+    const reading = Boolean(page.props.note ?? page.props.creating ?? page.props.opening);
     const inSpace = page.component === 'Space' || page.component === 'Account' || page.component === 'About';
     useTravel(main, reading ? 2 : inSpace ? 1 : 0);
 
@@ -157,14 +158,23 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
             </main>
             {lost &&
                 createPortal(
-                    <p
+                    <div
                         role="status"
                         className="fixed inset-x-4 bottom-[calc(env(safe-area-inset-bottom)+24px)] z-10 mx-auto flex w-fit items-center gap-2 rounded-field bg-ink px-4 py-2.5 text-left text-[15px] font-medium text-surface max-md:bottom-[calc(env(safe-area-inset-bottom)+76px)]"
                     >
                         <span aria-hidden="true" className="size-2 rounded-full bg-amber" />
-                        {copy.offline}
-                    </p>,
-                    lost,
+                        {lost.offline ? copy.offline : copy.screenFailed}
+                        {lost.retry && (
+                            <Button
+                                variant="link"
+                                className="-mr-2 text-[15px] font-semibold text-surface hover:bg-surface/15"
+                                onClick={lost.retry}
+                            >
+                                {copy.retryCard}
+                            </Button>
+                        )}
+                    </div>,
+                    lost.over,
                 )}
             {!reading && (
                 <PhoneTabs

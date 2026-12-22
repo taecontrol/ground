@@ -17,17 +17,21 @@ import { SpaceTabs } from '@/components/spaces/SpaceTabs';
 import { ReferenceErrors, Refusals } from '@/components/notes/CardReference';
 import { isCard } from '@/components/notes/cards';
 import { NoteList } from '@/components/notes/NoteList';
+import { OpeningNote } from '@/components/notes/OpeningNote';
+import { loadedReader, loadNoteReader, type Reader } from '@/components/notes/reader';
 import { MovedNotice, PurgeDialog, TrashList, type Purging } from '@/components/notes/Trash';
 import { saved, saveNow, uuid } from '@/components/notes/saving';
 import { HistoryList } from '@/components/spaces/HistoryList';
 import { AddMembers } from '@/components/spaces/AddMembers';
 import { PeoplePanel } from '@/components/spaces/PeoplePanel';
+import { OpeningSpace } from '@/components/spaces/OpeningSpace';
 import { SettingsDialog, type Review } from '@/components/spaces/SettingsDialog';
 import { SpaceHeader } from '@/components/spaces/SpaceHeader';
 import { Button } from '@/components/ui/Button';
 import { Choices, Dialog, DialogEffect, DialogSubject, dialogSubjectName } from '@/components/ui/Dialog';
 import { PaneEmptyState, emptyStateText } from '@/components/ui/EmptyState';
 import { Icon } from '@/components/ui/Icon';
+import { Loading } from '@/components/ui/Loading';
 import { Message } from '@/components/ui/Message';
 import { Panel } from '@/components/ui/Panel';
 import { fill, useLocale } from '@/i18n/locale';
@@ -36,11 +40,12 @@ import { change, changeAndLand, problemOf, reread, send, takeWord, type Problem 
 import { cn } from '@/lib/cn';
 import { useDetail } from '@/lib/detail';
 import { useRunsAsApp } from '@/lib/install';
-import { closePanels, goBack, showSpace, stepBack } from '@/lib/overlay';
+import { closePanels, goBack, showSpace, stepBack, unasked } from '@/lib/overlay';
 import { keyHint, useAppShortcut } from '@/lib/shortcuts';
 import { usePhoneWidth } from '@/lib/viewport';
 import type {
     NoteRow,
+    OpeningNote as Opening,
     SavedNote,
     SharedProps,
     ShownNote,
@@ -56,13 +61,10 @@ interface Props extends SharedProps {
     notes: NoteRow[];
     note: ShownNote | null;
     creating?: string;
+    opening?: Opening;
 }
 
 const POLL_MS = 5000;
-
-type Reader = typeof import('@/components/notes/NoteReader');
-
-let loadedReader: Reader | null = null;
 
 function useNoteReader(opened: string | null, onMissing: () => void): Reader | null {
     const [reader, setReader] = useState(() => loadedReader);
@@ -73,9 +75,8 @@ function useNoteReader(opened: string | null, onMissing: () => void): Reader | n
             return;
         }
         let current = true;
-        import('@/components/notes/NoteReader').then(
+        loadNoteReader().then(
             (module) => {
-                loadedReader = module;
                 if (current) {
                     setReader(module);
                 }
@@ -111,7 +112,7 @@ function focusSoon(selector: string) {
 
 type View = { tab: 'board'; expanded: number[] } | { tab: 'list'; filters: Filters } | null;
 
-function viewOf(tab: SpaceTab): View {
+function viewOf(tab?: SpaceTab): View {
     if (tab === 'board') return { tab, expanded: [] };
     if (tab === 'list') return { tab, filters: {} };
     return null;
@@ -123,15 +124,15 @@ const SpaceView = createContext<{
 } | null>(null);
 
 Space.layout = function SpaceLayout({ children }: { children: ReactNode }) {
-    const { person, space } = usePage<Props>().props;
+    const { person, space } = usePage<Partial<Props>>().props;
     return (
-        <Visit key={person?.id + ':' + space.id} initial={space.initial_view}>
+        <Visit key={person?.id + ':' + space?.id} initial={space?.initial_view}>
             {children}
         </Visit>
     );
 };
 
-function Visit({ initial, children }: { initial: SpaceTab; children: ReactNode }) {
+function Visit({ initial, children }: { initial?: SpaceTab; children: ReactNode }) {
     const [view, setView] = useState(() => viewOf(initial));
     return (
         <SpaceView value={{ view, setView }}>
@@ -141,7 +142,19 @@ function Visit({ initial, children }: { initial: SpaceTab; children: ReactNode }
 }
 
 export default function Space() {
-    const { space, panel, community, person, notes, note, creating } = usePage<Props>().props;
+    const { space, is_admin } = usePage<Partial<Props>>().props;
+
+    return space ? (
+        <OpenedSpace />
+    ) : (
+        <Inside admin={is_admin === true} fills>
+            <OpeningSpace />
+        </Inside>
+    );
+}
+
+function OpenedSpace() {
+    const { space, panel, community, person, notes, note, creating, opening } = usePage<Props>().props;
     const { copy } = useLocale();
     const [problem, setProblem] = useState<Problem | null>(() => {
         const word = takeWord();
@@ -153,7 +166,8 @@ export default function Space() {
     const [purging, setPurging] = useState<Purging | null>(null);
     const phone = usePhoneWidth();
     const base = `/spaces/${space.id}`;
-    const opened = note !== null || creating !== undefined ? (creating ?? `note-${note?.number}`) : null;
+    const number = note?.number ?? opening?.number;
+    const opened = creating ?? (number === undefined ? null : `note-${number}`);
     const reader = useNoteReader(opened, () => {
         showSpace(base, null);
         setProblem('unanswered');
@@ -312,25 +326,25 @@ export default function Space() {
 
     function newNote() {
         setMoved(null);
+        router.cancelAll({ sync: false });
         router.push({
             url: `${base}?new`,
             preserveState: true,
             preserveScroll: true,
-            props: (props) => ({ ...props, note: null, creating: uuid() }),
+            props: (props) => ({ ...props, note: null, ...unasked, creating: uuid() }),
         });
     }
 
     useAppShortcut(({ key }) => (member && key.toLowerCase() === 'n' ? newNote : undefined));
 
-    function openNote(number: number) {
-        if (number !== note?.number) {
+    function openNote(chosen: number) {
+        if (chosen !== number) {
             setMoved(null);
-            router.visit(`/notes/${number}`, { preserveState: true, preserveScroll: true });
+            router.visit(`/notes/${chosen}`, { preserveState: true, preserveScroll: true });
         }
     }
 
     function closeNote() {
-        const number = note?.number;
         if (note?.trashed && space.trash_count !== null) {
             showSpace(base, 'trash', () => focusSoon(`[data-purge="${number}"]`));
             return;
@@ -493,7 +507,7 @@ export default function Space() {
                             <NoteList
                                 space={space.id}
                                 rows={notes}
-                                active={note?.number ?? null}
+                                active={number ?? null}
                                 split={reading}
                                 action={action}
                                 notice={notice}
@@ -534,7 +548,14 @@ export default function Space() {
                     </div>
                 </div>
                 {reading &&
-                    (reader ? (
+                    (opening && !note ? (
+                        <OpeningNote
+                            {...opening}
+                            backLabel={phone ? copy.back : copy[tab]}
+                            onBack={phone ? () => goBack(closeNote) : closeNote}
+                            onClose={closeNote}
+                        />
+                    ) : reader ? (
                         createElement(reader.NoteReader, {
                             key: `${opened}-${note?.trashed ? 'trashed' : 'live'}`,
                             space: space.id,
@@ -563,7 +584,7 @@ export default function Space() {
                             ),
                         })
                     ) : (
-                        <div className="min-w-0 flex-1" />
+                        <Loading shape="text" className="p-7 max-md:p-5" />
                     ))}
                 {docked && !(phone && purging) && (
                     <Panel
@@ -584,7 +605,11 @@ export default function Space() {
                         {docked === 'trash' ? (
                             <TrashList entries={space.trash ?? []} onRestore={restore} onPurge={setPurging} />
                         ) : docked === 'history' ? (
-                            <HistoryList states={space.states} lines={space.history ?? []} community={name} />
+                            space.history ? (
+                                <HistoryList states={space.states} lines={space.history} community={name} />
+                            ) : (
+                                <Loading shape="list" />
+                            )
                         ) : docked === 'adding' ? (
                             <AddMembers
                                 key={space.id}

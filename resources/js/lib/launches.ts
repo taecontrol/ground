@@ -19,6 +19,7 @@ function open(path: string) {
     if (dialog) dialog.addEventListener('close', () => open(path), { once: true });
     else {
         router.visit(path, {
+            fresh: true,
             onNetworkError: () => {
                 window.location.assign(path);
                 return false;

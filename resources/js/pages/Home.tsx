@@ -30,7 +30,7 @@ export default function Home() {
         <Inside admin={admin} fills>
             <Head title={copy.inbox + ' · Ground'} />
             {person && (
-                <Inbox key={person.id} person={person.id} initial={inbox}>
+                <Inbox key={person.id} person={person.id} initial={inbox} awaited={page.props.provisional}>
                     <div className="flex min-h-0 flex-1 justify-center overflow-auto px-5 pb-20">
                         <div className="my-auto">
                             <EmptyState

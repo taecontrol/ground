@@ -364,3 +364,9 @@
         box-shadow: 0 0 0 5px transparent;
     }
 }
+
+@keyframes breathe {
+    50% {
+        opacity: 0.5;
+    }
+}

@@ -6,10 +6,12 @@ export function useVisiblePoll<T>(
     read: (signal: AbortSignal) => Promise<T>,
     receive: (value: T) => boolean,
     defer = false,
+    paused = false,
 ) {
     const fetch = useEffectEvent(read);
     const apply = useEffectEvent(receive);
     useEffect(() => {
+        if (paused) return;
         let controller: AbortController;
         let timer: number;
         let delayed = defer && !document.hidden;
@@ -39,5 +41,5 @@ export function useVisiblePoll<T>(
             document.removeEventListener('visibilitychange', start);
             stop();
         };
-    }, [request, attempt, defer]);
+    }, [request, attempt, defer, paused]);
 }
