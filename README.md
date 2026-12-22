@@ -8,12 +8,12 @@ Read the official documentation in [English](https://ground.taecontrol.com/docs)
 
 ## Install
 
-To try [Ground 0.2.0 Beta](https://github.com/taecontrol/ground/releases/tag/v0.2.0) locally, you need Git, OpenSSL and Docker with Compose. For a shared installation, read [Run Ground on a server](#run-ground-on-a-server) before you start.
+To try [Ground 0.3.0 Beta](https://github.com/taecontrol/ground/releases/tag/v0.3.0) locally, you need Git, OpenSSL and Docker with Compose. For a shared installation, read [Run Ground on a server](#run-ground-on-a-server) before you start.
 
 1. Download the release and create the cookie encryption key. Keep the same key across restarts.
 
    ```sh
-   git clone --branch v0.2.0 https://github.com/taecontrol/ground.git
+   git clone --branch v0.3.0 https://github.com/taecontrol/ground.git
    cd ground
    test -e .env || echo "APP_KEY=base64:$(openssl rand -base64 32)" > .env
    ```
@@ -48,8 +48,6 @@ Ground gives agents temporary file links. Anyone with the token in the query str
 Whoever runs the installation can read everything stored in it. Ground tells each person this before they create an account.
 
 ## Search by meaning
-
-Search by meaning is available on `main`. Ground 0.2.0 Beta uses keyword search.
 
 Search by meaning is off by default. Turning it on sends the titles and text of existing and new notes from every Space, including members-only Spaces, to the search provider. It also sends agent queries and searches as people type. Tell members before you enable it.
 
