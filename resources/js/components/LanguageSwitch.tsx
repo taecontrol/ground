@@ -11,7 +11,7 @@ export function LanguageSwitch({ surface }: { surface: 'inside' | 'outside' }) {
     const locales = Object.keys(languages) as Locale[];
     if (surface === 'inside') {
         return (
-            <label className="relative flex h-9 flex-1 items-center justify-between gap-1 rounded-button bg-tint px-2 text-[14px] font-medium hover:bg-hover has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-focus touch-target:h-11">
+            <label className="relative flex h-9 flex-1 items-center justify-between gap-1 rounded-button bg-tint px-2 text-[14px] font-medium hover:bg-hover has-focus-visible:outline-2 has-focus-visible:outline-focus md:has-focus-visible:outline-offset-2 touch-target:h-11">
                 <Icon name="globe" className="size-[18px]" />
                 <span aria-hidden lang={locale}>
                     {languages[locale]}

@@ -63,7 +63,7 @@ export function SegmentedChoice<T extends string>({
                         className={cn(
                             'text-[14px] font-medium text-sub peer-checked:font-semibold peer-checked:text-deep peer-checked:inset-ring-blue peer-focus-visible:outline-focus forced-colors:peer-checked:underline',
                             stacked
-                                ? 'flex min-h-16 w-full flex-col items-center justify-center gap-1 rounded-button px-1 py-2 text-center leading-tight inset-ring-1 inset-ring-rule peer-checked:bg-sky peer-checked:inset-ring-2 peer-hover:bg-tint peer-checked:peer-hover:bg-sky peer-focus-visible:outline-3 peer-focus-visible:outline-offset-2'
+                                ? 'flex min-h-16 w-full flex-col items-center justify-center gap-1 rounded-button px-1 py-2 text-center leading-tight inset-ring-1 inset-ring-rule peer-checked:bg-sky peer-checked:inset-ring-2 peer-hover:bg-tint peer-checked:peer-hover:bg-sky peer-focus-visible:outline-2 md:peer-focus-visible:outline-3 md:peer-focus-visible:outline-offset-2'
                                 : [
                                       segmentSize,
                                       'grid place-items-center rounded-small whitespace-nowrap peer-focus-visible:outline-2 peer-focus-visible:outline-offset-1 hover:text-blue',

@@ -2,15 +2,18 @@ import { Field, FieldControl, FieldDescription, FieldLabel } from '@ui-sdk/react
 import { useId, type ComponentProps, type ReactNode } from 'react';
 import { cn } from '@/lib/cn';
 
+export const fieldFocus =
+    'focus:outline-blue aria-invalid:border-red max-md:focus:not-aria-invalid:border-transparent max-md:focus:outline-2 max-md:focus:outline-offset-0 md:focus:outline-3 md:focus:outline-offset-2';
+
 const controls = {
     inside: cn(
         'block w-full scroll-my-[60px] rounded-field border border-sub px-3.5 py-[11px] text-[17px] caret-blue',
-        'focus:outline-[3px] focus:outline-offset-2 focus:outline-blue aria-invalid:border-red',
+        fieldFocus,
     ),
     outside: cn(
         'block w-full rounded-field border-2 border-[#c0d4ff] bg-field px-[17px] py-[13px]',
         'scroll-my-24 text-[22px] font-medium text-white caret-white shadow-[inset_0_2px_4px_#12247055]',
-        'focus:outline-[3px] focus:outline-offset-[3px] focus:outline-[#b7eaff]',
+        'focus:outline-[#b7eaff] max-md:focus:outline-2 max-md:focus:-outline-offset-2 md:focus:outline-3 md:focus:outline-offset-[3px]',
         'aria-invalid:border-[#ff8f9d] aria-invalid:shadow-[inset_0_-2px_#ff8f9d,inset_0_2px_4px_#12247055]',
         'max-md:text-[20px] short:py-2',
     ),
@@ -123,7 +126,7 @@ export function InlineTextField({ error, ...props }: ComponentProps<'input'> & {
                 type="text"
                 aria-invalid={!!error}
                 aria-describedby={error ? id : undefined}
-                className="block min-h-[30px] w-full border-b border-rule text-[16px] leading-5 font-semibold caret-blue placeholder:text-sub focus:border-blue focus:outline-none aria-invalid:border-red"
+                className="block min-h-[30px] w-full border-b border-rule text-[16px] leading-5 font-semibold caret-blue placeholder:text-sub aria-invalid:border-red max-md:rounded-small max-md:px-1.5 max-md:focus:outline-2 max-md:focus:outline-blue max-md:focus:not-aria-invalid:border-transparent md:focus:border-blue md:focus:outline-none"
                 {...props}
             />
             {error && (

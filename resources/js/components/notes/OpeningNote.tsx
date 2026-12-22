@@ -33,7 +33,7 @@ export function OpeningNote({ number, title, backLabel, onBack, onClose }: Props
                 />
             </div>
             <div className="mx-auto flex min-h-0 w-full max-w-[826px] flex-1 flex-col px-11 pt-7 @max-[680px]:px-6 @max-[580px]:px-5 @max-[580px]:pt-5">
-                <div className="flex h-[22px] flex-none items-center">
+                <div className="flex h-[21px] flex-none items-center">
                     <Bone className="h-2.5 w-28" />
                 </div>
                 <h2 className="mt-2 mb-2 flex-none text-[31px] leading-[1.18] font-bold tracking-[-0.025em] wrap-anywhere @max-[580px]:text-[25px]">

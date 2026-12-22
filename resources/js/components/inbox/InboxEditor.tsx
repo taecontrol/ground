@@ -12,7 +12,7 @@ import { cn } from '@/lib/cn';
 import type { Reading } from './useInbox';
 
 const field =
-    'group/field relative -mx-2 rounded-small px-2 py-1 hover:bg-tint focus-within:bg-surface focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-focus';
+    'group/field relative -mx-2 rounded-small px-2 py-1 hover:bg-tint focus-within:bg-surface md:focus-within:outline-offset-2 focus-within:outline-2 focus-within:outline-focus';
 const pencil =
     'pointer-events-none absolute top-2.5 right-2 size-4 text-sub group-hover/field:text-blue group-focus-within/field:invisible';
 

@@ -94,13 +94,13 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                     'z-1 flex flex-col gap-[22px] px-3.5 pt-4 pb-1.5',
                     "before:order-1 before:-mx-3.5 before:flex-1 before:content-[''] before:bg-dots",
                     'before:[mask-image:linear-gradient(152deg,transparent_19%,#0009_74%,transparent_99%)]',
-                    'max-md:flex-row max-md:items-center max-md:gap-2 max-md:px-4 max-md:py-2 max-md:before:hidden',
+                    'max-md:flex-row max-md:items-center max-md:gap-2 max-md:px-4 max-md:py-0 max-md:before:hidden',
                     'max-xs:gap-1 max-xs:px-2.5',
                     arriving && 'motion-safe:animate-[slide-rail_430ms_20ms_cubic-bezier(0.22,0.8,0.22,1)_both]',
                     arriving && 'max-md:motion-safe:[animation-name:slide-bar]',
                 )}
             >
-                <BrandLink className="max-md:min-h-11 max-md:flex-none md:wco:hidden" />
+                <BrandLink className="max-md:min-h-11 max-md:flex-none max-md:text-[17px] md:wco:hidden" />
                 <div
                     className={cn(
                         'flex min-w-0 items-start gap-2.5 border-t border-rule px-2.5 pt-[19px]',

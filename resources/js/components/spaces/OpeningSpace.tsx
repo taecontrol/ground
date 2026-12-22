@@ -33,7 +33,7 @@ export function OpeningSpace() {
         <>
             <Head title={`${space?.name ?? copy.spaces} · Ground`} />
             <SpaceHeading space={space} />
-            <div className="flex h-[60px] flex-none items-center px-7 max-md:px-4">
+            <div className="flex flex-none items-center px-7 py-3 max-md:min-h-12 max-md:px-3 max-md:pt-0 max-md:pb-1">
                 <Bone className="h-[34px] w-[232px] rounded-button bg-tint" />
             </div>
             <Loading shape="notes" />

@@ -24,5 +24,4 @@ export const noteText = cn(
     '[&_.tiptap_[data-cite]]:cursor-pointer [&_.tiptap_[data-cite]]:rounded-l-[6px] [&_.tiptap_[data-cite]]:bg-sky [&_.tiptap_[data-cite]]:box-decoration-clone [&_.tiptap_[data-cite]]:py-[2px] [&_.tiptap_[data-cite]]:pl-[5px] [&_.tiptap_[data-cite]]:font-mono [&_.tiptap_[data-cite]]:text-[0.88em] [&_.tiptap_[data-cite]]:font-medium [&_.tiptap_[data-cite]]:text-blue [&_.tiptap_[data-cite]]:no-underline',
     '[&_.tiptap_[data-cite-title]]:cursor-pointer [&_.tiptap_[data-cite-title]]:rounded-r-[6px] [&_.tiptap_[data-cite-title]]:bg-sky [&_.tiptap_[data-cite-title]]:box-decoration-clone [&_.tiptap_[data-cite-title]]:py-[2px] [&_.tiptap_[data-cite-title]]:pr-[5px] [&_.tiptap_[data-cite-title]]:pl-[0.4em] [&_.tiptap_[data-cite-title]]:font-semibold [&_.tiptap_[data-cite-title]]:text-deep',
     '[&_.tiptap_:is([data-cite],[data-cite-title]):hover]:bg-hover',
-    'in-data-keyed:[&_.tiptap.ProseMirror-focused]:rounded-[10px] in-data-keyed:[&_.tiptap.ProseMirror-focused]:outline-3 in-data-keyed:[&_.tiptap.ProseMirror-focused]:outline-offset-8 in-data-keyed:[&_.tiptap.ProseMirror-focused]:outline-focus',
 );

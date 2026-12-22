@@ -21,7 +21,7 @@ export function PhoneTabs({ at, className }: { at: Place | null; className?: str
         <nav
             aria-label={copy.places}
             className={cn(
-                'grid grid-cols-4 border-t border-rule bg-canvas px-2 pt-1 pb-[max(4px,env(safe-area-inset-bottom))] select-none md:hidden',
+                'grid grid-cols-4 border-t border-rule bg-canvas px-2 pb-[env(safe-area-inset-bottom)] select-none md:hidden',
                 className,
             )}
         >
@@ -36,13 +36,11 @@ export function PhoneTabs({ at, className }: { at: Place | null; className?: str
                     }}
                     aria-current={at === place ? 'page' : undefined}
                     className={cn(
-                        'group flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-[3px] rounded-button text-[12px] leading-[1.2] font-medium text-sub focus-visible:-outline-offset-2',
+                        'flex min-h-[46px] min-w-0 flex-col items-center justify-center gap-0.5 rounded-button text-[12px] leading-[1.2] font-medium text-sub focus-visible:-outline-offset-2',
                         'active:text-blue aria-[current]:font-semibold aria-[current]:text-blue',
                     )}
                 >
-                    <span className="grid h-[28px] w-[52px] place-items-center rounded-small group-aria-[current]:bg-selected">
-                        <Icon name={icon} className="size-[21px]" />
-                    </span>
+                    <Icon name={icon} className="size-5" />
                     <span className="max-w-full truncate px-0.5">{copy[place]}</span>
                 </Link>
             ))}

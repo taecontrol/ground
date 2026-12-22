@@ -73,7 +73,7 @@ function Inbox() {
 function Work() {
     return (
         <div>
-            <div className="mb-4 grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2 max-[365px]:grid-cols-1 md:hidden">
+            <div className="-mt-0.5 mb-2 grid grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)] gap-2 max-[365px]:grid-cols-1 md:hidden">
                 <div className="h-11 rounded-button border border-rule" />
                 <div className="h-11 rounded-button border border-rule bg-tint" />
             </div>
@@ -104,7 +104,7 @@ function Work() {
 
 function Members() {
     return (
-        <div className="flex-1 px-5 max-md:pt-1 md:w-[clamp(285px,40%,454px)] md:flex-none md:border-r md:border-rule md:bg-tint md:pt-5">
+        <div className="flex-1 px-5 md:w-[clamp(285px,40%,454px)] md:flex-none md:border-r md:border-rule md:bg-tint md:pt-5">
             <div className="mb-3 h-11 rounded-button border border-rule" />
             <Rows count={7} className="flex h-16 items-center gap-3">
                 {(length) => (

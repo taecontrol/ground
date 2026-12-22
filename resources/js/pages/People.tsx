@@ -17,8 +17,8 @@ export default function People() {
                 <Directory listing={listing} community={community ?? ''} viewer={person!.id} />
             ) : (
                 <>
-                    <header className="flex flex-wrap items-center gap-2 px-5 py-4 md:border-b md:border-rule md:px-[clamp(22px,2.5vw,38px)] md:py-5">
-                        <h1 className={cn('mr-auto', admin && 'max-md:w-full')}>{copy.members}</h1>
+                    <header className="flex flex-wrap items-center gap-2 px-5 py-4 max-md:pt-2.5 max-md:pb-1.5 md:border-b md:border-rule md:px-[clamp(22px,2.5vw,38px)] md:py-5">
+                        <h1 className={cn('mr-auto max-md:text-[24px]', admin && 'max-md:w-full')}>{copy.members}</h1>
                         <div className={cn('flex items-center gap-3', admin && 'h-10 max-md:h-11')}>
                             <Bone className="h-[34px] w-[122px] rounded-button" />
                             {admin && <Bone className="w-16" />}

@@ -29,7 +29,7 @@ export function SpaceHeading({ space, children }: { space?: ListedSpace; childre
     const { copy } = useLocale();
 
     return (
-        <header className="relative z-3 flex-none border-b border-rule px-7 pt-5 pb-[18px] max-md:px-4 max-md:py-3">
+        <header className="relative z-3 flex-none border-b border-rule px-7 pt-5 pb-[18px] max-md:border-b-0 max-md:px-3 max-md:pt-1 max-md:pb-0">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 max-md:gap-x-1">
                 <div className="flex min-h-11 min-w-[min(100%,9rem)] flex-1 items-center gap-3 max-md:gap-1">
                     <IconButton
@@ -46,7 +46,7 @@ export function SpaceHeading({ space, children }: { space?: ListedSpace; childre
                             <span className="mr-1 inline-flex text-sub md:hidden">
                                 <Access compact visibility={space.visibility} />
                             </span>
-                            <h1 className="min-w-0 flex-1 text-[26px] wrap-anywhere max-md:text-[21px]">
+                            <h1 className="min-w-0 flex-1 text-[26px] wrap-anywhere max-md:text-[20px]">
                                 {space.name}
                             </h1>
                         </>
@@ -57,7 +57,7 @@ export function SpaceHeading({ space, children }: { space?: ListedSpace; childre
                 {children}
             </div>
             {space?.purpose && (
-                <p className="mt-1 max-w-[680px] leading-[1.45] wrap-anywhere max-md:mt-1.5 max-md:text-[15px]">
+                <p className="mt-1 max-w-[680px] leading-[1.45] wrap-anywhere max-md:mt-0 max-md:mb-1 max-md:text-[15px]">
                     {space.purpose}
                 </p>
             )}
