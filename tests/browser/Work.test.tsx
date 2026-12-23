@@ -79,6 +79,7 @@ test('narrow Work groups each Space by progress and keeps assignment details in 
     quote.focus();
     quote.click();
     await vi.waitFor(() => expect(container.querySelector('dialog')?.innerText).toContain('Assigned by Ana'));
+    expect(container.querySelector('dialog h2')?.textContent).toBe('#6 Quote');
     expect(Array.from(container.querySelectorAll<HTMLTimeElement>('dialog time'), (el) => el.dateTime)).toEqual([
         card.assigned,
         card.changed,

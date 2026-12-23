@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { useLocale } from '@/i18n/locale';
 import { cn } from '@/lib/cn';
 
@@ -5,10 +6,12 @@ interface Props {
     number: number | null;
     title: string;
     active?: boolean;
+    highlight?: (text: string) => ReactNode;
 }
 
-export function NoteTitle({ number, title, active }: Props) {
+export function NoteTitle({ number, title, active, highlight }: Props) {
     const { copy } = useLocale();
+    const text = title.trim() || copy.untitled;
     return (
         <>
             {number !== null && (
@@ -23,7 +26,7 @@ export function NoteTitle({ number, title, active }: Props) {
                     </code>{' '}
                 </>
             )}
-            {title.trim() || copy.untitled}
+            {highlight ? highlight(text) : text}
         </>
     );
 }
