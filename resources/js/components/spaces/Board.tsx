@@ -1,3 +1,4 @@
+import { NoteTitle } from '@/components/notes/NoteTitle';
 import { router, usePage } from '@inertiajs/react';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -551,10 +552,12 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
         );
     }
 
-    function cardContent(title: string, assignee: Assignee, due: string | null, lostAccess: boolean) {
+    function cardContent(title: ReactNode, assignee: Assignee, due: string | null, lostAccess: boolean) {
         return (
             <>
-                <span className={cn('block leading-5 font-semibold wrap-anywhere', editable && 'pr-8')}>{title}</span>
+                <span className={cn('block leading-5 font-semibold text-pretty wrap-anywhere', editable && 'pr-8')}>
+                    {title}
+                </span>
                 <span className="mt-4 flex flex-wrap items-center gap-x-2 gap-y-1 text-[14px] text-sub max-md:mt-2">
                     <CardAssignee assignee={assignee} lostAccess={lostAccess} view="board" />
                     {due && (
@@ -573,7 +576,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
         const picked = editable && selected === row.number;
         const card: CardMove = {
             kind: 'card',
-            title,
+            title: `#${row.number} ${title}`,
             state,
             number: row.number,
             version: row.card.version,
@@ -602,14 +605,19 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                     aria-keyshortcuts={editable ? 'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight' : undefined}
                     onClick={() => openNote(row.number)}
                 >
-                    {cardContent(title, assignee, due, !row.assignee_has_access)}
+                    {cardContent(
+                        <NoteTitle number={row.number} title={title} />,
+                        assignee,
+                        due,
+                        !row.assignee_has_access,
+                    )}
                 </button>
                 {editable && ids.length > 1 && (
                     <IconButton
                         icon="more"
                         data-move=""
                         className="absolute top-1 right-1 size-10 max-md:top-0 max-md:right-0 max-md:size-11 max-md:focus-visible:-outline-offset-2"
-                        label={fill(copy.moveCard, { title })}
+                        label={fill(copy.moveCard, { title: card.title })}
                         {...handle(card)}
                         onClick={() => setAction(card)}
                     />

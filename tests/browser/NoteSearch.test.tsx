@@ -71,6 +71,7 @@ test('Enter waits for the current results and opens the selected note page direc
     const search = container.querySelector<HTMLInputElement>('[role=combobox]')!;
     enter(search, '#142');
     await expect.poll(() => container.querySelector('[aria-selected=true]')?.id).toBe('result-142');
+    expect(container.querySelector('#result-142 strong')?.textContent).toBe('#142 Invoice 142');
     enter(search, 'inv');
     key('ArrowDown');
     key('Enter');

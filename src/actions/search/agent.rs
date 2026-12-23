@@ -87,7 +87,7 @@ async fn results(
 ) -> laravel::Result<Value> {
     let spaces = search_spaces(permit.search_spaces(search.space).await?);
     let visible = current_notes().filter(col("space_id").is_in(spaces.keys().copied().collect::<Vec<_>>()));
-    let hits = search.hits(visible, &spaces, category).await?;
+    let hits = search.hits(visible, &spaces, category, None).await?;
     let covered = spaces.iter().map(|(id, s)| (id, &s.name)).collect::<Vec<_>>();
     let numbers = hits.iter().map(|hit| hit.number).collect::<Vec<_>>();
     let snapshot = serde_json::to_string(&(permit.agent(), &search, category, &covered, &numbers))?;

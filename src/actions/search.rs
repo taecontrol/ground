@@ -132,7 +132,13 @@ impl Operation for FindNotes {
         let hits = if self.query.trim().is_empty() && !self.filtered() {
             Vec::new()
         } else {
-            self.hits(visible, &spaces, None).await?
+            let query = self.query.trim();
+            let preferred = query
+                .bytes()
+                .all(|b| b.is_ascii_digit())
+                .then(|| query.parse().ok())
+                .flatten();
+            self.hits(visible, &spaces, None, preferred).await?
         };
         Ok(Results {
             community,
@@ -174,6 +180,7 @@ impl FindNotes {
         visible: db::Builder,
         spaces: &BTreeMap<Uuid, SearchSpace>,
         category: Option<&str>,
+        preferred: Option<i64>,
     ) -> laravel::Result<Vec<Hit>> {
         let mut hits = Vec::new();
         let Some(terms) = Terms::new(&self.query) else {
@@ -200,7 +207,7 @@ impl FindNotes {
         let mut rows = candidates
             .filter(vector_query.map(|query| {
                 let words = db::raw!("(search_vector IS NULL OR search_vector @@ {query}::tsquery)");
-                words | col("number").is_in(matches.keys().copied().collect::<Vec<_>>())
+                words | col("number").is_in(matches.keys().copied().chain(preferred).collect::<Vec<_>>())
             }))
             .order_by(col("text_at").desc())
             .order_by(col("number").desc())
@@ -212,15 +219,21 @@ impl FindNotes {
                 continue;
             };
             let state = space.states.iter().find(|state| Some(state.id) == note.state);
+            if !self.includes(state) || category.is_some_and(|wanted| state.is_none_or(|s| s.category() != wanted)) {
+                continue;
+            }
+            let exact = preferred == Some(note.number);
+            let required = if exact { &Terms::default() } else { &terms };
             let similar = matches.get(&note.number).filter(|m| m.version == note.text_version);
-            if self.includes(state)
-                && category.is_none_or(|wanted| state.is_some_and(|s| s.category() == wanted))
-                && let Some(hit) = terms.hit(note, state.is_some_and(|s| s.is_finished()), similar)
-            {
+            if let Some(hit) = required.hit(note, state.is_some_and(|s| s.is_finished()), similar) {
                 if let Some(matched) = similar {
                     strongest = strongest.max(matched.score);
                 }
-                hits.push(hit);
+                if exact {
+                    hits.insert(0, hit);
+                } else {
+                    hits.push(hit);
+                }
             }
         }
         if strongest > 0.0 {

@@ -66,8 +66,8 @@ test('text left by a closed page is offered, and leaves the device once saved', 
     button('See it').click();
     await expect.poll(() => container.querySelectorAll('dialog li').length).toBe(2);
     expect([...container.querySelectorAll('dialog h3')].map((title) => title.textContent)).toEqual([
-        'Paper order',
-        'Reply on note 9',
+        '#7 Paper order',
+        'Reply on note #9',
     ]);
 
     const refusal = Promise.withResolvers<never>();

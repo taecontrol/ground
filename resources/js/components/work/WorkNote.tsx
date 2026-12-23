@@ -45,8 +45,8 @@ export function WorkNote({
         <Dialog
             align="start"
             width="list"
-            title={row.title || copy.untitled}
-            subtitle={space + ' · #' + row.number}
+            title={`#${row.number} ${row.title.trim() || copy.untitled}`}
+            subtitle={space}
             onClose={close}
         >
             <div className="overflow-auto px-(--inset) pb-10">

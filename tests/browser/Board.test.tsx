@@ -85,6 +85,7 @@ test('the board and list keep the assignment when access ends and leave out form
     const check = (selector: string) => {
         const rows = container.querySelectorAll(selector);
         expect(rows).toHaveLength(1);
+        expect(rows[0].textContent).toContain('#12 Inventory');
         expect(rows[0].textContent).toContain('Scout Agent · No access');
         expect(rows[0].querySelector('time')?.textContent).toBe('1 Apr 2027');
     };
@@ -96,7 +97,7 @@ test('the board and list keep the assignment when access ends and leave out form
     );
     expect(container.querySelector('select[aria-label="Tag"] option[value="policy"]')).toBeNull();
     flushSync(() => container.querySelector<HTMLButtonElement>('#notes')!.click());
-    expect(container.querySelector('[data-row="13"]')?.textContent).toContain('Stock policy');
+    expect(container.querySelector('[data-row="13"]')?.textContent).toContain('#13 Stock policy');
 });
 
 test('list filters intersect by id and tag, even when two states have the same name', async () => {
@@ -456,7 +457,7 @@ test('the board shows moves before the server answers and restores the previous 
             });
             expect(position()).toEqual([
                 ['To do', undefined],
-                ['Doing', 'Inventory'],
+                ['Doing', '#12 Inventory'],
             ]);
         } else {
             click('section header button');
@@ -469,7 +470,7 @@ test('the board shows moves before the server answers and restores the previous 
             });
             expect(position()).toEqual([
                 ['Doing', undefined],
-                ['To do', 'Inventory'],
+                ['To do', '#12 Inventory'],
             ]);
         }
         reply.reject(new Error('Offline'));
@@ -601,7 +602,7 @@ test('successful board card and column moves update in place without a full relo
     click('dialog button:not([aria-label])');
     await expect.poll(position).toEqual([
         ['To do', undefined],
-        ['Active', 'Inventory'],
+        ['Active', '#12 Inventory'],
     ]);
     await expect.poll(() => container.querySelector('[aria-busy="true"]')).toBeNull();
     await expect.poll(() => document.activeElement).toBe(container.querySelector('[data-column="2"] [data-move]'));
@@ -620,7 +621,7 @@ test('successful board card and column moves update in place without a full relo
     click('article [data-move]');
     click('dialog button:not([aria-label])');
     await expect.poll(position).toEqual([
-        ['To do', 'Inventory'],
+        ['To do', '#12 Inventory'],
         ['Active', undefined],
     ]);
     await expect.poll(() => container.querySelector('[aria-busy="true"]')).toBeNull();
@@ -639,7 +640,7 @@ test('successful board card and column moves update in place without a full relo
     click('[aria-label="Move right"]');
     await expect.poll(position).toEqual([
         ['Active', undefined],
-        ['To do', 'Inventory'],
+        ['To do', '#12 Inventory'],
     ]);
     await expect.poll(() => container.querySelector('[aria-busy="true"]')).toBeNull();
 
@@ -651,7 +652,7 @@ test('successful board card and column moves update in place without a full relo
     click('section header button');
     click('[aria-label="Move right"]');
     await expect.poll(position).toEqual([
-        ['To do', 'Inventory'],
+        ['To do', '#12 Inventory'],
         ['Active', undefined],
     ]);
     await expect.poll(() => container.querySelector('[aria-busy="true"]')).toBeNull();
