@@ -9,10 +9,10 @@ Teams put the work they want someone to pick up first at the top of a column. So
 
 ## Decision
 
-Each column keeps a shared sequence of active cards and a history of that sequence. A drop names the cards on either side of the gap and the last move the person saw for the card. If the card has moved or the gap has closed, Ground rejects the drop and refreshes the board. This lets two people work on different parts of a column without one silently displacing the other’s work.
+Each column keeps a shared sequence of active cards and a history of that sequence. People and agents name the cards on either side of the gap and the last move they saw for the card. If the card has moved or the gap has closed, Ground rejects the move so the client can read the current order. This lets people and agents work on different parts of a column without silently displacing each other’s work.
 
 ## Consequences
 
-Ground saves membership and order together. Moving within a column leaves note and card versions alone. Personal webhooks receive `card_reordered` so they can distinguish a reorder from a state change. Agents continue to work with states and append cards to their destination.
+Ground saves membership and order together. Moving within a column leaves note and card versions alone. Personal webhooks receive `card_reordered` so they can distinguish a reorder from a state change. Existing clients that change only the state still append the card to its destination.
 
 Keeping previous sequences costs more storage in long columns. Purging a note removes its entries from those sequences while preserving the order of the other cards.

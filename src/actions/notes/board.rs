@@ -5,6 +5,11 @@ use serde::{Deserialize, Serialize};
 use crate::access::NoteStamp;
 use crate::models::Note;
 
+#[derive(Debug, thiserror::Error, laravel::errors::Status)]
+#[error("The card or its destination has changed.")]
+#[status(409)]
+pub(super) struct StalePosition;
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Placement {
@@ -45,12 +50,12 @@ impl Gap {
                 cards
                     .iter()
                     .position(|slot| slot.number == previous)
-                    .ok_or_else(|| laravel::abort(409))?
+                    .ok_or(StalePosition)?
                     + 1
             }
         };
         if cards.get(index).map(|slot| slot.number) != self.next {
-            return Err(laravel::abort(409));
+            return Err(StalePosition.into());
         }
         Ok(index)
     }
@@ -97,10 +102,10 @@ pub(in crate::actions) async fn place(
         let index = source
             .iter()
             .position(|slot| slot.number == note.number)
-            .ok_or_else(|| laravel::abort(409))?;
+            .ok_or(StalePosition)?;
         let removed = source.remove(index);
         if placement.is_some_and(|(drop, _)| drop.movement != removed.movement) {
-            return Err(laravel::abort(409));
+            return Err(StalePosition.into());
         }
         if from == to {
             original = Some(index);
