@@ -109,6 +109,11 @@ export function useBoardDrag<
         setDrag(null);
     }
 
+    const interrupt = useEffectEvent(() => {
+        setSelected(null);
+        cancel();
+    });
+
     useLayoutEffect(() => {
         const held = pickup.current;
         if (held?.target instanceof Node && !held.target.isConnected && (held.pointer === 'touch' || !drag)) cancel();
@@ -116,7 +121,7 @@ export function useBoardDrag<
             selected?.kind === 'card' &&
             !area.current?.querySelector(`[data-card="${selected.number}"] [aria-pressed="true"]`)
         )
-            setSelected(null);
+            interrupt();
     });
 
     function start(event: PointerEvent | React.TouchEvent, item: T) {
@@ -330,10 +335,6 @@ export function useBoardDrag<
         return () => cancelAnimationFrame(frame);
     }, [area, scroll]);
 
-    const interrupt = useEffectEvent(() => {
-        setSelected(null);
-        cancel();
-    });
     const outside = useEffectEvent((event: globalThis.PointerEvent) => {
         if (selected && event.target instanceof Node && !area.current?.contains(event.target)) setSelected(null);
     });
