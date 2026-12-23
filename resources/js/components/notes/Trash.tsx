@@ -1,3 +1,4 @@
+import { NoteTitle } from '@/components/notes/NoteTitle';
 import { Link } from '@inertiajs/react';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
@@ -52,8 +53,7 @@ export function TrashList({
                                 className="group -mx-1 block rounded-small px-1 outline-offset-2 hover:text-blue"
                             >
                                 <span className="text-[16px] leading-[1.35] font-semibold tracking-[-0.012em] wrap-anywhere group-hover:underline group-hover:decoration-rule group-hover:underline-offset-4">
-                                    <code className="mr-2 font-mono text-[13px] font-medium text-sub">{n}</code>
-                                    {entry.title || copy.untitled}
+                                    <NoteTitle number={entry.number} title={entry.title} />
                                 </span>
                             </Link>
                             <p className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[14px] leading-[1.45] text-sub">
@@ -220,8 +220,7 @@ export function PurgeDialog({
         <Dialog title={copy.purgeTitle} align="start" width="form" onClose={onCancel}>
             {alert}
             <p className="mt-4 text-[17px] leading-[1.32] font-semibold tracking-[-0.012em] wrap-anywhere">
-                <code className="mr-2 font-mono text-[14px] font-medium text-sub">{entry.number}</code>
-                {entry.title || copy.untitled}
+                <NoteTitle number={entry.number} title={entry.title} />
             </p>
             <p className="mt-2 leading-[1.45] text-ink">{fill(copy.purgeNoteEffect, { n: String(entry.number) })}</p>
             <div className="mt-6 flex flex-wrap justify-end gap-2">

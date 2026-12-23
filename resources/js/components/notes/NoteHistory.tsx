@@ -234,7 +234,9 @@ export function NoteHistory({ note, onClose, cards }: Props) {
                     tabIndex={-1}
                     className="text-[16px] font-bold tracking-[-0.015em] outline-none min-[998px]:text-[18px]"
                 >
-                    {timeline ? copy.cardHistory : fill(copy.historyOfNote, { n: String(note.number) })}
+                    {timeline
+                        ? `${copy.cardHistory} #${note.number}`
+                        : fill(copy.historyOfNote, { n: String(note.number) })}
                 </h1>
                 {!!history?.requests?.length && <RequestHistory number={note.number} />}
                 {history && history.cards.length > 0 && (

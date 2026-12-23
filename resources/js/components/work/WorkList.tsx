@@ -1,3 +1,4 @@
+import { NoteTitle } from '@/components/notes/NoteTitle';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AgentBadge, shortTime, fullTime } from '@/components/notes/Attribution';
 import { CardAssignee, assigneeLabel } from '@/components/notes/CardAssignee';
@@ -65,7 +66,7 @@ function WorkItem({
             className={columns}
         >
             <span id={titleId} className="min-w-0 text-[16px] font-semibold wrap-anywhere @max-[720px]:leading-snug">
-                {row.title || copy.untitled}
+                <NoteTitle number={row.number} title={row.title} />
             </span>
             <span className="contents @max-[720px]:flex @max-[720px]:flex-wrap @max-[720px]:items-center @max-[720px]:gap-x-[19px] @max-[720px]:gap-y-1 @max-[720px]:overflow-clip">
                 <span

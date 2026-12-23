@@ -88,6 +88,9 @@ async fn a_reader_searches_open_spaces_but_a_hidden_space_changes_neither_result
     )
     .await;
     assert_eq!(search(&app, &reader, query).await, before);
+    let by_number = json!({"q":hidden.to_string()});
+    let unavailable = search(&app, &reader, &by_number).await;
+    assert!(numbers(&unavailable).is_empty());
     app.post(format!("/spaces/{private}/people"))
         .with_cookies_from(&author)
         .json(json!({"person":leo.member_id}))
@@ -95,6 +98,7 @@ async fn a_reader_searches_open_spaces_but_a_hidden_space_changes_neither_result
         .assert_successful();
     let preview = format!("/note-search/{hidden}");
     let both = search(&app, &reader, query).await;
+    assert_eq!(numbers(&search(&app, &reader, &by_number).await), [hidden]);
     assert_eq!(numbers(&both), [hidden, public]);
     assert_eq!(both["spaces"][&private]["name"], "Partners");
     assert_eq!(both["tags"], json!(["cobros", "cobros-privados"]));
@@ -111,6 +115,7 @@ async fn a_reader_searches_open_spaces_but_a_hidden_space_changes_neither_result
         .await
         .assert_successful();
     assert_eq!(search(&app, &reader, query).await, before);
+    assert_eq!(search(&app, &reader, &by_number).await, unavailable);
     assert_eq!(
         search(&app, &reader, &json!({"space":private})).await,
         search(&app, &reader, &json!({"space":Uuid::new_v4()})).await
@@ -120,6 +125,30 @@ async fn a_reader_searches_open_spaces_but_a_hidden_space_changes_neither_result
         .json(json!({"q":"mes"}))
         .await
         .assert_unauthorized();
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_bare_number_puts_the_note_first_and_keeps_text_matches(app: Application) -> laravel::Result<()> {
+    let ana = support::community().await?;
+    let author = support::sign_in(&app, &ana).await;
+    let ops = space(&app, &author, "Operations", "open").await;
+    let original = create(&app, &author, &ops, "Inventory", "", "stock").await;
+    let mention = create(&app, &author, &ops, &format!("Check {original} orders"), "", "orders").await;
+    let query = json!({"q":format!(" {original} ")});
+    assert_eq!(numbers(&search(&app, &author, &query).await), [original, mention]);
+    for (query, expected) in [
+        (json!({"q":format!("#{original}")}), original),
+        (json!({"q":format!("check {original}")}), mention),
+        (json!({"q":original.to_string(),"tag":"orders"}), mention),
+    ] {
+        assert_eq!(numbers(&search(&app, &author, &query).await), [expected]);
+    }
+    app.delete(format!("/notes/{original}"))
+        .with_cookies_from(&author)
+        .await
+        .assert_successful();
+    assert_eq!(numbers(&search(&app, &author, &query).await), [mention]);
     Ok(())
 }
 

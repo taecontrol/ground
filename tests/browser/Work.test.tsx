@@ -35,19 +35,19 @@ test('Work starts with me and my agents, then intersects Space and assignee', as
     vi.mocked(send).mockResolvedValue({ ok: true, status: 200, body: { person: 1, spaces, rows } });
     const { container } = renderPage(<WorkList person={1} />, '/work');
     const titles = () => Array.from(container.querySelectorAll('li button > span:first-child'), (el) => el.textContent);
-    await vi.waitFor(() => expect(titles()).toEqual(['Invoice', 'Order', 'Quote']));
+    await vi.waitFor(() => expect(titles()).toEqual(['#7 Invoice', '#5 Order', '#6 Quote']));
     const [space, assignee] = container.querySelectorAll('select');
     async function choose(filter: HTMLSelectElement, value: string, expected: string[]) {
         filter.value = value;
         filter.dispatchEvent(new Event('change', { bubbles: true }));
         await vi.waitFor(() => expect(titles()).toEqual(expected));
     }
-    await choose(assignee, 'agents', ['Invoice', 'Quote']);
-    await choose(space, 'sales', ['Quote']);
-    await choose(assignee, '3', ['Contract']);
-    await choose(assignee, '1', ['Order']);
-    await choose(assignee, '', ['Order', 'Quote', 'Contract']);
-    await choose(space, 'billing', ['Invoice']);
+    await choose(assignee, 'agents', ['#7 Invoice', '#6 Quote']);
+    await choose(space, 'sales', ['#6 Quote']);
+    await choose(assignee, '3', ['#8 Contract']);
+    await choose(assignee, '1', ['#5 Order']);
+    await choose(assignee, '', ['#5 Order', '#6 Quote', '#8 Contract']);
+    await choose(space, 'billing', ['#7 Invoice']);
     await choose(assignee, '3', []);
     expect(container.textContent).toContain('No cards match');
     container.querySelector('button')!.click();
@@ -71,7 +71,7 @@ test('narrow Work groups each Space by progress and keeps assignment details in 
     await vi.waitFor(() => expect(headings()).toEqual(['Billing', 'Pending', 'Sales', 'In progress', 'Pending']));
     const sales = container.querySelectorAll('section')[1];
     const titles = () => Array.from(sales.querySelectorAll('li button > span:first-child'), (el) => el.textContent);
-    expect(titles()).toEqual(['Quote', 'Order']);
+    expect(titles()).toEqual(['#6 Quote', '#5 Order']);
     const quote = sales.querySelector('button')!;
     expect(quote.innerText).toContain('Review');
     expect(quote.innerText).toContain('Atlas');
@@ -85,17 +85,17 @@ test('narrow Work groups each Space by progress and keeps assignment details in 
     ]);
     mixed = rows;
     document.dispatchEvent(new Event('visibilitychange'));
-    await vi.waitFor(() => expect(titles()).toEqual(['Order', 'Quote']));
+    await vi.waitFor(() => expect(titles()).toEqual(['#5 Order', '#6 Quote']));
     window.history.back();
     await vi.waitFor(() => expect(container.querySelector('dialog')).toBeNull());
     expect(document.activeElement).toBe(quote);
     mixed = inReview;
     document.dispatchEvent(new Event('visibilitychange'));
-    await vi.waitFor(() => expect(titles()).toEqual(['Quote', 'Order']));
+    await vi.waitFor(() => expect(titles()).toEqual(['#6 Quote', '#5 Order']));
     expect(document.activeElement).toBe(quote);
     await page.viewport(1200, 844);
     await vi.waitFor(() => expect(headings()).toEqual(['Billing', 'Sales']));
-    expect(titles()).toEqual(['Order', 'Quote']);
+    expect(titles()).toEqual(['#5 Order', '#6 Quote']);
     expect(sales.querySelectorAll('button')[1].innerText).toContain('Ana');
     expect(document.activeElement).toBe(quote);
 });

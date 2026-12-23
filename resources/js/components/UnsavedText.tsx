@@ -1,3 +1,4 @@
+import { NoteTitle } from '@/components/notes/NoteTitle';
 import { router, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { discardReply, openReply, useFoundReplies } from '@/components/inbox/useReply';
@@ -18,7 +19,7 @@ import { copyText } from '@/lib/clipboard';
 import type { SharedProps } from '@/types';
 
 interface TextProps {
-    title: string;
+    title: ReactNode;
     place?: string;
     text: string;
     whole: string;
@@ -105,7 +106,7 @@ function Note({ note }: { note: FoundNote }) {
 
     return (
         <Text
-            title={title.trim() || copy.untitled}
+            title={<NoteTitle number={note.number} title={title} />}
             place={spaces?.find((space) => space.id === note.space)?.name}
             text={body.trim()}
             whole={[title, tags.join(' · '), body].filter(Boolean).join('\n\n')}
