@@ -5,7 +5,7 @@ use laravel::time::Timestamp;
 use serde::Serialize;
 
 use crate::access::{NoteOperation, NotePermit, NoteStamp, Refusal, SpaceRule};
-use crate::actions::attachments;
+use crate::actions::{attachments, notes::board};
 use crate::models::{Change, MemberKind, Note, SpaceEvent, SpaceEventKind};
 
 #[derive(Serialize)]
@@ -53,6 +53,7 @@ pub(super) async fn move_to_trash(note: &mut Note, stamp: NoteStamp) -> laravel:
         trashed_by: stamp.author,
     })
     .await?;
+    board::place(note, note.state, None, None, &stamp).await?;
     record(note, SpaceEventKind::NoteTrashed, stamp).await
 }
 
@@ -83,6 +84,7 @@ impl NoteOperation for RestoreNote {
             trashed_by: None,
         })
         .await?;
+        board::place(&note, None, note.state, None, &stamp).await?;
         record(&note, SpaceEventKind::NoteRestored, stamp).await
     }
 }
@@ -110,6 +112,7 @@ impl NoteOperation for PurgeNote {
             return Err(Refusal::NotFound.into());
         }
 
+        board::forget(&note).await?;
         forget_in_history(&note).await?;
         attachments::forget(db::table("notes").select(["id"]).filter(col("id").eq(note.id))).await?;
         Note::query().filter(Note::id.eq(note.id)).delete().await?;

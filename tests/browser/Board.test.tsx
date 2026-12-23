@@ -286,8 +286,8 @@ test('a new card above the viewport keeps the card being read in place', async (
 function touchCard(container: HTMLElement, selector = 'section [data-card="12"] button span') {
     const card = container.querySelector(selector)!;
     const { right, top } = card.getBoundingClientRect();
-    return (type: string, x = right - 12) => {
-        const point = new Touch({ identifier: 1, target: card, clientX: x, clientY: top + 8 });
+    return (type: string, x = right - 12, y = top + 8) => {
+        const point = new Touch({ identifier: 1, target: card, clientX: x, clientY: y });
         const event = new TouchEvent(type, {
             bubbles: true,
             cancelable: true,
@@ -791,4 +791,44 @@ test('phone navigation does not intercept the initial view choices with enlarged
             })
             .toBe(true);
     }
+});
+
+test('holding a card in a single column opens the chosen gap and saves it for the next drag', async () => {
+    const rows = [12, 13, 14].map((number, index) => ({
+        ...note,
+        number,
+        position: index + 1,
+        movement: 'move-' + number,
+    }));
+    const container = await openSpace('board', rows.toReversed(), [states[0]]);
+    const order = () =>
+        [...container.querySelectorAll<HTMLElement>('section article:not([hidden])')].map((card) =>
+            Number(card.dataset.card),
+        );
+    const request = vi.spyOn(http.getClient(), 'request').mockResolvedValueOnce({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        data: JSON.stringify({
+            states: [states[0]],
+            current: note.card,
+            conflict: null,
+            superseded: false,
+            order: [12, 14, 13].map((number) => ({ number, movement: 'saved-' + number })),
+        }),
+    } as never);
+    onTestFinished(() => request.mockRestore());
+    expect(order()).toEqual([12, 13, 14]);
+    const touch = touchCard(container, 'section [data-card="14"] button span');
+    const { top, left } = container.querySelector('[data-card="13"] button span')!.getBoundingClientRect();
+    touch('touchstart');
+    await expect.poll(() => container.querySelector('[data-gap]')).toBeTruthy();
+    touch('touchmove', left + 10, top + 8);
+    expect(container.querySelector('[data-gap]')?.previousElementSibling?.getAttribute('data-card')).toBe('12');
+    touch('touchend', left + 10, top + 8);
+    expect(request.mock.lastCall?.[0].data).toMatchObject({
+        placement: { movement: 'move-14', previous: 12, next: 13 },
+    });
+    await expect.poll(order).toEqual([12, 14, 13]);
+    await expect.poll(() => document.activeElement?.closest('article')?.dataset.card).toBe('14');
+    expect(request).toHaveBeenCalledTimes(1);
 });

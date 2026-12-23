@@ -63,11 +63,28 @@ function pull(bounds: DOMRect, { pointer, box, offsetX, x }: Pickup<unknown>, ov
     return forward ? 1 : -1;
 }
 
-export function useBoardDrag<T extends { kind: 'card' | 'column'; state: number }>(
-    ids: number[],
-    drop: (item: T, destination: number) => void,
-    restoreFocus: (item: T) => void,
-) {
+function stack(board: HTMLElement, destination: number) {
+    return board.querySelector<HTMLElement>(`[data-column="${destination}"] [data-cards]`);
+}
+
+function insertionIndex(list: HTMLElement, number: number, top: number) {
+    const style = getComputedStyle(list);
+    let cursor = list.getBoundingClientRect().top + parseFloat(style.paddingTop) - list.scrollTop;
+    const gap = parseFloat(style.rowGap);
+    let index = 0;
+    for (const card of list.querySelectorAll<HTMLElement>('article[data-card]:not([hidden])')) {
+        if (Number(card.dataset.card) === number) continue;
+        const height = card.offsetHeight;
+        if (top < cursor + height / 2) break;
+        index++;
+        cursor += height + gap;
+    }
+    return index;
+}
+
+export function useBoardDrag<
+    T extends { kind: 'card'; state: number; number: number } | { kind: 'column'; state: number },
+>(ids: number[], drop: (item: T, destination: number, index?: number) => void, restoreFocus: (item: T) => void) {
     const { area, captureCards } = useCardMotion();
     const layer = useRef<HTMLDivElement>(null);
     const pickup = useRef<Pickup<T> | null>(null);
@@ -77,6 +94,7 @@ export function useBoardDrag<T extends { kind: 'card' | 'column'; state: number 
         destination: number;
         box: DOMRect;
         scroll: Direction;
+        index?: number;
     } | null>(null);
 
     function release() {
@@ -98,7 +116,7 @@ export function useBoardDrag<T extends { kind: 'card' | 'column'; state: number 
     function start(event: PointerEvent | React.TouchEvent, item: T) {
         const touch = 'touches' in event;
         if (pickup.current) return;
-        if (touch ? event.touches.length !== 1 || ids.length < 2 : !event.isPrimary || event.button !== 0) return;
+        if (touch ? event.touches.length !== 1 : !event.isPrimary || event.button !== 0) return;
         const box = event.currentTarget.closest(item.kind === 'card' ? 'article' : 'section')!.getBoundingClientRect();
         const { clientX: x, clientY: y } = touch ? event.touches[0] : event;
         const held: Pickup<T> = {
@@ -147,10 +165,12 @@ export function useBoardDrag<T extends { kind: 'card' | 'column'; state: number 
         const home = ids.indexOf(item.state);
         const target = over ? columnAt(board, held, x, home) : home;
         const destination = ids[target];
-        const scroll = over ? pull(bounds, held, target === frontColumn(board, held)) : 0;
-        if (item.kind === 'card' && drag?.destination !== destination) captureCards(null);
-        if (drag?.destination !== destination || drag.scroll !== scroll)
-            setDrag({ item, pointer, destination, box, scroll });
+        const scroll = over && ids.length > 1 ? pull(bounds, held, target === frontColumn(board, held)) : 0;
+        const list = over && item.kind === 'card' && stack(board, destination);
+        const index = list && item.kind === 'card' ? insertionIndex(list, item.number, y - held.offsetY) : undefined;
+        const changed = drag?.destination !== destination || drag.index !== index;
+        if (item.kind === 'card' && changed) captureCards(null);
+        if (changed || drag?.scroll !== scroll) setDrag({ item, pointer, destination, box, scroll, index });
     }
 
     function move(event: PointerEvent<HTMLDivElement>) {
@@ -199,9 +219,9 @@ export function useBoardDrag<T extends { kind: 'card' | 'column'; state: number 
         if (touch) event.preventDefault();
         const { clientX: x, clientY: y } = touch ? event.changedTouches[0] : event;
         const board = area.current!;
-        const destination = touch ? ids[columnAt(board, held, x, ids.indexOf(held.item.state))] : drag.destination;
-        if (inReach(board.getBoundingClientRect(), x, y) && destination !== drag.item.state) {
-            drop(drag.item, destination);
+        const moved = drag.item.kind === 'card' ? drag.index !== undefined : drag.destination !== drag.item.state;
+        if (moved && inReach(board.getBoundingClientRect(), x, y)) {
+            drop(drag.item, drag.destination, drag.index);
         } else {
             restoreFocus(drag.item);
         }
@@ -222,6 +242,32 @@ export function useBoardDrag<T extends { kind: 'card' | 'column'; state: number 
         board.scrollTo({ left: held.restingScroll, behavior: prefersMotion() ? 'smooth' : 'instant' });
         preview(board, held);
     });
+
+    const scrollStack = useEffectEvent((elapsed: number) => {
+        const held = pickup.current;
+        const board = area.current;
+        if (!board || !held || !drag || drag.index === undefined) return;
+        const list = stack(board, drag.destination);
+        if (!list || list.scrollHeight <= list.clientHeight) return;
+        const { top, bottom } = list.getBoundingClientRect();
+        const edge = Math.min(62, (bottom - top) / 3);
+        const speed = Math.max(0, held.y - bottom + edge) - Math.max(0, top + edge - held.y);
+        if (!speed) return;
+        const previous = list.scrollTop;
+        list.scrollTop += (Math.sign(speed) * Math.min(12, Math.max(1, Math.abs(speed) / 5)) * elapsed) / 16;
+        if (previous !== list.scrollTop) preview(board, held);
+    });
+    const placing = drag?.index !== undefined;
+    useEffect(() => {
+        if (!placing) return;
+        let previous = performance.now();
+        let frame = requestAnimationFrame(function advance(now) {
+            scrollStack(Math.min(32, now - previous));
+            previous = now;
+            frame = requestAnimationFrame(advance);
+        });
+        return () => cancelAnimationFrame(frame);
+    }, [placing]);
 
     const scroll = drag?.scroll;
     useEffect(() => {

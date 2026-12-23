@@ -4,6 +4,14 @@ use laravel::db;
 use laravel::time::Timestamp;
 use serde_json::{Value, json};
 
+pub(super) async fn serialize() -> laravel::Result<()> {
+    db::table("change_counter")
+        .lock_for_update()
+        .value::<i64>("last")
+        .await?;
+    Ok(())
+}
+
 async fn next_position() -> laravel::Result<i64> {
     db::query!("UPDATE change_counter SET last = last + 1 WHERE id = 1 RETURNING last")
         .scalar::<i64>()

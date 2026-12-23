@@ -301,6 +301,8 @@ export interface NoteWriter {
 }
 
 export interface NoteRow {
+    position?: number | null;
+    movement?: string | null;
     assignee_has_access: boolean;
     card: Card;
     number: number;

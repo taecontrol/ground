@@ -672,6 +672,8 @@ export const es: Copy = {
     orderChanged: 'Cambió el orden de las columnas. Revísalo antes de volver a moverlas.',
     movedCard: '{name} cambió el estado a «{state}».',
     boardReordered: 'Cambiaste el orden de las columnas a {order}.',
+    cardOrderChanged: 'Las tarjetas cambiaron de lugar. Vuelve a elegir dónde soltar la tarjeta.',
+    boardPlaced: '«{title}» quedó en la posición {position} de «{state}».',
     boardMoved: '«{title}» pasó a «{state}».',
     notes: 'Notas',
     initialView: 'Mi vista inicial',

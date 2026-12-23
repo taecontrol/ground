@@ -16,13 +16,19 @@ export type Change =
     | { kind: 'state'; state: number }
     | { kind: 'assignee'; assignee: number }
     | { kind: 'date'; due: string };
-export type Edit = { request: string; seen_card: number; change: Change };
+export type Edit = {
+    request: string;
+    seen_card: number;
+    change: Change;
+    placement?: { movement: string; previous: number | null; next: number | null };
+};
 type Answer =
     | { reference_in_use: true; current?: never; conflict?: never }
     | {
           reference_in_use?: never;
           states: CardState[];
           current: Card;
+          order?: { number: number; movement: string }[];
           superseded: boolean;
           conflict: CardRevision | null;
       };

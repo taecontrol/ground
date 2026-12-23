@@ -16,6 +16,7 @@ use crate::actions::citations::{self, Citable, Citation};
 use crate::actions::trash::Mover;
 use crate::models::{Member, MemberKind, Note, NoteVersion, Receipt};
 
+pub mod board;
 pub mod cards;
 
 const SESSION_MICROSECONDS: i64 = 600_000_000;
@@ -37,6 +38,8 @@ pub struct Writer {
 
 #[derive(Serialize)]
 pub struct Row {
+    pub position: Option<i64>,
+    pub movement: Option<Uuid>,
     pub assignee_has_access: bool,
     pub card: cards::Card,
     pub number: i64,
@@ -97,6 +100,8 @@ pub struct Saved {
 
 #[derive(db::FromRow)]
 struct ListedNote {
+    position: Option<i64>,
+    movement: Option<Uuid>,
     id: Uuid,
     number: i64,
     title: String,
@@ -119,7 +124,15 @@ pub(super) async fn list(
 ) -> laravel::Result<Vec<Row>> {
     let guide = reached.space.guide_note;
     let mut notes = db::table("notes")
+        .left_join(
+            "board_positions",
+            col("board_space").eq(col("space_id"))
+                & col("board_state").eq(col("state"))
+                & col("board_number").eq(col("number")),
+        )
         .select([
+            "position",
+            "movement",
             "id",
             "number",
             "title",
@@ -164,6 +177,8 @@ pub(super) async fn list(
     Ok(notes
         .into_iter()
         .map(|note| Row {
+            position: note.position,
+            movement: note.movement,
             files: files.get(&note.id).copied().unwrap_or(0),
             assignee_has_access: note.assignee.is_none_or(|id| readers.contains(&id)),
             card: cards::Card::new(
@@ -570,6 +585,19 @@ pub(super) async fn create(
     };
 
     let requests = super::attention::for_card(&note, None, None, &permit.reached().space.states.0, author).await?;
+    board::place(
+        &note,
+        None,
+        state,
+        None,
+        &NoteStamp {
+            author,
+            client,
+            credential,
+            at,
+        },
+    )
+    .await?;
     super::changes::text(&note).await?;
     for request in requests {
         request

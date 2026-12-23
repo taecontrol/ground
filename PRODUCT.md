@@ -136,7 +136,7 @@ Teams use tags for details such as priority or client.
 
 Every Space has two views of its cards:
 
-- A **board**, where people drag cards between columns.
+- A **board**, where people with write access drag cards into place within a column or across columns. [Everyone sees the same order](docs/adr/0024-board-order-belongs-to-the-column.md). A new or restored card, or one moved without a chosen position, goes to the end of its column.
 - A **list**, filtered by assignee, state, or tag.
 
 Opening a card opens its note, so the work and what was learned while doing it stay together. A card can be a single task or a whole initiative. Each team decides.

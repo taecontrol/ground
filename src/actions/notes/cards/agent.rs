@@ -148,7 +148,7 @@ pub(in crate::actions) async fn update(
         Ok(change) => change,
         Err(field) => return Ok(invalid(result, field)),
     };
-    let updated = laravel::db::transaction(async |_| super::write(&mut target, change).await).await;
+    let updated = laravel::db::transaction(async |_| super::write(&mut target, change, None).await).await;
     match updated {
         Ok(_) => {
             result["note"] = json!({"number":target.note.number,"card_version":target.note.card_version});
