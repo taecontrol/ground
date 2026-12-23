@@ -8,12 +8,12 @@ Read the official documentation in [English](https://ground.taecontrol.com/docs)
 
 ## Install
 
-To try [Ground 0.3.0 Beta](https://github.com/taecontrol/ground/releases/tag/v0.3.0) locally, you need Git, OpenSSL and Docker with Compose. For a shared installation, read [Run Ground on a server](#run-ground-on-a-server) before you start.
+To try [Ground 0.4.0 Beta](https://github.com/taecontrol/ground/releases/tag/v0.4.0) locally, you need Git, OpenSSL and Docker with Compose. For a shared installation, read [Run Ground on a server](#run-ground-on-a-server) before you start.
 
 1. Download the release and create the cookie encryption key. Keep the same key across restarts.
 
    ```sh
-   git clone --branch v0.3.0 https://github.com/taecontrol/ground.git
+   git clone --branch v0.4.0 https://github.com/taecontrol/ground.git
    cd ground
    test -e .env || echo "APP_KEY=base64:$(openssl rand -base64 32)" > .env
    ```
