@@ -114,19 +114,21 @@ export function Inside({ admin, startsAtTop = false, fills = false, children }: 
                     </div>
                 </div>
                 {person && <NoteSearch key={person.id} />}
-                {rail.map(({ href, icon, label, current }, index) => (
-                    <RailLink
-                        key={href}
-                        href={href}
-                        prefetch
-                        current={current}
-                        place={index + 1}
-                        className="-mt-3 min-h-[42px] font-semibold max-md:hidden"
-                        icon={<Icon name={icon} className={cn(!current && 'text-sub')} />}
-                    >
-                        {label}
-                    </RailLink>
-                ))}
+                <div className="-mt-3 flex flex-none flex-col max-md:hidden">
+                    {rail.map(({ href, icon, label, current }, index) => (
+                        <RailLink
+                            key={href}
+                            href={href}
+                            prefetch
+                            current={current}
+                            place={index + 1}
+                            className="font-semibold"
+                            icon={<Icon name={icon} className={cn(!current && 'text-sub')} />}
+                        >
+                            {label}
+                        </RailLink>
+                    ))}
+                </div>
                 <div className="-mt-3 flex min-h-0 flex-col border-t border-rule pt-2 max-md:hidden">
                     <SpacesNav place={rail.length + 1} />
                 </div>
