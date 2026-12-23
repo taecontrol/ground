@@ -1,6 +1,6 @@
 import { NoteTitle } from '@/components/notes/NoteTitle';
 import { router, usePage } from '@inertiajs/react';
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { CardAssignee } from '@/components/notes/CardAssignee';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
@@ -37,11 +37,18 @@ interface StackProps {
     children: ReactNode;
 }
 
-type CardMove = { kind: 'card'; title: string; number: number; version: number; state: number };
+type CardMove = {
+    kind: 'card';
+    movement?: string | null;
+    title: string;
+    number: number;
+    version: number;
+    state: number;
+};
 type ColumnMove = { kind: 'column'; state: number; seen: number[] };
 type Move = CardMove | ColumnMove;
-type MoveSource = 'drag' | 'control';
-type Saving = { kind: 'saving'; item: Move; destination: number };
+type MoveSource = 'drag' | 'control' | 'keyboard';
+type Saving = { kind: 'saving'; item: Move; destination: number; index?: number };
 type Conflict = {
     kind: 'conflict';
     title: string;
@@ -93,9 +100,9 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
     const root = useRef<HTMLDivElement>(null);
     const ids = states.map((state) => state.id);
     const lostColumn = draft && !ids.includes(draft.state);
-    const { drag, layer, bindings, handle } = useBoardDrag<Move>(
+    const { drag, selected, layer, bindings, handle } = useBoardDrag<Move>(
         ids,
-        (item, destination) => move(item, destination, 'drag'),
+        (item, destination, index) => move(item, destination, 'drag', index),
         (item) => focus(item.state, item.kind === 'card' ? item.number : undefined, 'drag'),
     );
     useKeptPlace(bindings.ref, inSpace(space.id, 'board'));
@@ -107,22 +114,37 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
             ? reordered(ids, preview.item.state, preview.destination)
             : ids;
     const columns = new Map<number, CardRow[]>(states.map((s) => [s.id, []]));
-    for (const row of cards) {
-        const moving =
-            preview?.item.kind === 'card' &&
-            preview.item.number === row.number &&
-            preview.item.version === row.card.version;
-        columns.get(moving ? preview.destination : row.card.value.state)?.push(row);
+    for (const row of cards) columns.get(row.card.value.state)?.push(row);
+    for (const rows of columns.values()) rows.sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity));
+    const displayed = new Map(columns);
+    if (preview?.item.kind === 'card') {
+        const { item, destination, index } = preview;
+        const source = columns.get(item.state);
+        const row = source?.find((row) => row.number === item.number && row.movement === item.movement);
+        if (source && row && columns.has(destination) && (index !== undefined || destination !== item.state)) {
+            displayed.set(
+                item.state,
+                source.filter((other) => other !== row),
+            );
+            const target = displayed.get(destination)!.slice();
+            target.splice(index ?? target.length, 0, row);
+            displayed.set(destination, target);
+        }
     }
     const name = (id: number) => states.find((s) => s.id === id)?.[locale] ?? '';
 
     function focus(id: number, number?: number, source: MoveSource = 'control') {
         window.requestAnimationFrame(() => {
-            const target = number && root.current?.querySelector<HTMLElement>(`[data-card="${number}"] [data-move]`);
+            const card = number
+                ? root.current?.querySelector<HTMLElement>(`[data-card="${number}"]:not([hidden])`)
+                : null;
+            const target =
+                (source !== 'keyboard' && card?.querySelector<HTMLElement>('[data-move]')) ||
+                card?.querySelector('button');
             const header = root.current?.querySelector<HTMLElement>(`[data-column="${id}"] header button`);
             const control = target || header;
             control?.focus({ preventScroll: true });
-            if (source === 'control')
+            if (source !== 'drag')
                 control?.closest('article,header')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
         });
     }
@@ -147,19 +169,57 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
         });
     }
 
-    async function move(item: Move, destination: number, source: MoveSource = 'control') {
-        if (pending || !editable || item.state === destination || !ids.includes(destination)) return;
+    function keyboard(event: KeyboardEvent, item: CardMove) {
+        if (!event.altKey || !event.key.startsWith('Arrow') || !editable) return;
+        event.preventDefault();
+        const down = event.key === 'ArrowDown';
+        if (down || event.key === 'ArrowUp') {
+            const rows = columns.get(item.state)!;
+            const index = rows.findIndex((row) => row.number === item.number) + (down ? 1 : -1);
+            if (index >= 0 && index < rows.length) void move(item, item.state, 'keyboard', index);
+        } else {
+            const destination = ids[ids.indexOf(item.state) + (event.key === 'ArrowRight' ? 1 : -1)];
+            if (destination !== undefined) void move(item, destination, 'keyboard');
+        }
+    }
+
+    async function move(item: Move, destination: number, source: MoveSource = 'control', index?: number) {
+        if (pending || !editable || !ids.includes(destination)) return;
         const column = item.kind === 'column';
+        const rows = columns.get(destination)!;
+        if (item.state === destination && (column || index === undefined || rows[index]?.number === item.number)) {
+            if (!column) focus(item.state, item.number, source);
+            return;
+        }
+        const hidden =
+            states.find((s) => s.id === destination)?.category === 'finished' && !expanded.includes(destination);
+        if (hidden) index = undefined;
+        const others = column ? [] : rows.filter((row) => row.number !== item.number);
+        const placement =
+            !column && item.movement && source !== 'control'
+                ? {
+                      movement: item.movement,
+                      gap:
+                          index === undefined
+                              ? null
+                              : {
+                                    previous: others[index - 1]?.number ?? null,
+                                    next: others[index]?.number ?? null,
+                                },
+                  }
+                : undefined;
+        if (!column && item.state === destination && !placement) return;
         const stateName = name(destination);
         poll.stop();
         router.cancelAll({ sync: false });
-        setAction({ kind: 'saving', item, destination });
+        setAction({ kind: 'saving', item, destination, index });
         setError('');
         const reply = column
             ? await saveColumns(space.id, item.seen, reordered(item.seen, item.state, destination))
             : await saveCard(item.number, {
                   change: { kind: 'state', state: destination },
                   seen_card: item.version,
+                  placement,
                   request: uuid(),
               });
         if (!root.current && window.location.pathname !== `/spaces/${space.id}`) {
@@ -191,6 +251,16 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                     const currentNotes = props.notes as NoteRow[];
                     if (currentSpace.states.some((s) => !nextIds.has(s.id))) return null;
                     const nextAssignee = current.value?.assignee;
+                    const positions = new Map(
+                        result.order?.map(({ number, movement }, i) => [number, { movement, position: i + 1 }]),
+                    );
+                    if (
+                        result.order &&
+                        (positions.size !== others.length + 1 ||
+                            others.some((row) => !positions.has(row.number)) ||
+                            !positions.has(item.number))
+                    )
+                        return null;
                     return {
                         ...props,
                         space: { ...currentSpace, states: nextStates },
@@ -198,13 +268,16 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                             row.number === item.number
                                 ? {
                                       ...row,
+                                      ...positions.get(row.number),
                                       card: current,
                                       assignee_has_access:
                                           nextAssignee && nextAssignee.id !== row.card.value?.assignee.id
                                               ? currentSpace.assignees.some((a) => a.id === nextAssignee.id)
                                               : row.assignee_has_access,
                                   }
-                                : row,
+                                : positions.has(row.number)
+                                  ? { ...row, ...positions.get(row.number) }
+                                  : row,
                         ),
                     };
                 });
@@ -218,7 +291,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
             setAction(null);
         });
         if (!root.current) return;
-        if (fresh && !column && result?.conflict) {
+        if (fresh && !column && !placement && result?.conflict) {
             const { value, version } = result.current;
             const latest = result.states.find((s) => s.id === value?.state);
             const finished = latest?.category === 'finished';
@@ -234,7 +307,11 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
             return;
         }
         const problem = problemOf(reply, fresh);
-        if (problem) setError(fresh && column && reply.status === 409 ? copy.orderChanged : copy[problem]);
+        if (fresh && reply.status === 409 && (column || placement))
+            setError(column ? copy.orderChanged : copy.cardOrderChanged);
+        else if (problem) setError(copy[problem]);
+        else if (!column && placement && index !== undefined)
+            announce(fill(copy.boardPlaced, { title: item.title, position: String(index + 1), state: stateName }));
         else
             announce(
                 column
@@ -328,6 +405,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
         return (
             <div
                 key="placeholder"
+                data-gap=""
                 aria-hidden
                 className="rounded-button border border-dashed border-blue bg-sky"
                 ref={(node) => {
@@ -339,7 +417,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
 
     function renderColumn(state: CardState, floating = false) {
         const id = state.id;
-        const rows = columns.get(id)!;
+        const rows = displayed.get(id)!;
         const touchSource = lifted?.card.value.state === id ? [renderCard(lifted, 'source')] : [];
         const composing = editable && draft?.state === id;
         const label = fill(copy.newCardIn, { state: state[locale] });
@@ -450,6 +528,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                     </Button>
                 )}
                 <CardStack place={inSpace(space.id, `board/${id}`)} busy={pending} still={drag?.item.kind === 'card'}>
+                    {!hidden && rows.map(renderRow).concat(touchSource)}
                     {composing &&
                         (draft.status === 'saving' ? (
                             <article
@@ -468,7 +547,6 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                                 submit={() => void create(draft)}
                             />
                         ))}
-                    {!hidden && rows.map(renderRow).concat(touchSource)}
                 </CardStack>
             </section>
         );
@@ -495,12 +573,14 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
     function renderCard(row: CardRow, view: 'board' | 'source' | 'floating' = 'board') {
         const { state, assignee, due } = row.card.value;
         const title = row.title.trim() || copy.untitled;
+        const picked = editable && selected === row.number;
         const card: CardMove = {
             kind: 'card',
             title: `#${row.number} ${title}`,
             state,
             number: row.number,
             version: row.card.version,
+            movement: row.movement,
         };
         return (
             <article
@@ -509,6 +589,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                 hidden={view === 'source'}
                 className={cn(
                     'relative rounded-button border border-rule bg-raised hover:border-blue',
+                    picked && 'border-blue bg-sky',
                     view === 'floating' && ['border-transparent', liftedShadow],
                 )}
             >
@@ -519,6 +600,9 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                         editable && 'cursor-grab',
                     )}
                     {...(editable && handle(card))}
+                    aria-pressed={picked || undefined}
+                    onKeyDown={(event) => keyboard(event, card)}
+                    aria-keyshortcuts={editable ? 'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight' : undefined}
                     onClick={() => openNote(row.number)}
                 >
                     {cardContent(
@@ -549,7 +633,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
     return (
         <div ref={root} aria-busy={pending} className="flex min-h-0 flex-1 flex-col">
             <span role="status" className="sr-only">
-                {announcement}
+                {selected ? copy.tapDestination : announcement}
             </span>
             {error && (
                 <Message problem className="mx-6 mb-3 max-md:mx-3">

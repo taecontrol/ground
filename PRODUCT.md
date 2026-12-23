@@ -136,7 +136,7 @@ Teams use tags for details such as priority or client.
 
 Every Space has two views of its cards:
 
-- A **board**, where people drag cards between columns.
+- A **board**, where people with write access drag cards into place within a column or across columns. Agents with write access can choose the same positions. [Everyone sees the same order](docs/adr/0024-board-order-belongs-to-the-column.md). A new or restored card, or one moved without a chosen position, goes to the end of its column.
 - A **list**, filtered by assignee, state, or tag.
 
 Opening a card opens its note, so the work and what was learned while doing it stay together. A card can be a single task or a whole initiative. Each team decides.
@@ -156,13 +156,14 @@ Opening a card opens its note, so the work and what was learned while doing it s
 Each community serves its own MCP endpoint. Its tools are:
 
 - **List Spaces**: the Spaces the agent can reach, each with its purpose, its guide note, its columns and their categories, and the version of that column configuration.
+- **List column**: read the cards in one column in board order, including a finished column. Each card carries its number, title, card version and an identifier for its last move.
 - **Configure columns**: set the order, names and categories of a Space’s columns and add new ones in a single write. Include every current column ID once and the version from List Spaces. Ground returns the IDs in the requested order so the agent can create cards. If the response is lost, repeat the same request. If the columns have changed again, read them before deciding what to do.
 - **Brief me**: for one Space, its guide note, its unfinished cards, and its recent changes.
 - **Search**: people and agents can always search notes by keyword and filter by Space, tag, state, assignee, due date, and external reference. Search by meaning is off by default. The operator can turn it on for the whole installation. The web app, MCP, and HTTP API then combine both kinds of matches within the same filters and read permissions. The operator's local or cloud service receives search queries and note text from all Spaces, including members-only Spaces. If that service is unavailable, keyword search still works.
 - **Read**: a note, with attachment contents on request. For large files, Ground issues a [temporary download link](docs/adr/0014-temporary-downloads-check-the-original-connection.md) and checks the original connection on every download. [Removing a file ends its temporary links](docs/adr/0021-removing-a-file-ends-its-temporary-links.md), even if someone restores it.
 - **Create**: a note, optionally as a card with an external reference. An optional [retry key belongs to the agent](docs/adr/0012-creation-retries-belong-to-the-agent.md). Repeating the same request with that key returns the original note number across connections while the agent can read it.
 - **Edit**: the note's text and tags. Text changes by full replacement, by appending, or by replacing one exact passage that must appear exactly once. Every edit checks the version of the text the agent last read and fails if the text changed since.
-- **Update card**: turns a note into a card or back into a plain note, and sets its state, assignee, due date, or external reference. It checks the card's own version.
+- **Update card**: turns a note into a card or back into a plain note, and sets its state, assignee, due date, or external reference. It checks the card's own version. To choose a position, the agent also sends the last move it saw and the two sides of the destination gap. If the card moved or the gap closed, the agent must read the order again.
 - **List assignees**: for members who can write in a Space, who a card there can be assigned to. A card can be assigned only to an active member who can read its Space at that moment.
 - **Delete**: moves a note to the trash. It is a separate tool so a client can ask before calling it. It fails if the text or the card changed since the agent read the note.
 - **Attach**: adds a file to a note. Agents can send up to 256 KiB in the call. For files up to 25 MiB they can provide the filename and SHA-256 digest to get a [temporary upload link](docs/adr/0015-upload-links-bind-one-file-to-one-note.md) for that file and note.

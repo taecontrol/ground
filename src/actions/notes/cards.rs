@@ -6,7 +6,7 @@ use laravel::str::Uuid;
 use laravel::time::{Timestamp, civil::Date};
 use serde::{Deserialize, Serialize};
 
-use super::{Writer, archive, digest, members, receipt, writer};
+use super::{Writer, archive, board, digest, members, receipt, writer};
 use crate::access::{NoteOperation, NotePermit, Reached, SpaceRule, WritableNote};
 use crate::models::{Member, MemberKind, Note, Receipt};
 
@@ -349,10 +349,13 @@ pub struct UpdateCard {
     pub request: Uuid,
     pub seen_card: i32,
     pub change: Change,
+    pub placement: Option<board::Placement>,
 }
 
 #[derive(Serialize)]
 pub struct Answer {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    order: Option<Vec<board::Slot>>,
     states: Vec<crate::models::State>,
     current: Card,
     superseded: bool,
@@ -372,14 +375,40 @@ impl NoteOperation for UpdateCard {
         let note = permit.note();
         let stamp = permit.stamp();
         let key_digest = digest(&("card", stamp.author(), note.id, self.request));
-        let input_digest = digest(&(self.seen_card, &self.change));
+        let moving = matches!(self.change, Change::State { .. });
+        let placement = self.placement.as_ref().map(|drop| {
+            let token = digest(&("movement", &key_digest));
+            (
+                drop,
+                Uuid::from_slice(&token[..16]).expect("a digest contains 16 bytes"),
+            )
+        });
+        let input_digest = match &self.placement {
+            Some(gap) if moving => digest(&(self.seen_card, &self.change, gap)),
+            Some(_) => return Err(laravel::abort(422)),
+            None => digest(&(self.seen_card, &self.change)),
+        };
         if let Some(receipt) = receipt(&key_digest, &input_digest).await? {
             let version = receipt.card_version.ok_or_else(|| laravel::abort(500))?;
             let current = replay(note, version).await?;
+            let order = match note.state {
+                Some(state) if moving && version == note.card_version => Some(board::load(note.space_id, state).await?),
+                _ => None,
+            };
+            let superseded = note.card_version > version
+                || placement.is_some_and(|(drop, movement)| {
+                    !drop.applied(
+                        note.number,
+                        order.as_deref().unwrap_or_default(),
+                        receipt.wrote,
+                        movement,
+                    )
+                });
             return Ok(Answer {
+                order,
                 states,
                 current,
-                superseded: note.card_version > version,
+                superseded,
                 conflict: None,
             });
         }
@@ -392,6 +421,7 @@ impl NoteOperation for UpdateCard {
         {
             let members = members(conflict.participants().chain(note.assignee)).await?;
             return Ok(Answer {
+                order: None,
                 states,
                 current: Card::of(note, &members),
                 superseded: false,
@@ -400,7 +430,7 @@ impl NoteOperation for UpdateCard {
         }
 
         let mut target = permit.into_card_edit();
-        let wrote = write(&mut target, self.change).await?;
+        let wrote = write(&mut target, self.change, placement).await?;
         let note = target.note;
         create!(Receipt {
             key_digest,
@@ -414,6 +444,10 @@ impl NoteOperation for UpdateCard {
         .await?;
         let current = Card::of(&note, &members(note.assignee).await?);
         Ok(Answer {
+            order: match note.state {
+                Some(state) if moving => Some(board::load(note.space_id, state).await?),
+                _ => None,
+            },
             states,
             current,
             superseded: false,
@@ -430,15 +464,36 @@ pub(in crate::actions) async fn move_all(
     loop {
         let mut cards = permit.cards_in(from).await?.peekable();
         if cards.peek().is_none() {
-            return Ok(());
+            return board::merge(
+                permit.space().id,
+                from,
+                state,
+                &crate::access::NoteStamp::web(permit.stamp()),
+            )
+            .await;
         }
         for mut card in cards {
-            write(&mut card, Change::State { state }).await?;
+            write_fields(&mut card, Change::State { state }).await?;
         }
     }
 }
 
-async fn write(target: &mut WritableNote, change: Change) -> laravel::Result<bool> {
+async fn write(
+    target: &mut WritableNote,
+    change: Change,
+    placement: Option<(&board::Placement, Uuid)>,
+) -> laravel::Result<bool> {
+    let from = target.note.state;
+    let edited = write_fields(target, change).await?;
+    let note = &target.note;
+    let moved = board::place(note, from, note.state, placement, &target.stamp).await?;
+    if moved && !edited {
+        crate::actions::webhooks::note(note.space_id, "card_reordered", note.number).await?;
+    }
+    Ok(edited || moved)
+}
+
+async fn write_fields(target: &mut WritableNote, change: Change) -> laravel::Result<bool> {
     let WritableNote { note, reached, stamp } = target;
     if note.state.is_none() != matches!(change, Change::Create { .. }) {
         return Err(InvalidCard("change").into());

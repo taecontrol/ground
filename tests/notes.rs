@@ -1541,3 +1541,125 @@ async fn deleting_a_state_requires_current_access_counts_and_destinations(app: A
     change(remove(0, None, 1)).await.assert_unprocessable();
     Ok(())
 }
+
+#[laravel::test]
+async fn a_drop_changes_the_shared_board_without_editing_the_card(app: Application) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let (first, _) = create(&app, &a.marta, &a.billing, "Pack", "").await;
+    let (second, _) = create(&app, &a.marta, &a.billing, "Send", "").await;
+    for n in [first, second] {
+        card(&app, &a.marta, n, 0, assign(a.li_id)).await.assert_ok();
+    }
+    let board = async || app.get(format!("/spaces/{}", a.billing)).with_cookies_from(&a.li).await;
+    let before = board().await;
+    let rows = before.assert_inertia().prop("notes").unwrap().clone();
+    assert_eq!(rows[0]["number"], second);
+    assert_eq!(rows[0]["position"], 2);
+    let request = json!({"request":Uuid::new_v4(),"seen_card":1,"change":{"kind":"state","state":1},
+        "placement":{"movement":rows[0]["movement"],"gap":{"previous":null,"next":first}}});
+    let send = async |body| {
+        app.put(format!("/notes/{second}/card"))
+            .with_cookies_from(&a.marta)
+            .json(body)
+            .await
+    };
+    app.put(format!("/notes/{second}/card"))
+        .with_cookies_from(&a.li)
+        .json(request.clone())
+        .await
+        .assert_forbidden();
+    let placed = send(request.clone()).await;
+    placed.assert_ok();
+    assert_eq!(send(request.clone()).await.json(), placed.json());
+    let after = board().await;
+    after
+        .assert_inertia()
+        .equals("notes.0.position", 1)
+        .equals("notes.1.position", 2)
+        .equals("notes.0.card.version", 1);
+    assert_eq!(versions(second).await?.len(), 1);
+    let mut stale = request.clone();
+    stale["request"] = json!(Uuid::new_v4());
+    stale["placement"]["gap"]["previous"] = json!(first);
+    stale["placement"]["gap"]["next"] = json!(null);
+    send(stale.clone()).await.assert_status(409);
+    let mut collapsed = stale.clone();
+    collapsed["placement"]["gap"] = json!(null);
+    collapsed["change"]["state"] = json!(3);
+    send(collapsed).await.assert_status(409);
+    stale["placement"]["movement"] = after.assert_inertia().prop("notes.0.movement").unwrap().clone();
+    send(stale).await.assert_ok();
+    assert_eq!(send(request).await.json()["superseded"], true);
+    board().await.assert_inertia().equals("notes.0.position", 2);
+    Ok(())
+}
+
+#[laravel::test]
+async fn a_drop_checks_both_neighbors_and_restoration_appends_without_reviving_old_moves(
+    app: Application,
+) -> laravel::Result<()> {
+    let a = acme(&app).await?;
+    let url = format!("/spaces/{}", a.billing);
+    let board = async || app.get(&url).with_cookies_from(&a.marta).await;
+    let mut numbers = vec![];
+    for title in ["Pack", "Print", "Send"] {
+        let (n, _) = create(&app, &a.marta, &a.billing, title, "").await;
+        card(&app, &a.marta, n, 0, assign(a.li_id)).await.assert_ok();
+        numbers.push(n);
+    }
+    let [pack, print, send] = numbers[..] else {
+        unreachable!()
+    };
+    for n in [pack, send] {
+        card(&app, &a.marta, n, 1, json!({"kind":"state","state":2}))
+            .await
+            .assert_ok();
+    }
+    let movement = board().await.assert_inertia().prop("notes.1.movement").unwrap().clone();
+    let insert = async |previous: Option<i64>, next: Option<i64>| {
+        app.put(format!("/notes/{print}/card"))
+            .with_cookies_from(&a.marta)
+            .json(
+                json!({"request":Uuid::new_v4(),"seen_card":1,"change":{"kind":"state","state":2},
+            "placement":{"movement":movement,"gap":{"previous":previous,"next":next}}}),
+            )
+            .await
+    };
+    insert(None, Some(send)).await.assert_status(409);
+    insert(Some(pack), None).await.assert_status(409);
+    insert(Some(send), Some(pack)).await.assert_status(409);
+    assert_eq!(note(print).await?.state, Some(1));
+    insert(Some(pack), Some(send)).await.assert_ok();
+    board()
+        .await
+        .assert_inertia()
+        .equals("notes.1.position", 2)
+        .equals("notes.1.card.version", 2);
+    let trash = format!("{url}/trash/{print}");
+    for restore in [true, false] {
+        app.delete(format!("/notes/{print}"))
+            .with_cookies_from(&a.marta)
+            .await
+            .assert_successful();
+        if restore {
+            app.put(&trash).with_cookies_from(&a.marta).await.assert_successful();
+            let restored = board().await;
+            restored.assert_inertia().equals("notes.1.position", 3);
+            assert_ne!(restored.assert_inertia().prop("notes.1.movement").unwrap(), &movement);
+        } else {
+            app.delete(&trash).with_cookies_from(&a.marta).await.assert_successful();
+        }
+    }
+    let snapshots = db::table("board_orders")
+        .pluck::<db::Json<serde_json::Value>>("cards")
+        .await?;
+    for order in snapshots {
+        assert!(order.0.as_array().unwrap().iter().all(|slot| slot["number"] != print));
+    }
+    board()
+        .await
+        .assert_inertia()
+        .equals("notes.0.position", 2)
+        .equals("notes.1.position", 1);
+    Ok(())
+}

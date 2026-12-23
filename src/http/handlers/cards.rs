@@ -15,6 +15,7 @@ pub struct Edit {
     #[validate(min_value(0))]
     pub seen_card: i32,
     pub change: serde_json::Value,
+    pub placement: Option<serde_json::Value>,
 }
 
 pub async fn update(
@@ -27,6 +28,11 @@ pub async fn update(
         number,
         request: input.request,
         seen_card: input.seen_card,
+        placement: input
+            .placement
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|_| laravel::abort(422))?,
         change: serde_json::from_value(input.change).map_err(|_| laravel::abort(422))?,
     };
     let answer = match access::execute_on_note(Evidence::of(&person, &session), edit).await {

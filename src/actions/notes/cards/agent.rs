@@ -1,10 +1,11 @@
-use super::{Change, InitialCard, assignees};
+use super::{Change, InitialCard, assignees, board};
 use crate::access::{Refusal, credentials::AgentPermit};
 use crate::actions::catalog::{
     failure, invalid, non_negative_integer, paginate, positive_integer, space_ids_schema, spaces_schema, uuid,
 };
 use crate::support::secrets;
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use laravel::str::Uuid;
 use laravel::time::civil::Date;
 use serde_json::{Value, json};
 
@@ -71,7 +72,15 @@ pub(in crate::actions) fn update_input() -> Value {
     let variants = json!([create,single("state","state",fields["state"].clone()),single("assignee","assignee",fields["assignee"].clone()),
         single("date","due",json!({"type":"string","format":"date"})),single("reference","external_reference",fields["external_reference"].clone()),
         {"type":"object","required":["kind"],"additionalProperties":false,"properties":{"kind":{"enum":["clear_date","remove"]}}}]);
-    json!({"type":"object","required":["number","card_version","change"],"additionalProperties":false,"properties":{
+    let neighbor = json!({"type":["integer","null"],"minimum":1});
+    json!({"type":"object","required":["number","card_version","change"],"additionalProperties":false,
+    "if":{"required":["placement"]},"then":{"properties":{"change":{"properties":{"kind":{"const":"state"}}}}},
+    "properties":{
+        "placement":{"type":"object","required":["movement","gap"],"additionalProperties":false,"properties":{
+            "movement":{"type":"string","format":"uuid"},
+            "gap":{"type":"object","required":["previous","next"],"additionalProperties":false,
+                "properties":{"previous":neighbor,"next":neighbor}}
+        }},
         "number":{"type":"integer","minimum":1},"card_version":{"type":"integer","minimum":0},"change":{"oneOf":variants}
     }})
 }
@@ -79,7 +88,7 @@ pub(in crate::actions) fn update_input() -> Value {
 pub(in crate::actions) fn update_tool() -> Value {
     json!({
         "title":"Update card",
-        "description":"Change one card property or convert a note. Pass number and card_version from read_note, even for plain notes. For a move, use change like {\"kind\":\"state\",\"state\":2} with a column ID from list_spaces. Use kind create with state and assignee to turn a note into a card. To reassign, use kind assignee and set assignee to an ID from list_assignees. Use date with due (YYYY-MM-DD), clear_date, or reference with external_reference (null to clear). Use remove to keep the note without a card. Moving unfinished work to Finished clears open requests. On stale_version, reread before retrying.",
+        "description":"Change one card property or convert a note. Pass number and card_version from read_note, even for plain notes. For a move, use change like {\"kind\":\"state\",\"state\":2} with a column ID from list_spaces. Without placement, a change of column appends the card. To choose a position in the same or another column, read list_column for the source and destination. Alongside change pass placement with the source card's movement and gap: {\"previous\":12,\"next\":15}. Use adjacent note numbers after excluding the moving card, null at either end and both null for an empty column. On stale_position or a lost reply, reread the columns before deciding whether to move again. Use kind create with state and assignee to turn a note into a card. To reassign, use kind assignee and set assignee to an ID from list_assignees. Use date with due (YYYY-MM-DD), clear_date, or reference with external_reference (null to clear). Use remove to keep the note without a card. Moving unfinished work to Finished clears open requests. On stale_version, reread before retrying.",
         "outputSchema":{"type":"object","properties":{"spaces":space_ids_schema(),
             "note":{"type":["object","null"],"required":["number","card_version"],"properties":{"number":{"type":"integer"},"card_version":{"type":"integer"}}}
         }}
@@ -133,6 +142,19 @@ pub(in crate::actions) fn initial(value: &Value) -> Result<(InitialCard, Option<
     Ok((InitialCard { state, assignee, due }, external_reference))
 }
 
+fn placement(value: &Value) -> Option<board::Placement> {
+    let mut input = value.clone();
+    uuid(&input["movement"])?;
+    let gap = input.get_mut("gap")?.as_object_mut()?;
+    for field in ["previous", "next"] {
+        let number = gap.get_mut(field)?;
+        if !number.is_null() {
+            *number = json!(positive_integer(number)?);
+        }
+    }
+    serde_json::from_value(input).ok()
+}
+
 pub(in crate::actions) async fn update(
     mut target: crate::access::WritableNote,
     args: &Value,
@@ -148,11 +170,28 @@ pub(in crate::actions) async fn update(
         Ok(change) => change,
         Err(field) => return Ok(invalid(result, field)),
     };
-    let updated = laravel::db::transaction(async |_| super::write(&mut target, change).await).await;
+    let position = match args.get("placement") {
+        None => None,
+        Some(value) if matches!(change, Change::State { .. }) => {
+            let Some(position) = placement(value) else {
+                return Ok(invalid(result, "placement"));
+            };
+            Some(position)
+        }
+        Some(_) => return Ok(invalid(result, "placement")),
+    };
+    let updated = laravel::db::transaction(async |_| {
+        let drop = position.as_ref().map(|p| (p, Uuid::new_v4()));
+        super::write(&mut target, change, drop).await
+    })
+    .await;
     match updated {
         Ok(_) => {
             result["note"] = json!({"number":target.note.number,"card_version":target.note.card_version});
             Ok(result)
+        }
+        Err(error) if error.downcast_ref::<board::StalePosition>().is_some() => {
+            Ok(failure(result, "stale_position", "placement"))
         }
         Err(error) => rejected(result, error),
     }

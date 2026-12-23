@@ -78,7 +78,7 @@ impl Operation for Register {
             url: url.into(),
             key: key.clone(),
         })?;
-        serialize().await?;
+        super::changes::serialize().await?;
         if current().filter(col("member_id").eq(self.member)).exists().await? {
             return Err(laravel::abort(409));
         }
@@ -106,7 +106,7 @@ impl Operation for Remove {
 }
 
 async fn end(member: i64, expected: Option<Uuid>, stamp: Stamp) -> laravel::Result<bool> {
-    serialize().await?;
+    super::changes::serialize().await?;
     let Some(id) = current()
         .filter(col("member_id").eq(member))
         .value::<Uuid>("id")
@@ -130,14 +130,6 @@ async fn end(member: i64, expected: Option<Uuid>, stamp: Stamp) -> laravel::Resu
     Ok(true)
 }
 
-async fn serialize() -> laravel::Result<()> {
-    db::table("change_counter")
-        .lock_for_update()
-        .value::<i64>("last")
-        .await?;
-    Ok(())
-}
-
 pub(super) async fn space_event(event: SpaceEvent) -> laravel::Result<()> {
     let kind = serde_json::to_value(event.kind)?;
     let kind = kind.as_str().ok_or_else(|| laravel::abort(500))?;
@@ -147,7 +139,7 @@ pub(super) async fn space_event(event: SpaceEvent) -> laravel::Result<()> {
         _ => None,
     }
     .and_then(|field| event.detail.as_ref()?.get(field)?.as_str()?.parse().ok());
-    serialize().await?;
+    super::changes::serialize().await?;
     Box::pin(capture(event.space_id, &format!("space_{kind}"), number)).await
 }
 
@@ -223,7 +215,7 @@ async fn capture(space: Uuid, kind: &str, number: Option<i64>) -> laravel::Resul
 }
 
 pub(crate) async fn disconnected(agent: i64) -> laravel::Result<()> {
-    serialize().await?;
+    super::changes::serialize().await?;
     if !has_connection(agent).await? {
         cancel(agent).await?;
     }
@@ -244,7 +236,7 @@ pub(super) async fn agent_access(agent: i64, departure: Option<Stamp>) -> larave
         end(agent, None, stamp).await?;
         "agent_departed"
     } else {
-        serialize().await?;
+        super::changes::serialize().await?;
         cancel(agent).await?;
         "space_agent_access"
     };

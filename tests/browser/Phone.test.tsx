@@ -9,7 +9,7 @@ import { OwnSpaces } from '@/components/spaces/OwnSpaces';
 import { Dialog } from '@/components/ui/Dialog';
 import { useLostVisit } from '@/lib/lostVisit';
 import type { NoteRow } from '@/types';
-import { render, renderPage } from './render';
+import { historyKey, render, renderPage } from './render';
 
 const reachedInertia = vi.fn();
 
@@ -58,20 +58,24 @@ async function members(url = '/people') {
 
 test('going back closes a profile and what is open over it, and going forward opens it again', async () => {
     const { container, button, listed, openProfile } = await members();
-    const steps = window.history.length;
+    const list = historyKey();
     await openProfile();
-    expect(window.history.length).toBe(steps + 1);
+    const profile = historyKey();
+    expect(profile).not.toBe(list);
+    expect(window.location.search).toBe('?member=2');
     button('Remove').click();
     await expect.poll(() => container.querySelector('dialog')).toBeTruthy();
 
     window.history.back();
     await expect.poll(listed).toBe(true);
+    expect(historyKey()).toBe(list);
     await expect.poll(() => document.activeElement).toBe(button('Li Wei'));
     expect(container.querySelector('dialog')).toBeNull();
 
     window.history.forward();
     await expect.poll(listed).toBe(false);
-    expect(window.history.length).toBe(steps + 1);
+    expect(historyKey()).toBe(profile);
+    expect(window.location.search).toBe('?member=2');
     expect(reachedInertia).not.toHaveBeenCalled();
 });
 
@@ -104,11 +108,11 @@ test.each(['its own button', 'the tab of the place'])('closing a profile with %s
 test('a profile opened from its address closes onto the list', async () => {
     const { button, listed } = await members('/people?member=1');
     expect(listed()).toBe(false);
-    const steps = window.history.length;
+    const entry = historyKey();
     button('Members').click();
     await expect.poll(listed).toBe(true);
     expect(window.location.pathname + window.location.search).toBe('/people');
-    expect(window.history.length).toBe(steps);
+    expect(historyKey()).toBe(entry);
 });
 
 const rows: NoteRow[] = Array.from({ length: 40 }, (_, index) => ({

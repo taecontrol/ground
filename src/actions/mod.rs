@@ -17,6 +17,7 @@ mod edit_note;
 pub mod inbox;
 pub mod invites;
 mod list_changes;
+mod list_column;
 mod list_inbox;
 mod list_spaces;
 pub mod membership;
