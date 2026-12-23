@@ -1,3 +1,4 @@
+import { NoteTitle } from '@/components/notes/NoteTitle';
 import { Link } from '@inertiajs/react';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { pressable } from '@/components/ui/Button';
@@ -65,7 +66,6 @@ export function NoteList({ space, rows, active, split, action, notice }: Props) 
 
 function Row({ row, active, failing }: { row: NoteRow; active: boolean; failing: boolean }) {
     const { copy, locale } = useLocale();
-    const title = row.title.trim() || copy.untitled;
     const fresh = row.fresh && !failing;
     const shownTags = row.tags.slice(0, ROW_TAGS);
 
@@ -80,9 +80,9 @@ function Row({ row, active, failing }: { row: NoteRow; active: boolean; failing:
             aria-current={active ? 'page' : undefined}
             className={cn(
                 pressable,
-                'group relative grid min-h-[50px] w-full grid-cols-[64px_1fr_minmax(0,236px)_190px_minmax(74px,auto)] items-center gap-3 px-3 text-left text-[15px] font-normal hover:bg-tint focus-visible:-outline-offset-3',
+                'group relative grid min-h-[50px] w-full grid-cols-[1fr_minmax(0,236px)_190px_minmax(74px,auto)] items-center gap-3 px-3 text-left text-[15px] font-normal hover:bg-tint focus-visible:-outline-offset-3',
                 'after:pointer-events-none after:absolute after:inset-x-3 after:bottom-0 after:border-b after:border-rule/65',
-                '@max-[958px]:grid-cols-[56px_1fr_minmax(0,150px)_minmax(68px,auto)] @max-[780px]:min-h-[68px] @max-[780px]:grid-cols-[auto_1fr_auto] @max-[780px]:gap-x-2 @max-[780px]:gap-y-1 @max-[780px]:py-2.5',
+                '@max-[958px]:grid-cols-[1fr_minmax(0,150px)_minmax(68px,auto)] @max-[780px]:min-h-[68px] @max-[780px]:grid-cols-[1fr_auto] @max-[780px]:gap-x-2 @max-[780px]:gap-y-1 @max-[780px]:py-2.5',
                 active && 'bg-sky after:border-transparent hover:bg-sky',
             )}
             onClick={(event) => {
@@ -91,9 +91,6 @@ function Row({ row, active, failing }: { row: NoteRow; active: boolean; failing:
                 }
             }}
         >
-            <code className={cn('text-[13px] text-sub @max-[780px]:row-start-2', active && 'text-blue')}>
-                {row.number}
-            </code>
             <span className="flex min-w-0 items-center gap-2 @max-[780px]:col-span-full @max-[780px]:row-start-1">
                 <span
                     className={cn(
@@ -101,7 +98,7 @@ function Row({ row, active, failing }: { row: NoteRow; active: boolean; failing:
                         active && 'text-blue',
                     )}
                 >
-                    {title}
+                    <NoteTitle number={row.number} title={row.title} active={active} />
                 </span>
                 {row.files > 0 && (
                     <span className="flex flex-none items-center gap-0.5 text-[13px] font-medium text-sub tabular-nums">

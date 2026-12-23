@@ -1,3 +1,4 @@
+import { NoteTitle } from '@/components/notes/NoteTitle';
 import { useRef } from 'react';
 import { CardAssignee, assigneeLabel } from '@/components/notes/CardAssignee';
 import { CardStateIcon } from '@/components/notes/CardStateIcon';
@@ -103,8 +104,8 @@ export function CardList({ space, cards, states, filters, openNote }: Omit<Props
                                 onClick={() => openNote(row.number)}
                             >
                                 <span className="col-span-2 flex flex-wrap items-baseline gap-x-3 @min-[700px]:col-span-1">
-                                    <span className="text-[16px] font-semibold">
-                                        {row.title.trim() || copy.untitled}
+                                    <span className="text-[16px] font-semibold text-pretty">
+                                        <NoteTitle number={row.number} title={row.title} />
                                     </span>
                                     {row.tags.map((tag) => (
                                         <span key={tag} className="text-sub">

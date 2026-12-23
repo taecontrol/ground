@@ -1,5 +1,6 @@
 import { router } from '@inertiajs/react';
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { NoteTitle } from '@/components/notes/NoteTitle';
 import { Button } from '@/components/ui/Button';
 import { Dialog } from '@/components/ui/Dialog';
 import { Icon } from '@/components/ui/Icon';
@@ -283,7 +284,7 @@ const ResultText = memo(function ResultText({ hit, terms, space }: { hit: Hit; t
         <>
             <div>
                 <strong className="text-[17px] font-bold tracking-[-0.01em] text-pretty md:group-aria-selected/option:text-deep">
-                    {mark(hit.title || copy.untitled)}
+                    <NoteTitle number={hit.number} title={hit.title} highlight={mark} />
                 </strong>
                 {hit.excerpt && <p className="mt-1 text-[15px] text-wrap">{mark(hit.excerpt)}</p>}
                 {hit.tags.length > 0 && (
@@ -294,10 +295,7 @@ const ResultText = memo(function ResultText({ hit, terms, space }: { hit: Hit; t
             </div>
             <div className="flex max-w-48 flex-col gap-1 text-right text-[14px] font-medium text-sub max-md:mt-1 max-md:max-w-none max-md:flex-row max-md:flex-wrap max-md:gap-x-2.5 max-md:text-left">
                 <span>{space}</span>
-                <span>
-                    <code>#{hit.number}</code>
-                    {hit.finished && ' · ' + copy.searchDone}
-                </span>
+                {hit.finished && <span>{copy.searchDone}</span>}
             </div>
         </>
     );

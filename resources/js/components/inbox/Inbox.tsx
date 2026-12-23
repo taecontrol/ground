@@ -1,3 +1,4 @@
+import { NoteTitle } from '@/components/notes/NoteTitle';
 import { ReferenceErrors } from '@/components/notes/CardReference';
 import { useFailing, useLocalDraft } from '@/components/notes/saving';
 import { useReply } from './useReply';
@@ -89,7 +90,9 @@ export function RequestText({
                     <span className="mt-1 flex items-center gap-1.5 text-[14px] leading-5 text-sub">
                         <span className="max-w-[50%] truncate">{row.space}</span>
                         <span aria-hidden>·</span>
-                        <span className="truncate">{row.title.trim() || copy.untitled}</span>
+                        <span className="min-w-16 truncate">
+                            <NoteTitle number={row.number} title={row.title} />
+                        </span>
                         {failing.includes(row.number) && <span className="shrink-0 text-red">{copy.notSaved}</span>}
                     </span>
                 )}
