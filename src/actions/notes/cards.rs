@@ -376,24 +376,39 @@ impl NoteOperation for UpdateCard {
         let stamp = permit.stamp();
         let key_digest = digest(&("card", stamp.author(), note.id, self.request));
         let moving = matches!(self.change, Change::State { .. });
+        let placement = self.placement.as_ref().map(|drop| {
+            let token = digest(&("movement", &key_digest));
+            (
+                drop,
+                Uuid::from_slice(&token[..16]).expect("a digest contains 16 bytes"),
+            )
+        });
         let input_digest = match &self.placement {
-            Some(gap) if matches!(self.change, Change::State { .. }) => digest(&(self.seen_card, &self.change, gap)),
+            Some(gap) if moving => digest(&(self.seen_card, &self.change, gap)),
             Some(_) => return Err(laravel::abort(422)),
             None => digest(&(self.seen_card, &self.change)),
         };
         if let Some(receipt) = receipt(&key_digest, &input_digest).await? {
             let version = receipt.card_version.ok_or_else(|| laravel::abort(500))?;
             let current = replay(note, version).await?;
+            let order = match note.state {
+                Some(state) if moving && version == note.card_version => Some(board::load(note.space_id, state).await?),
+                _ => None,
+            };
+            let superseded = note.card_version > version
+                || placement.is_some_and(|(drop, movement)| {
+                    !drop.applied(
+                        note.number,
+                        order.as_deref().unwrap_or_default(),
+                        receipt.wrote,
+                        movement,
+                    )
+                });
             return Ok(Answer {
-                order: match note.state {
-                    Some(state) if moving && version == note.card_version => {
-                        Some(board::load(note.space_id, state).await?)
-                    }
-                    _ => None,
-                },
+                order,
                 states,
                 current,
-                superseded: self.placement.is_some() || note.card_version > version,
+                superseded,
                 conflict: None,
             });
         }
@@ -415,7 +430,7 @@ impl NoteOperation for UpdateCard {
         }
 
         let mut target = permit.into_card_edit();
-        let wrote = write(&mut target, self.change, self.placement.as_ref()).await?;
+        let wrote = write(&mut target, self.change, placement).await?;
         let note = target.note;
         create!(Receipt {
             key_digest,
@@ -466,7 +481,7 @@ pub(in crate::actions) async fn move_all(
 async fn write(
     target: &mut WritableNote,
     change: Change,
-    placement: Option<&board::Placement>,
+    placement: Option<(&board::Placement, Uuid)>,
 ) -> laravel::Result<bool> {
     let from = target.note.state;
     let edited = write_fields(target, change).await?;

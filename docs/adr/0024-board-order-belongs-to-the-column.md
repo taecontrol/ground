@@ -9,7 +9,7 @@ Teams put the work they want someone to pick up first at the top of a column. So
 
 ## Decision
 
-Each column keeps a shared sequence of active cards and a history of that sequence. A drop names the cards on either side of the gap and the last move the person saw for the card. Ground checks both when saving. This lets two people work on different parts of a column without one silently displacing the other’s work.
+Each column keeps a shared sequence of active cards and a history of that sequence. A drop names the cards on either side of the gap and the last move the person saw for the card. If the card has moved or the gap has closed, Ground rejects the drop and refreshes the board. This lets two people work on different parts of a column without one silently displacing the other’s work.
 
 ## Consequences
 

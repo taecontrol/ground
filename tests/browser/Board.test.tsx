@@ -826,9 +826,93 @@ test('holding a card in a single column opens the chosen gap and saves it for th
     expect(container.querySelector('[data-gap]')?.previousElementSibling?.getAttribute('data-card')).toBe('12');
     touch('touchend', left + 10, top + 8);
     expect(request.mock.lastCall?.[0].data).toMatchObject({
-        placement: { movement: 'move-14', previous: 12, next: 13 },
+        placement: { movement: 'move-14', gap: { previous: 12, next: 13 } },
     });
     await expect.poll(order).toEqual([12, 14, 13]);
     await expect.poll(() => document.activeElement?.closest('article')?.dataset.card).toBe('14');
     expect(request).toHaveBeenCalledTimes(1);
+});
+
+test('letting go just outside the board cancels an active drag', async () => {
+    const container = await openSpace('board', [
+        { ...note, number: 14 },
+        { ...note, movement: 'move-12' },
+    ]);
+    const request = vi.spyOn(http.getClient(), 'request').mockRejectedValue(new Error('Unexpected save'));
+    onTestFinished(() => request.mockRestore());
+    const board = container.querySelector('[data-column="1"]')!.parentElement!.parentElement!;
+    const touch = touchCard(container);
+    const { left } = board.getBoundingClientRect();
+    const { top } = container.querySelector('[data-card="14"]')!.getBoundingClientRect();
+    touch('touchstart');
+    await expect.poll(() => container.querySelector('[data-gap]')).toBeTruthy();
+    touch('touchmove', left + 90, top + 15);
+    touch('touchend', left - 12, top + 15);
+    expect(request).not.toHaveBeenCalled();
+});
+
+test('a drop on a collapsed column still identifies the move seen at pickup', async () => {
+    const { innerWidth, innerHeight } = window;
+    onTestFinished(() => page.viewport(innerWidth, innerHeight));
+    await page.viewport(1280, 800);
+    const container = await openSpace(
+        'board',
+        [{ ...note, movement: 'move-12' }],
+        [states[0], { ...states[1], category: 'finished' }],
+    );
+    const request = vi.spyOn(http.getClient(), 'request').mockRejectedValue(new Error('Offline'));
+    onTestFinished(() => request.mockRestore());
+    const touch = touchCard(container);
+    const { left, width } = container.querySelector('[data-column="2"]')!.getBoundingClientRect();
+    touch('touchstart');
+    await expect.poll(() => container.querySelector('[data-gap]')).toBeTruthy();
+    touch('touchmove', left + width / 2);
+    touch('touchend', left + width / 2);
+    expect(request.mock.calls[0][0].data).toMatchObject({ placement: { movement: 'move-12', gap: null } });
+});
+
+test('a stationary hold selects the card until the next tap chooses a gap or Escape cancels', async () => {
+    const container = await openSpace(
+        'board',
+        [
+            { ...note, number: 14 },
+            { ...note, movement: 'move-12' },
+        ],
+        [states[0]],
+    );
+    const request = vi.spyOn(http.getClient(), 'request').mockResolvedValueOnce({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        data: JSON.stringify({
+            states: [states[0]],
+            current: note.card,
+            conflict: null,
+            superseded: false,
+            order: [12, 14].map((number) => ({ number, movement: 'saved-' + number })),
+        }),
+    } as never);
+    onTestFinished(() => request.mockRestore());
+    const select = async () => {
+        const touch = touchCard(container);
+        touch('touchstart');
+        await expect.poll(() => container.querySelector('[data-gap]')).toBeTruthy();
+        touch('touchend');
+        expect(container.querySelector('[data-card="12"] button[aria-pressed="true"]')).toBeTruthy();
+        expect(request).not.toHaveBeenCalled();
+    };
+    await select();
+    flushSync(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+    expect(container.querySelector('[aria-pressed="true"]')).toBeNull();
+    await select();
+    const target = container.querySelector<HTMLElement>('[data-card="14"] button')!;
+    const { left, top } = target.getBoundingClientRect();
+    flushSync(() =>
+        target.dispatchEvent(
+            new MouseEvent('click', { bubbles: true, detail: 1, clientX: left + 15, clientY: top + 10 }),
+        ),
+    );
+    expect(request.mock.calls[0][0].data).toMatchObject({
+        placement: { movement: 'move-12', gap: { previous: null, next: 14 } },
+    });
+    await expect.poll(() => container.querySelector('article')?.dataset.card).toBe('12');
 });

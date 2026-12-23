@@ -10,6 +10,13 @@ use crate::models::Note;
 pub struct Placement {
     movement: Uuid,
     #[serde(deserialize_with = "Option::deserialize")]
+    gap: Option<Gap>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct Gap {
+    #[serde(deserialize_with = "Option::deserialize")]
     previous: Option<i64>,
     #[serde(deserialize_with = "Option::deserialize")]
     next: Option<i64>,
@@ -22,6 +29,15 @@ pub(super) struct Slot {
 }
 
 impl Placement {
+    pub(super) fn applied(&self, number: i64, order: &[Slot], wrote: bool, movement: Uuid) -> bool {
+        let expected = if wrote { movement } else { self.movement };
+        order
+            .iter()
+            .any(|slot| slot.number == number && slot.movement == expected)
+    }
+}
+
+impl Gap {
     fn index(&self, cards: &[Slot]) -> laravel::Result<usize> {
         let index = match self.previous {
             None => 0,
@@ -67,7 +83,7 @@ pub(in crate::actions) async fn place(
     note: &Note,
     from: Option<i32>,
     to: Option<i32>,
-    placement: Option<&Placement>,
+    placement: Option<(&Placement, Uuid)>,
     stamp: &NoteStamp,
 ) -> laravel::Result<bool> {
     if from == to && placement.is_none() {
@@ -83,7 +99,7 @@ pub(in crate::actions) async fn place(
             .position(|slot| slot.number == note.number)
             .ok_or_else(|| laravel::abort(409))?;
         let removed = source.remove(index);
-        if placement.is_some_and(|gap| gap.movement != removed.movement) {
+        if placement.is_some_and(|(drop, _)| drop.movement != removed.movement) {
             return Err(laravel::abort(409));
         }
         if from == to {
@@ -97,7 +113,7 @@ pub(in crate::actions) async fn place(
         if from != to {
             destination = load(note.space_id, state).await?;
         }
-        let index = match placement {
+        let index = match placement.and_then(|(drop, _)| drop.gap.as_ref()) {
             Some(gap) => gap.index(&destination)?,
             None => destination.len(),
         };
@@ -108,7 +124,7 @@ pub(in crate::actions) async fn place(
             index,
             Slot {
                 number: note.number,
-                movement: Uuid::new_v4(),
+                movement: placement.map(|(_, token)| token).unwrap_or_else(Uuid::new_v4),
             },
         );
         save(note.space_id, state, destination, stamp).await?;

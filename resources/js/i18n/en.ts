@@ -664,6 +664,7 @@ export const en = {
     movedCard: '{name} changed the state to “{state}”.',
     boardReordered: 'You changed the column order to {order}.',
     cardOrderChanged: 'The cards moved. Choose a spot in the updated board.',
+    tapDestination: 'Tap where you want to place the card.',
     boardPlaced: '“{title}” is now in position {position} in {state}.',
     boardMoved: '“{title}” moved to {state}.',
     notes: 'Notes',

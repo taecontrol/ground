@@ -20,7 +20,7 @@ export type Edit = {
     request: string;
     seen_card: number;
     change: Change;
-    placement?: { movement: string; previous: number | null; next: number | null };
+    placement?: { movement: string; gap: { previous: number | null; next: number | null } | null };
 };
 type Answer =
     | { reference_in_use: true; current?: never; conflict?: never }

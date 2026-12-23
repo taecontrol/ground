@@ -23,7 +23,7 @@ const EDGE = 44;
 const INTENT = 24;
 
 function inReach(bounds: DOMRect, x: number, y: number) {
-    return x >= bounds.left - EDGE && x <= bounds.right + EDGE && y >= bounds.top && y <= bounds.bottom;
+    return x >= bounds.left && x <= bounds.right && y >= bounds.top && y <= bounds.bottom;
 }
 
 function columnsAtRest(board: HTMLElement, { restingScroll = board.scrollLeft }: Pickup<unknown>) {
@@ -88,6 +88,7 @@ export function useBoardDrag<
     const { area, captureCards } = useCardMotion();
     const layer = useRef<HTMLDivElement>(null);
     const pickup = useRef<Pickup<T> | null>(null);
+    const [selected, setSelected] = useState<T | null>(null);
     const [drag, setDrag] = useState<{
         item: T;
         pointer: Pickup<T>['pointer'];
@@ -110,7 +111,12 @@ export function useBoardDrag<
 
     useLayoutEffect(() => {
         const held = pickup.current;
-        if (held?.pointer === 'touch' && held.target instanceof Node && !held.target.isConnected) cancel();
+        if (held?.target instanceof Node && !held.target.isConnected && (held.pointer === 'touch' || !drag)) cancel();
+        if (
+            selected?.kind === 'card' &&
+            !area.current?.querySelector(`[data-card="${selected.number}"] [aria-pressed="true"]`)
+        )
+            setSelected(null);
     });
 
     function start(event: PointerEvent | React.TouchEvent, item: T) {
@@ -132,13 +138,14 @@ export function useBoardDrag<
         pickup.current = held;
         if (!touch) {
             event.currentTarget.setPointerCapture(event.pointerId);
-            return;
+            if (item.kind === 'column') return;
         }
         held.holdTimer = window.setTimeout(() => {
             held.holdTimer = undefined;
-            held.restingScroll = area.current!.scrollLeft;
+            if (held.pointer === 'touch') held.restingScroll = area.current!.scrollLeft;
+            else area.current!.setPointerCapture(held.pointer);
             lift(held);
-            setDrag({ item, pointer: 'touch', destination: item.state, box, scroll: 0 });
+            setDrag({ item, pointer: held.pointer, destination: item.state, box, scroll: 0 });
         }, HOLD_MS);
     }
 
@@ -151,7 +158,9 @@ export function useBoardDrag<
         };
     }
 
-    function lift({ box }: Pickup<T>) {
+    function lift({ box, holdTimer }: Pickup<T>) {
+        clearTimeout(holdTimer);
+        setSelected(null);
         const ghost = layer.current!;
         ghost.style.width = box.width + 'px';
         ghost.style.height = box.height + 'px';
@@ -177,7 +186,8 @@ export function useBoardDrag<
         const held = pickup.current;
         if (!held || event.pointerId !== held.pointer) return;
         const { clientX: x, clientY: y } = event;
-        if (!drag && Math.hypot(x - held.x, y - held.y) < 6) return;
+        const starting = !drag || (held.item.kind === 'card' && drag.index === undefined);
+        if (starting && Math.hypot(x - held.x, y - held.y) < 6) return;
         if (!drag) {
             event.currentTarget.setPointerCapture(event.pointerId);
             lift(held);
@@ -195,6 +205,7 @@ export function useBoardDrag<
         }
         if (!event.cancelable) return cancel();
         event.preventDefault();
+        if (held.item.kind === 'card' && drag?.index === undefined && Math.hypot(x - held.x, y - held.y) < 6) return;
         follow(held, x, y);
     });
 
@@ -220,11 +231,40 @@ export function useBoardDrag<
         const { clientX: x, clientY: y } = touch ? event.changedTouches[0] : event;
         const board = area.current!;
         const moved = drag.item.kind === 'card' ? drag.index !== undefined : drag.destination !== drag.item.state;
-        if (moved && inReach(board.getBoundingClientRect(), x, y)) {
+        const over = inReach(board.getBoundingClientRect(), x, y);
+        if (
+            over &&
+            !moved &&
+            drag.item.kind === 'card' &&
+            Math.hypot(x - held.box.left - held.offsetX, y - held.box.top - held.offsetY) < 8
+        ) {
+            setSelected(drag.item);
+        } else if (moved && over) {
             drop(drag.item, drag.destination, drag.index);
         } else {
             restoreFocus(drag.item);
         }
+    }
+
+    function tap(event: React.MouseEvent<HTMLDivElement>) {
+        if (selected?.kind !== 'card' || !(event.target instanceof Element)) return;
+        const column = event.target.closest<HTMLElement>('[data-column]');
+        if (!column) return;
+        setSelected(null);
+        if (!event.detail || event.target.closest('form, [data-add]')) return;
+        event.stopPropagation();
+        event.preventDefault();
+        const destination = Number(column.dataset.column);
+        const cards = column.querySelectorAll<HTMLElement>('article[data-card]:not([hidden])');
+        let index = 0;
+        for (const card of cards) {
+            if (Number(card.dataset.card) === selected.number) continue;
+            const { top, height } = card.getBoundingClientRect();
+            if (event.clientY < top + height / 2) break;
+            index++;
+        }
+        captureCards(null);
+        drop(selected, destination, index);
     }
 
     const page = useEffectEvent((direction: Direction, immediate = false) => {
@@ -290,11 +330,18 @@ export function useBoardDrag<
         return () => cancelAnimationFrame(frame);
     }, [area, scroll]);
 
-    const interrupt = useEffectEvent(cancel);
-    const escape = useEffectEvent((event: KeyboardEvent) => {
-        if (event.key !== 'Escape' || !pickup.current) return;
+    const interrupt = useEffectEvent(() => {
+        setSelected(null);
         cancel();
-        if (drag) restoreFocus(drag.item);
+    });
+    const outside = useEffectEvent((event: globalThis.PointerEvent) => {
+        if (selected && event.target instanceof Node && !area.current?.contains(event.target)) setSelected(null);
+    });
+    const escape = useEffectEvent((event: KeyboardEvent) => {
+        if (event.key !== 'Escape' || (!pickup.current && !selected)) return;
+        interrupt();
+        if (selected) restoreFocus(selected);
+        else if (drag) restoreFocus(drag.item);
     });
     useEffect(() => {
         const board = area.current!;
@@ -304,22 +351,26 @@ export function useBoardDrag<
         board.addEventListener('touchmove', touchMove, { passive: false });
         document.addEventListener('touchstart', checkTouches);
         document.addEventListener('keydown', escape);
+        document.addEventListener('pointerdown', outside);
         window.addEventListener('blur', interrupt);
         return () => {
             release();
             board.removeEventListener('touchmove', touchMove);
             document.removeEventListener('touchstart', checkTouches);
             document.removeEventListener('keydown', escape);
+            document.removeEventListener('pointerdown', outside);
             window.removeEventListener('blur', interrupt);
         };
     }, [area]);
 
     return {
         drag,
+        selected: selected?.kind === 'card' ? selected.number : undefined,
         layer,
         handle,
         bindings: {
             ref: area,
+            onClickCapture: tap,
             onScroll: scrolled,
             onPointerMove: move,
             onPointerUp: end,

@@ -99,7 +99,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
     const root = useRef<HTMLDivElement>(null);
     const ids = states.map((state) => state.id);
     const lostColumn = draft && !ids.includes(draft.state);
-    const { drag, layer, bindings, handle } = useBoardDrag<Move>(
+    const { drag, selected, layer, bindings, handle } = useBoardDrag<Move>(
         ids,
         (item, destination, index) => move(item, destination, 'drag', index),
         (item) => focus(item.state, item.kind === 'card' ? item.number : undefined, 'drag'),
@@ -195,11 +195,16 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
         if (hidden) index = undefined;
         const others = column ? [] : rows.filter((row) => row.number !== item.number);
         const placement =
-            !column && index !== undefined && item.movement
+            !column && item.movement && source !== 'control'
                 ? {
                       movement: item.movement,
-                      previous: others[index - 1]?.number ?? null,
-                      next: others[index]?.number ?? null,
+                      gap:
+                          index === undefined
+                              ? null
+                              : {
+                                    previous: others[index - 1]?.number ?? null,
+                                    next: others[index]?.number ?? null,
+                                },
                   }
                 : undefined;
         if (!column && item.state === destination && !placement) return;
@@ -565,6 +570,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
     function renderCard(row: CardRow, view: 'board' | 'source' | 'floating' = 'board') {
         const { state, assignee, due } = row.card.value;
         const title = row.title.trim() || copy.untitled;
+        const picked = editable && selected === row.number;
         const card: CardMove = {
             kind: 'card',
             title,
@@ -580,6 +586,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                 hidden={view === 'source'}
                 className={cn(
                     'relative rounded-button border border-rule bg-raised hover:border-blue',
+                    picked && 'border-blue bg-sky',
                     view === 'floating' && ['border-transparent', liftedShadow],
                 )}
             >
@@ -590,6 +597,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
                         editable && 'cursor-grab',
                     )}
                     {...(editable && handle(card))}
+                    aria-pressed={picked || undefined}
                     onKeyDown={(event) => keyboard(event, card)}
                     aria-keyshortcuts={editable ? 'Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight' : undefined}
                     onClick={() => openNote(row.number)}
@@ -617,7 +625,7 @@ export function Board({ space, draft, setDraft, cards, openNote, poll, expanded,
     return (
         <div ref={root} aria-busy={pending} className="flex min-h-0 flex-1 flex-col">
             <span role="status" className="sr-only">
-                {announcement}
+                {selected ? copy.tapDestination : announcement}
             </span>
             {error && (
                 <Message problem className="mx-6 mb-3 max-md:mx-3">

@@ -1556,7 +1556,7 @@ async fn a_drop_changes_the_shared_board_without_editing_the_card(app: Applicati
     assert_eq!(rows[0]["number"], second);
     assert_eq!(rows[0]["position"], 2);
     let request = json!({"request":Uuid::new_v4(),"seen_card":1,"change":{"kind":"state","state":1},
-        "placement":{"movement":rows[0]["movement"], "previous":null, "next":first}});
+        "placement":{"movement":rows[0]["movement"],"gap":{"previous":null,"next":first}}});
     let send = async |body| {
         app.put(format!("/notes/{second}/card"))
             .with_cookies_from(&a.marta)
@@ -1568,7 +1568,9 @@ async fn a_drop_changes_the_shared_board_without_editing_the_card(app: Applicati
         .json(request.clone())
         .await
         .assert_forbidden();
-    send(request.clone()).await.assert_ok();
+    let placed = send(request.clone()).await;
+    placed.assert_ok();
+    assert_eq!(send(request.clone()).await.json(), placed.json());
     let after = board().await;
     after
         .assert_inertia()
@@ -1578,12 +1580,16 @@ async fn a_drop_changes_the_shared_board_without_editing_the_card(app: Applicati
     assert_eq!(versions(second).await?.len(), 1);
     let mut stale = request.clone();
     stale["request"] = json!(Uuid::new_v4());
-    stale["placement"]["previous"] = json!(first);
-    stale["placement"]["next"] = json!(null);
+    stale["placement"]["gap"]["previous"] = json!(first);
+    stale["placement"]["gap"]["next"] = json!(null);
     send(stale.clone()).await.assert_status(409);
+    let mut collapsed = stale.clone();
+    collapsed["placement"]["gap"] = json!(null);
+    collapsed["change"]["state"] = json!(3);
+    send(collapsed).await.assert_status(409);
     stale["placement"]["movement"] = after.assert_inertia().prop("notes.0.movement").unwrap().clone();
     send(stale).await.assert_ok();
-    send(request).await.assert_ok();
+    assert_eq!(send(request).await.json()["superseded"], true);
     board().await.assert_inertia().equals("notes.0.position", 2);
     Ok(())
 }
@@ -1615,7 +1621,7 @@ async fn a_drop_checks_both_neighbors_and_restoration_appends_without_reviving_o
             .with_cookies_from(&a.marta)
             .json(
                 json!({"request":Uuid::new_v4(),"seen_card":1,"change":{"kind":"state","state":2},
-            "placement":{"movement":movement,"previous":previous,"next":next}}),
+            "placement":{"movement":movement,"gap":{"previous":previous,"next":next}}}),
             )
             .await
     };
