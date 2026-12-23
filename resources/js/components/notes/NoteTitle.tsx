@@ -18,7 +18,7 @@ export function NoteTitle({ number, title, active, highlight }: Props) {
                 <>
                     <code
                         className={cn(
-                            'mr-1 text-[13px] leading-none font-medium tracking-normal whitespace-nowrap text-sub',
+                            'mr-1 text-[13px] leading-none font-medium tracking-normal whitespace-nowrap text-sub [overflow-anchor:none]',
                             active && 'text-blue',
                         )}
                     >
