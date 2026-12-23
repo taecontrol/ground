@@ -5,7 +5,7 @@ import { expect, onTestFinished, test, vi } from 'vite-plus/test';
 import { page } from 'vite-plus/test/browser';
 import { en } from '@/i18n/en';
 import type { Assignee, CardState, NoteRow, ShownSpace } from '@/types';
-import { enter, render } from './render';
+import { enter, historyKey, render } from './render';
 import Space from '@/pages/Space';
 import '../../resources/css/app.css';
 
@@ -257,14 +257,15 @@ test('a new note adds a step, so going back shows the Space', async () => {
     window.history.pushState(window.history.state, '', '/spaces/operations');
     const container = await openSpace('board');
     const space = window.location.href;
-    const steps = window.history.length;
+    const entry = historyKey();
     flushSync(() => container.querySelector<HTMLButtonElement>('[data-new]')!.click());
     await expect.poll(() => container.querySelector('#board')).toBeNull();
-    expect(window.history.length).toBe(steps + 1);
+    expect(historyKey()).not.toBe(entry);
 
     window.history.back();
 
     await expect.poll(() => container.querySelector('#board')).toBeTruthy();
+    expect(historyKey()).toBe(entry);
     expect(window.location.href).toBe(space);
 });
 

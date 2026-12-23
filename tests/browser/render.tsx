@@ -7,7 +7,13 @@ import { LocaleProvider } from '@/i18n/locale';
 import { watchDetails } from '@/lib/detail';
 import { forgetSeen } from '@/lib/seen';
 
+declare const navigation: { currentEntry: { key: string } };
+
 watchDetails();
+
+export function historyKey() {
+    return navigation.currentEntry.key;
+}
 
 export function render(children: ReactNode) {
     const container = document.body.appendChild(document.createElement('div'));
