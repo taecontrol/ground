@@ -21,6 +21,7 @@
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
         <link rel="manifest" href="/app.webmanifest" crossorigin="use-credentials">
+        {% include "startup" %}
 
         {{ vite_react_refresh() }}
         {{ vite("resources/js/app.tsx", "resources/js/pages/" ~ page.component ~ ".tsx") }}
@@ -28,5 +29,20 @@
     </head>
     <body class="antialiased">
         {{ inertia }}
+        <svg id="splash" aria-hidden="true" width="88" height="88" viewBox="0 0 32 32" fill="white">
+            <defs>
+                <pattern id="splash-left" width="1.45" height="1.45" patternUnits="userSpaceOnUse">
+                    <rect width="1.5" height="1.5" fill="#a6c4ff"/>
+                    <path d="M-.4 .4 .4 -.4 M0 1.45 1.45 0 M1.05 1.85 1.85 1.05" stroke-width=".48" stroke="#638dff"/>
+                </pattern>
+                <pattern id="splash-right" width="1.45" height="1.45" patternUnits="userSpaceOnUse">
+                    <rect width="1.5" height="1.5" fill="#658cff"/>
+                    <path d="M-.4 .4 .4 -.4 M0 1.45 1.45 0 M1.05 1.85 1.85 1.05" stroke-width=".48" stroke="#4064ed"/>
+                </pattern>
+            </defs>
+            <path fill="url(#splash-left)" d="M1 9a1.5 1.5 0 0 1 2.17-1.34L9 10.58V29l-5.79-2.89A4 4 0 0 1 1 22.53Z"/>
+            <path d="M13 10a6 6 0 0 1 2.67-5L19.5 2.45A1.6 1.6 0 0 1 22 3.78V18a7 7 0 0 1-2.8 5.6L13 28.25Z"/>
+            <path fill="url(#splash-right)" d="M26 10.5 29 9a1.38 1.38 0 0 1 2 1.24V22a4 4 0 0 1-3 3.88l-6 1.5A12 12 0 0 0 26 18Z"/>
+        </svg>
     </body>
 </html>
