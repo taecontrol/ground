@@ -40,7 +40,7 @@ pub async fn store(
     passkeys: Inject<Passkeys>,
     request: Request,
 ) -> laravel::Result<Response> {
-    let key = format!("sign-in:{}", request.ip());
+    let key = format!("sign-in:{}", request.ip_network());
     let limit = Limit::per_minute(10);
     rate_limit::check(&key, limit).await??;
     if !Community::exists().await? {

@@ -22,7 +22,7 @@ pub async fn store(
     request: Request,
 ) -> laravel::Result<Json<CreationChallengeResponse>> {
     let invite = invites::pending(request.header(TOKEN_HEADER)).await?.or_abort(404)?;
-    let key = format!("invite-accounts:{}:{}", invite.id, request.ip());
+    let key = format!("invite-accounts:{}:{}", invite.id, request.ip_network());
     rate_limit::attempt(&key, Limit::per_minute(10)).await??;
 
     let person: NewPerson = request.validate().await?;

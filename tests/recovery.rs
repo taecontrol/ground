@@ -522,6 +522,22 @@ async fn fresh_recovery_requests_are_rate_limited(app: Application) -> laravel::
 }
 
 #[laravel::test]
+async fn an_ipv6_network_shares_its_recovery_requests(app: Application) -> laravel::Result<()> {
+    support::community().await?;
+    let attempt = |address: [u16; 8]| app.post("/recover/requests").with_ip(address).json(json!({}));
+
+    for host in 1..=5 {
+        attempt(support::address_on_one_ipv6_network(host)).await.assert_ok();
+    }
+    attempt(support::address_on_one_ipv6_network(6))
+        .await
+        .assert_status(429);
+    attempt(support::NEIGHBOURING_IPV6_NETWORK).await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_setup_reference_cannot_be_approved_as_recovery(_app: Application) -> laravel::Result<()> {
     let setup_req = app::actions::setup::request().await?;
     support::community().await?;

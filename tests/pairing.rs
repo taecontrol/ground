@@ -115,6 +115,26 @@ async fn the_new_device_sees_whose_passkey_it_creates(app: Application) -> larav
 }
 
 #[laravel::test]
+async fn an_ipv6_network_shares_its_tries_on_one_pairing_link(app: Application) -> laravel::Result<()> {
+    let Linked { token, .. } = linked(&app).await?;
+    let attempt = |address: [u16; 8]| {
+        app.post("/pair/passkey-options")
+            .with_ip(address)
+            .header(HEADER, &token)
+    };
+
+    for host in 1..=10 {
+        attempt(support::address_on_one_ipv6_network(host)).await.assert_ok();
+    }
+    attempt(support::address_on_one_ipv6_network(11))
+        .await
+        .assert_status(429);
+    attempt(support::NEIGHBOURING_IPV6_NETWORK).await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn a_pairing_link_creates_one_passkey_and_then_stops_working(app: Application) -> laravel::Result<()> {
     let Linked { ana, token, link, .. } = linked(&app).await?;
 

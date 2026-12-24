@@ -111,23 +111,27 @@ async fn signing_out_ends_the_session_and_records_it(app: Application) -> larave
     Ok(())
 }
 
+fn unknown_passkey() -> serde_json::Value {
+    json!({
+        "id": "dW5rbm93bg",
+        "rawId": "dW5rbm93bg",
+        "type": "public-key",
+        "response": {
+            "authenticatorData": "AAAA",
+            "clientDataJSON": "AAAA",
+            "signature": "AAAA",
+            "userHandle": null
+        },
+        "extensions": {}
+    })
+}
+
 #[laravel::test]
 async fn a_failed_sign_in_says_only_that_it_did_not_work(app: Application) -> laravel::Result<()> {
     support::community().await?;
 
     app.post("/sign-in")
-        .json(json!({
-            "id": "dW5rbm93bg",
-            "rawId": "dW5rbm93bg",
-            "type": "public-key",
-            "response": {
-                "authenticatorData": "AAAA",
-                "clientDataJSON": "AAAA",
-                "signature": "AAAA",
-                "userHandle": null
-            },
-            "extensions": {}
-        }))
+        .json(unknown_passkey())
         .await
         .assert_status(422)
         .assert_json(json!({ "errors": { "passkey": ["Sign-in did not work."] } }))
@@ -147,6 +151,24 @@ async fn each_address_can_start_only_so_many_sign_ins_a_minute(app: Application)
     app.assert_database_count("webauthn_ceremonies", 30).await;
 
     app.post("/sign-in/options").with_ip([203, 0, 113, 7]).await.assert_ok();
+
+    Ok(())
+}
+
+#[laravel::test]
+async fn an_ipv6_network_shares_its_failed_sign_ins(app: Application) -> laravel::Result<()> {
+    support::community().await?;
+    let attempt = |address: [u16; 8]| app.post("/sign-in").with_ip(address).json(unknown_passkey());
+
+    for host in 1..=10 {
+        attempt(support::address_on_one_ipv6_network(host))
+            .await
+            .assert_status(422);
+    }
+    attempt(support::address_on_one_ipv6_network(11))
+        .await
+        .assert_status(429);
+    attempt(support::NEIGHBOURING_IPV6_NETWORK).await.assert_status(422);
 
     Ok(())
 }

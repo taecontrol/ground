@@ -184,3 +184,9 @@ pub async fn pairing_link(app: &Application, session: &TestResponse, confirmed: 
         .1
         .to_owned()
 }
+
+pub const NEIGHBOURING_IPV6_NETWORK: [u16; 8] = [0x2001, 0xdb8, 0, 2, 0, 0, 0, 1];
+
+pub fn address_on_one_ipv6_network(host: u16) -> [u16; 8] {
+    [0x2001, 0xdb8, 0, 1, 0, 0, 0, host]
+}

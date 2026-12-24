@@ -13,7 +13,7 @@ pub async fn store(
     request: Request,
 ) -> laravel::Result<Json<CreationChallengeResponse>> {
     let opened = pairing::pending(request.header(TOKEN_HEADER)).await?.or_abort(404)?;
-    let key = format!("pairing-passkeys:{}:{}", opened.link.id, request.ip());
+    let key = format!("pairing-passkeys:{}:{}", opened.link.id, request.ip_network());
     rate_limit::attempt(&key, Limit::per_minute(10)).await??;
 
     let owner = passkeys::owner(&opened.owner).await?;

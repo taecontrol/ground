@@ -21,7 +21,7 @@ pub async fn update(Params(reference): Params<String>, request: Request) -> lara
 }
 
 async fn limit(request: &Request) -> laravel::Result<()> {
-    let key = format!("setup-requests:{}", request.ip());
+    let key = format!("setup-requests:{}", request.ip_network());
     rate_limit::attempt(&key, Limit::per_minute(5)).await??;
 
     Ok(())
