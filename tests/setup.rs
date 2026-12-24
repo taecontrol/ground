@@ -89,6 +89,19 @@ async fn only_the_requesting_browser_can_replace_a_pending_reference(app: Applic
 }
 
 #[laravel::test]
+async fn an_ipv6_network_shares_its_setup_requests(app: Application) {
+    let attempt = |address: [u16; 8]| app.post("/setup/requests").with_ip(address).json(json!({}));
+
+    for host in 1..=5 {
+        attempt(support::address_on_one_ipv6_network(host)).await.assert_ok();
+    }
+    attempt(support::address_on_one_ipv6_network(6))
+        .await
+        .assert_status(429);
+    attempt(support::NEIGHBOURING_IPV6_NETWORK).await.assert_ok();
+}
+
+#[laravel::test]
 async fn repeat_approval_does_not_renew_or_replace_the_request(app: Application) {
     let request = app.post("/setup/requests").json(json!({})).await;
     let reference = request.json()["reference"].as_str().unwrap().to_owned();

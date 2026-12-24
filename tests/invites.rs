@@ -192,6 +192,31 @@ async fn each_address_can_try_only_so_many_accounts_on_one_link(app: Application
 }
 
 #[laravel::test]
+async fn an_ipv6_network_shares_its_tries_on_one_link(app: Application) -> laravel::Result<()> {
+    let admin = support::community().await?;
+    let session = support::sign_in(&app, &admin).await;
+    let token = support::link(&app, &session).await;
+    let attempt = |address: [u16; 8]| {
+        app.post("/invite/passkey-options")
+            .with_ip(address)
+            .header(HEADER, &token)
+            .json(json!({ "name": "Someone", "email": "ana@acme.example" }))
+    };
+
+    for host in 1..=10 {
+        attempt(support::address_on_one_ipv6_network(host))
+            .await
+            .assert_status(409);
+    }
+    attempt(support::address_on_one_ipv6_network(11))
+        .await
+        .assert_status(429);
+    attempt(support::NEIGHBOURING_IPV6_NETWORK).await.assert_status(409);
+
+    Ok(())
+}
+
+#[laravel::test]
 async fn joining_creates_a_person_who_is_not_an_admin_and_uses_the_link(app: Application) -> laravel::Result<()> {
     let admin = support::community().await?;
     let token = support::link(&app, &support::sign_in(&app, &admin).await).await;

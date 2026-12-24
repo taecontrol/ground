@@ -13,7 +13,7 @@ pub async fn store(request: Request) -> laravel::Result<Response> {
         return Ok(Json(status).into_response());
     }
 
-    let key = format!("recovery-requests:{}", request.ip());
+    let key = format!("recovery-requests:{}", request.ip_network());
     rate_limit::attempt(&key, Limit::per_minute(5)).await??;
 
     let created = recovery::request().await?;
